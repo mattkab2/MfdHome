@@ -288,10 +288,20 @@ class LineModel(_Bound):
         FlowModel | None,
         BeforeValidator(lambda v: {} if v is True else None if v is False else v),
     ] = None
-    casing: bool = True
+    draw: Literal["cased", "plain", "wavy"] = "cased"
     tag: Annotated[
         TagModel | None, BeforeValidator(lambda v: {"text": v} if isinstance(v, str) else v)
     ] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _casing_is_draw(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "casing" in data:
+            raise ValueError(
+                "'casing' is replaced by 'draw': 'casing: false' is 'draw: plain', "
+                "'casing: true' is 'draw: cased' (the default)"
+            )
+        return data
 
     @model_validator(mode="after")
     def _elbow_needs_auto_route(self) -> Self:

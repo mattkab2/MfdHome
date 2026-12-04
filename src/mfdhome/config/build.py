@@ -65,6 +65,7 @@ from mfdhome.model.page import (
     Frame,
     GridLayout,
     GroupElement,
+    LineDraw,
     LineElement,
     LineTag,
     LogElement,
@@ -504,7 +505,7 @@ class _ElementBuilder:
                 model.readouts, bound, (*loc, "readouts"), flow=model.flow is not None
             ),
             flow=flow,
-            casing=model.casing,
+            draw=LineDraw(model.draw),
             tag=None if model.tag is None else LineTag(model.tag.text, model.tag.along),
         )
 

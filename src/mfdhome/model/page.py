@@ -134,6 +134,19 @@ class SymbolElement:
     params: Mapping[str, object] = field(default_factory=dict)
 
 
+class LineDraw(StrEnum):
+    """How a line is drawn. Never a stroke pattern: patterns carry status.
+
+    ``cased`` is a hollow pipe (the default), ``plain`` a single stroke for
+    sensing and minor connections, ``wavy`` a single stroke along a sine wave
+    for links through the air (radio).
+    """
+
+    CASED = "cased"
+    PLAIN = "plain"
+    WAVY = "wavy"
+
+
 @dataclass(frozen=True)
 class LineTag:
     """A line's service tag (``HW``, ``GAS``, ``SA``), drawn at fraction ``along``."""
@@ -148,8 +161,8 @@ class LineElement:
 
     Positive flow runs from the first point toward the last; negative flows
     backward (e.g. grid export). A two-way line's ``rate_back`` flows backward,
-    beside its forward ``rate``. ``casing`` draws the line as a hollow pipe
-    (the default); plain lines are for sensing and minor connections. ``tag``
+    beside its forward ``rate``. ``draw`` picks a hollow pipe (the default),
+    a plain line or a wavy (radio) one; see ``LineDraw``. ``tag``
     names what the line carries, the P&ID way, since color can't.
     """
 
@@ -160,7 +173,7 @@ class LineElement:
     status: StatusSpec = StatusSpec()
     readouts: tuple[Readout, ...] = ()
     flow: FlowSpec | None = None
-    casing: bool = True
+    draw: LineDraw = LineDraw.CASED
     tag: LineTag | None = None
 
 

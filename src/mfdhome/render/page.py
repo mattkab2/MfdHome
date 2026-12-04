@@ -236,7 +236,7 @@ def _render_line(element: LineElement, c: _Ctx) -> tuple[str, str]:
         status,
         flow,
         theme,
-        element.casing,
+        element.draw,
         element.id,
         arrow_at=arrow_at,
         arrow_avoid=avoid,
