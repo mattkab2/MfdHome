@@ -1,5 +1,5 @@
-"""Line symbol: a polyline, cased (hollow pipe) or plain, with optional flow arrows
-(one per direction on a two-way line).
+"""Line symbol: a polyline, cased (hollow pipe), plain or wavy (radio), with
+optional flow arrows (one per direction on a two-way line).
 
 Line severity is carried by pattern as well as color, so it survives palettes
 without color: solid = normal/active (solid core while flowing), dashed core =
@@ -17,6 +17,7 @@ from itertools import pairwise
 
 from mfdhome.layout.path import Point, point_along
 from mfdhome.model.binding import Status
+from mfdhome.model.page import LineDraw
 from mfdhome.symbols import svg
 from mfdhome.symbols.style import dotted, stroke, text_at
 from mfdhome.themes.theme import Theme
@@ -39,6 +40,14 @@ CAUTION_DASH = (1.5, 1.0)
 PLAIN_CAUTION_DASH = (4.0, 2.0)
 #: Hatch stripes cross the line at this angle to its direction.
 HATCH_ANGLE = 45.0
+#: A wavy line's sine wave, in canvas units (the same on every theme):
+#: wavelength, amplitude, the straight lead at each end, and points per
+#: half-wave. Gentle enough that a hollow pipe along it (a wavy line in
+#: warning) never folds over itself at the crests.
+WAVE_LENGTH = 32.0
+WAVE_AMPLITUDE = 4.0
+WAVE_LEAD = 6.0
+WAVE_STEPS = 12
 
 
 class Flow(StrEnum):
@@ -64,6 +73,38 @@ class LineParts:
 
 def _polyline(pts: Sequence[Point], attrs: dict[str, svg.AttrValue]) -> str:
     return svg.polyline(pts, {"fill": "none", **attrs, "stroke-linejoin": "round"})
+
+
+def _wave_runs(pts: Sequence[Point]) -> list[list[Point]]:
+    """A wavy line's drawn points, one run per segment of ``pts``.
+
+    Each segment holds a whole number of half-waves (stretched to fit), so the
+    wave crosses the route at every bend; the line's two ends run straight for
+    ``WAVE_LEAD`` into their ports. A segment too short for a half-wave stays
+    straight.
+    """
+    segments = list(pairwise(pts))
+    runs = []
+    for i, ((ax, ay), (bx, by)) in enumerate(segments):
+        length = math.dist((ax, ay), (bx, by))
+        start = WAVE_LEAD if i == 0 else 0.0
+        end = length - (WAVE_LEAD if i == len(segments) - 1 else 0.0)
+        halves = round((end - start) / (WAVE_LENGTH / 2)) if end > start else 0
+        if halves < 1:
+            runs.append([(ax, ay), (bx, by)])
+            continue
+        dx, dy = (bx - ax) / length, (by - ay) / length
+        steps = halves * WAVE_STEPS
+        run = [(ax, ay)] if start > 0 else []
+        for k in range(steps + 1):
+            u = start + (end - start) * k / steps
+            v = WAVE_AMPLITUDE * math.sin(math.pi * k / WAVE_STEPS)
+            run.append((ax + dx * u - dy * v, ay + dy * u + dx * v))
+        run[-1] = (ax + dx * end, ay + dy * end)  # exactly on the route, not ~1e-15 off
+        if end < length:
+            run.append((bx, by))
+        runs.append(run)
+    return runs
 
 
 def _arrow_spot(
@@ -172,15 +213,19 @@ def _pattern(status: Status, theme: Theme, width: float) -> dict[str, svg.AttrVa
     return {}
 
 
-def _hatch(line_id: str, pts: Sequence[Point], width: float, color: str, theme: Theme) -> list[str]:
-    """Fill a hollow ``width`` wide with stripes, one pattern per segment.
+def _hatch(
+    line_id: str, runs: Sequence[Sequence[Point]], width: float, color: str, theme: Theme
+) -> list[str]:
+    """Fill a hollow ``width`` wide with stripes, one pattern per run (segment).
 
-    Each segment's stripes are rotated relative to that segment, so they always
+    Each run's stripes are rotated relative to its segment, so they always
     cross the line (a single page-fixed pattern vanishes on lines at its angle).
+    A run is its segment's two ends, or more points along a wave.
     """
     spacing = theme.hatch_spacing
     parts = []
-    for i, ((ax, ay), (bx, by)) in enumerate(pairwise(pts)):
+    for i, run in enumerate(runs):
+        (ax, ay), (bx, by) = run[0], run[-1]
         if (ax, ay) == (bx, by):
             continue
         angle = math.degrees(math.atan2(by - ay, bx - ax)) + HATCH_ANGLE
@@ -200,20 +245,15 @@ def _hatch(line_id: str, pts: Sequence[Point], width: float, color: str, theme: 
                 [background, stripe],
             )
         )
-        parts.append(
-            svg.element(
-                "line",
-                {
-                    "x1": ax,
-                    "y1": ay,
-                    "x2": bx,
-                    "y2": by,
-                    "stroke": f"url(#{pattern_id})",
-                    "stroke-width": width,
-                    "stroke-linecap": "round" if 0 < i < len(pts) - 2 else "butt",
-                },
-            )
-        )
+        attrs: dict[str, svg.AttrValue] = {
+            "stroke": f"url(#{pattern_id})",
+            "stroke-width": width,
+            "stroke-linecap": "round" if 0 < i < len(runs) - 1 else "butt",
+        }
+        if len(run) == 2:
+            parts.append(svg.element("line", {"x1": ax, "y1": ay, "x2": bx, "y2": by, **attrs}))
+        else:
+            parts.append(_polyline(run, attrs))
     return parts
 
 
@@ -222,7 +262,7 @@ def line(
     status: Status,
     flow: Flow | None,
     theme: Theme,
-    casing: bool,
+    draw: LineDraw,
     line_id: str = "line",
     arrow_at: float | None = None,
     arrow_avoid: Point | None = None,
@@ -230,35 +270,40 @@ def line(
 ) -> LineParts:
     """Render a line.
 
-    A plain line is ``theme.line_width`` wide. A cased line is a hollow pipe
+    A plain line is ``theme.line_width`` wide; a wavy line is a plain line
+    along a sine wave across the route (``_wave_runs``). A cased line is a hollow pipe
     ``theme.casing_width`` wide with ``theme.casing_wall`` walls; while
     ``flow`` is set (rate above the flow threshold) its hollow gets a solid
     core, and a blank hollow means no flow. Severity patterns:
     caution dashes the core (shown even without flow; an uncased line's stroke
     is dashed instead);
     warning hatches the pipe's interior, forcing casing on so stripes have
-    room; unavailable is dotted. ``flow`` draws a harpoon beside the line
-    pointing along (FORWARD) or against (REVERSE) the point order, at
-    fraction ``arrow_at`` of its length (default: the middle of the longest
-    segment) on the side away from ``arrow_avoid`` (see ``_arrow``). ``back``
+    room (a wavy line becomes a wavy pipe); unavailable is dotted. ``flow``
+    draws a harpoon beside the line pointing along (FORWARD) or against
+    (REVERSE) the point order, at fraction ``arrow_at`` of its length
+    (default: the middle of the longest segment) on the side away from
+    ``arrow_avoid`` (see ``_arrow``). ``back``
     (a two-way line's other direction) draws a second harpoon level with it on
     the other side; the core is solid while either flows.
-    ``line_id`` keeps hatch pattern ids unique on the page.
+    ``line_id`` keeps hatch pattern ids unique on the page. ``half_width``
+    includes a wave's amplitude, so arrows and labels clear its crests.
     """
     if len(pts) < 2:
         return LineParts("", "", 0.0)
     color = theme.color(status)
-    casing = casing or status is Status.WARNING
-    if casing:
+    runs = _wave_runs(pts) if draw is LineDraw.WAVY else [list(s) for s in pairwise(pts)]
+    path = [runs[0][0], *(p for run in runs for p in run[1:])]
+    swing = WAVE_AMPLITUDE if draw is LineDraw.WAVY else 0.0
+    if draw is LineDraw.CASED or status is Status.WARNING:
         outer = theme.casing_width
         # Walls are solid except when unavailable (dotted); caution lives in the core.
         walls = _pattern(status, theme, outer) if status is Status.UNAVAILABLE else {}
-        shell = _polyline(pts, {"stroke": color, "stroke-width": outer, **walls})
+        shell = _polyline(path, {"stroke": color, "stroke-width": outer, **walls})
         hollow = max(outer - 2 * theme.casing_wall, MIN_HOLLOW)
         if status is Status.WARNING:
-            parts = _hatch(line_id, pts, hollow, color, theme)
+            parts = _hatch(line_id, runs, hollow, color, theme)
         else:
-            parts = [_polyline(pts, {"stroke": theme.background, "stroke-width": hollow})]
+            parts = [_polyline(path, {"stroke": theme.background, "stroke-width": hollow})]
             core = hollow - 2 * theme.core_inset
             if core > 0 and status is Status.CAUTION:
                 # Dashed core: caution, whether or not anything flows (the arrow
@@ -266,7 +311,7 @@ def line(
                 dash, gap = (outer * k for k in CAUTION_DASH)
                 parts.append(
                     _polyline(
-                        pts,
+                        path,
                         {
                             "stroke": color,
                             "stroke-width": core,
@@ -276,14 +321,14 @@ def line(
                 )
             elif core > 0 and (flow is not None or back is not None):
                 # Solid core: something is flowing. A blank pipe means no flow.
-                parts.append(_polyline(pts, {"stroke": color, "stroke-width": core}))
-        half = outer / 2
+                parts.append(_polyline(path, {"stroke": color, "stroke-width": core}))
+        half = outer / 2 + swing
     else:
         width = theme.line_width
         shell = ""
         attrs = {"stroke": color, "stroke-width": width, **_pattern(status, theme, width)}
-        parts = [_polyline(pts, attrs)]
-        half = width / 2
+        parts = [_polyline(path, attrs)]
+        half = width / 2 + swing
     if flow is not None:
         parts.append(_arrow(pts, flow, half, color, arrow_at, arrow_avoid))
     if back is not None:

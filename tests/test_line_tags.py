@@ -6,13 +6,13 @@ from pathlib import Path
 import pytest
 
 from mfdhome.config import ConfigError, Defs, load_page
-from mfdhome.model import LineElement, LineTag, Status
+from mfdhome.model import LineDraw, LineElement, LineTag, Status
 from mfdhome.render import render_element
 from mfdhome.themes import EINK_COLOR, LCD
 
 
 def test_plate_sits_on_the_line_at_its_fraction() -> None:
-    line = LineElement("hot", ((0.0, 0.0), (200.0, 0.0)), casing=True, tag=LineTag("HW"))
+    line = LineElement("hot", ((0.0, 0.0), (200.0, 0.0)), draw=LineDraw.CASED, tag=LineTag("HW"))
     svg = render_element(line, {}, LCD)
     assert '<rect x="38.8" y="-8" width="22.4" height="16"' in svg  # centered a quarter along
     assert ">HW<" in svg and f'fill="{LCD.background}"' in svg

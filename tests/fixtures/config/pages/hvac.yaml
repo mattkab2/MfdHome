@@ -65,7 +65,7 @@ elements:
     type: line
     from: furnace.refrigerant
     to: condenser_1.refrigerant
-    casing: false
+    draw: plain
     tag: {text: REF, along: 0.5}
     flow: {when: [{use: system_1_cooling}]}
 
@@ -149,7 +149,7 @@ elements:
     type: line
     from: air_handler.refrigerant
     to: condenser_2.refrigerant
-    casing: false
+    draw: plain
     flow: {when: [{use: system_2_cooling}]}
 
   - id: condenser_2
