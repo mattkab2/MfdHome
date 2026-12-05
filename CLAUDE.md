@@ -114,7 +114,8 @@ examples/
    normal, solid core = flowing, dashed core = caution, hatched = warning,
    dotted = unavailable).
    Patterns are therefore reserved for status: group frames can't use them,
-   and lines have no weights or styles of their own.
+   and lines have no weights or dash styles of their own (`draw` sets only
+   their shape: cased, plain or wavy).
 
 ### MFD behavior
 
@@ -243,10 +244,13 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   anchors, plus type-specific ports such as a breaker's `in`/`out`) or to
   `node` elements; nodes with 3+ attached lines get a junction dot. Endpoints
   resolve at load time.
-- **Lines are hollow pipes (cased) by default**; `casing: false` on a line
-  draws it plain, for sensing and minor connections. There are no line
-  weights or named styles: widths come from the theme, so every pipe is the
-  same width, and color and pattern always carry status.
+- **Lines are hollow pipes by default**; a line's `draw` is `cased`
+  (default), `plain` (sensing and minor connections) or `wavy` (a stroke
+  along a sine wave, for radio links). `draw` is shape only, never a stroke
+  pattern: there are no line weights or dash styles, widths come from the
+  theme, so every pipe is the same width, and color and pattern always
+  carry status (patterns follow a wavy line's wave; in warning it becomes a
+  hatched wavy pipe). `casing:` is a load error naming `draw`.
 - **Groups** contain items (symbols, tiles, nested groups) laid out by a grid;
   items have no connections of their own and connect through the group's
   ports. Item ids are scoped paths (`array.p3`); repetition is explicit
@@ -360,9 +364,9 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   named state map, `maps` in defs; the gateway breaks out its LAN ports,
   one line per device) and a MeshCore LoRa link from meshcore-ha
   (`radio` symbols; companion on USB). Links bind a `state` channel (the far
-  device's state, a repeater's reachability); a radio link is a plain line
-  tagged `RF`. Measured links are two-way (RX download, TX upload), with
-  `data_rate` readouts. **One fault, one
+  device's state, a repeater's reachability); a radio link is drawn
+  `wavy`, with no tag. Measured links are two-way (RX download, TX upload),
+  with `data_rate` readouts. **One fault, one
   alert:** devices behind a dead switch, or all of them when the UniFi
   controller is unreachable, don't raise their own. Fine marks inside a
   symbol keep a fixed weight (only outlines carry status weight), and
@@ -383,7 +387,7 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
    is complete.
 2. **Home Assistant add-on (app):** built and released (image, Supervisor
    mode, add-on wrapper, `mfdhome addon`, docs) and running on the owner's
-   Pi. Latest release `v0.2.0` (see `addon/CHANGELOG.md`); the next
+   Pi. Latest release `v0.3.0` (see `addon/CHANGELOG.md`); the next
    unreleased minor collects library changes the hardware plans need.
    - Follow-on: reloading the config without a restart.
 

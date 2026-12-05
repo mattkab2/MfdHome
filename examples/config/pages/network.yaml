@@ -121,7 +121,7 @@ elements:
     type: line
     from: host.right
     to: lora.left
-    casing: false
+    draw: plain
     tag: {text: USB, along: 0.5}
     bind: {state: sensor.meshcore_a1b2c3_node_status}
     status: {map: {online: normal}, default: caution}
@@ -134,14 +134,13 @@ elements:
     status: {map: {online: normal}, default: caution}
 
   # The repeater is reached through the mesh, not a wire: the link is drawn
-  # plain and tagged RF, its state the repeater's reachability (gray until
-  # the first successful poll after Home Assistant starts).
+  # wavy, its state the repeater's reachability (gray until the first
+  # successful poll after Home Assistant starts).
   - id: mesh
     type: line
     from: lora.right
     to: repeater.left
-    casing: false
-    tag: {text: RF, along: 0.5}
+    draw: wavy
     bind: {state: binary_sensor.meshcore_4d5e6f7a8b_online_yard}
     status: {map: {"on": normal, "off": caution}}
 

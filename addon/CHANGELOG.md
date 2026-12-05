@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- **Config change:** a line's `casing` is replaced by `draw`: `cased`
+  (default), `plain` (was `casing: false`) or the new `wavy`, a sine wave
+  for radio links. A config that still says `casing` won't load; change
+  `casing: false` to `draw: plain`.
+
 ## 0.2.0
 
 - Taller displays (a 4:3 e-paper panel showing 5:3 pages) fill the extra

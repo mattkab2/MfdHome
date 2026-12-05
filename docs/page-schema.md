@@ -222,7 +222,7 @@ Chains aren't allowed: the target channel can't itself be bound to an element.
   via: [[700, 250]]          # optional bend points (otherwise auto-routed)
   elbow: vertical-first      # optional: horizontal-first | vertical-first
   route: straight            # optional: allow a diagonal instead of an elbow
-  casing: false              # optional: a plain line (default: a hollow pipe)
+  draw: plain                # optional: cased (default) | plain | wavy
   tag: HW                    # optional: what it carries, or {text: HW, along: 0.7}
   bind: {rate: sensor.grid_power}
   flow: {threshold: 10}      # or just 'true' (threshold 0: any nonzero rate), or a condition
@@ -234,10 +234,19 @@ Chains aren't allowed: the target channel can't itself be bound to an element.
 A line always runs `from` one endpoint `to` another. Give `via` points for an
 exact polyline; endpoints can be plain coordinates.
 
-Lines are hollow pipes ("cased") by default; cased lines merge cleanly where
-they meet. `casing: false` draws a plain line, for sensing and minor
-connections. Widths come from the theme, so every pipe on a page is the same
-width; color and pattern can't be set, because they carry the line's status.
+`draw` sets how the line is drawn:
+
+| `draw` | Drawn as | For |
+|---|---|---|
+| `cased` (default) | a hollow pipe; cased lines merge cleanly where they meet | lines that carry something: power, water, air, data |
+| `plain` | a single stroke | sensing and minor connections |
+| `wavy` | a single stroke along a sine wave across the route | links through the air (radio) |
+
+A wavy line fits a whole number of half-waves between bends, so it crosses
+its route at every bend, and runs straight into its ports. The wave is the
+same size on every theme. Widths come from the theme, so every pipe on a
+page is the same width; color and pattern can't be set, because they carry
+the line's status. (`casing: false`, from before 0.3.0, is now `draw: plain`.)
 
 A `tag` (up to 4 characters: `CW`, `HW`, `GAS`, `SA`, `RA`) names what the
 line carries, the way a P&ID labels its lines, since color can't: it's
@@ -331,8 +340,7 @@ Beside a `rate`, give `from: state` to map it:
   type: line
   from: radio.right
   to: repeater.left
-  casing: false
-  tag: RF
+  draw: wavy
   bind: {state: binary_sensor.repeater_online}
   status: {map: {"on": normal, "off": caution}}
 ```
@@ -376,8 +384,10 @@ without color:
 | normal, no flow | solid walls, blank (hollow) core |
 | normal, flowing | **solid core** in the status color while \|rate\| is above the flow threshold |
 | caution | solid walls, **dashed core**, flowing or not (the arrow shows flow); long dashes if uncased, so they never read as dots |
-| warning | hatched: stripes fill the hollow, rotated to cross each segment; casing is forced on |
+| warning | hatched: stripes fill the hollow, rotated to cross each segment; casing is forced on (a wavy line becomes a wavy pipe) |
 | unavailable | dotted |
+
+On a wavy line the patterns follow the wave.
 
 ### Nodes
 
