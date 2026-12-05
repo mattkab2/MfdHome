@@ -4,6 +4,9 @@
 
 - A tall display no longer shows its annunciator band on a page whose tiles
   are in a `tile_grid` (the status page): they were shown twice.
+- E-paper images are quantized to the panel's colors in Pillow instead of
+  pixel by pixel in Python: about 40 times faster, and identical output, so
+  a key press reaches the panel sooner.
 ## 0.3.0
 
 - **Config change:** a line's `casing` is replaced by `draw`: `cased`

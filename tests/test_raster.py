@@ -10,7 +10,7 @@ from mfdhome.model import Status
 from mfdhome.render import render_page
 from mfdhome.render.controls import Controls
 from mfdhome.render.panels import GRAY16, MONO, PANELS, SPECTRA6, PanelProfile
-from mfdhome.render.raster import rasterize
+from mfdhome.render.raster import _quantize_by_band, _quantize_by_pixel, quantize, rasterize
 from mfdhome.themes import EINK_COLOR, EINK_MONO, Target, Theme
 from tests.support import board_from, config_page, fixture_state, image_colors, view
 
@@ -80,3 +80,23 @@ def test_margins_take_the_background_color() -> None:
     rgb = image.convert("RGB")
     assert image_colors(rgb.crop((0, 0, 64, 400))) == {"#000000"}
     assert image_colors(rgb.crop((70, 0, 100, 40))) == {"#ffffff"}  # the page's own paper
+
+
+@pytest.mark.parametrize("panel", PANELS.values(), ids=lambda p: p.name)
+def test_quantizing_by_band_matches_pixel_by_pixel(panel: PanelProfile) -> None:
+    # A rendered gray page: one band tells its colors apart, so the fast path runs.
+    rgb = _image(rasterize(_electrical(), GRAY16, "#ffffff")).convert("RGB")
+    grays = Image.linear_gradient("L").resize((64, 256)).convert("RGB")
+    for image in (rgb, grays):
+        fast = _quantize_by_band(image, panel.rgb())
+        assert fast is not None
+        assert fast.tobytes() == _quantize_by_pixel(image, panel.rgb()).tobytes()
+
+
+def test_quantizing_falls_back_when_no_band_tells_colors_apart() -> None:
+    # Red and this green share a gray level; every color band repeats a value.
+    image = Image.new("RGB", (4, 1))
+    image.putdata([(0, 0, 0), (255, 0, 0), (0, 130, 0), (0, 0, 255)])
+    assert _quantize_by_band(image, SPECTRA6.rgb()) is None
+    expected = _quantize_by_pixel(image, SPECTRA6.rgb()).tobytes()
+    assert quantize(image, SPECTRA6).tobytes() == expected

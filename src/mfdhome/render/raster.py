@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import io
+from collections.abc import Callable
 from pathlib import Path
+from typing import cast
 
 import resvg_py
 from PIL import Image
@@ -45,6 +47,11 @@ def quantize(image: Image.Image, panel: PanelProfile) -> Image.Image:
     # computed once per distinct color: rendered pages have few of them.
     rgb = image.convert("RGB")
     palette = panel.rgb()
+    return _quantize_by_band(rgb, palette) or _quantize_by_pixel(rgb, palette)
+
+
+def _quantize_by_pixel(rgb: Image.Image, palette: tuple[RGB, ...]) -> Image.Image:
+    """:func:`quantize`'s mapping, one pixel at a time (the slow, general way)."""
     data = rgb.tobytes()
     index: dict[bytes, int] = {}
     out = bytearray(rgb.width * rgb.height)
@@ -54,7 +61,41 @@ def quantize(image: Image.Image, panel: PanelProfile) -> Image.Image:
         if found is None:
             found = index[pixel] = _nearest(pixel, palette)
         out[i] = found
-    result = Image.frombytes("P", rgb.size, bytes(out))
+    return _indexed(rgb.size, bytes(out), palette)
+
+
+def _quantize_by_band(rgb: Image.Image, palette: tuple[RGB, ...]) -> Image.Image | None:
+    """The same mapping as :func:`quantize`, done in Pillow's C code: when one band
+    (gray, red, green or blue) alone tells the image's colors apart, as on a gray
+    page, a 256-entry table on that band does the mapping. ``None`` when no band
+    does, or the image has too many colors to check."""
+    colors = rgb.getcolors(maxcolors=4096)
+    if colors is None:
+        return None
+    # Each distinct color as its 3 bytes, in a one-row image to convert like the page.
+    distinct = [bytes(cast(RGB, color)) for _, color in colors]
+    sample = Image.frombytes("RGB", (len(distinct), 1), b"".join(distinct))
+    for convert in (_gray, *(_band(i) for i in range(3))):
+        values = list(convert(sample).tobytes())
+        if len(set(values)) == len(distinct):
+            table = [0] * 256
+            for value, color in zip(values, distinct, strict=True):
+                table[value] = _nearest(color, palette)
+            return _indexed(rgb.size, convert(rgb).point(table).tobytes(), palette)
+    return None
+
+
+def _gray(image: Image.Image) -> Image.Image:
+    return image.convert("L")
+
+
+def _band(index: int) -> Callable[[Image.Image], Image.Image]:
+    return lambda image: image.getchannel(index)
+
+
+def _indexed(size: tuple[int, int], indices: bytes, palette: tuple[RGB, ...]) -> Image.Image:
+    """A palette image of ``indices`` into ``palette``."""
+    result = Image.frombytes("P", size, indices)
     result.putpalette([v for color in palette for v in color])
     return result
 
