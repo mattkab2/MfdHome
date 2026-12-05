@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0
 
 - **Config change:** a line's `casing` is replaced by `draw`: `cased`
   (default), `plain` (was `casing: false`) or the new `wavy`, a sine wave

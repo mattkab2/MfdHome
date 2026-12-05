@@ -387,7 +387,7 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
    is complete.
 2. **Home Assistant add-on (app):** built and released (image, Supervisor
    mode, add-on wrapper, `mfdhome addon`, docs) and running on the owner's
-   Pi. Latest release `v0.2.0` (see `addon/CHANGELOG.md`); the next
+   Pi. Latest release `v0.3.0` (see `addon/CHANGELOG.md`); the next
    unreleased minor collects library changes the hardware plans need.
    - Follow-on: reloading the config without a restart.
 
