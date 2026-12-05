@@ -10,7 +10,14 @@ from mfdhome.model import Status
 from mfdhome.render import render_page
 from mfdhome.render.controls import Controls
 from mfdhome.render.panels import GRAY16, MONO, PANELS, SPECTRA6, PanelProfile
-from mfdhome.render.raster import _quantize_by_band, _quantize_by_pixel, quantize, rasterize
+from mfdhome.render.raster import (
+    _quantize_by_band,
+    _quantize_by_pixel,
+    encode_qoi,
+    panel_image,
+    quantize,
+    rasterize,
+)
 from mfdhome.themes import EINK_COLOR, EINK_MONO, Target, Theme
 from tests.support import board_from, config_page, fixture_state, image_colors, view
 
@@ -100,3 +107,26 @@ def test_quantizing_falls_back_when_no_band_tells_colors_apart() -> None:
     assert _quantize_by_band(image, SPECTRA6.rgb()) is None
     expected = _quantize_by_pixel(image, SPECTRA6.rgb()).tobytes()
     assert quantize(image, SPECTRA6).tobytes() == expected
+
+
+@pytest.mark.parametrize("theme", [EINK_MONO, EINK_COLOR], ids=lambda t: t.name)
+def test_qoi_matches_a_reference_encoder(theme: Theme) -> None:
+    # Pillow's own (slow, pixel by pixel) encoder; ours handles runs at once.
+    panel = SPECTRA6 if theme is EINK_COLOR else GRAY16
+    image = panel_image(_electrical(theme=theme), panel, theme.background)
+    reference = io.BytesIO()
+    image.convert("RGB").save(reference, format="QOI", colorspace="sRGB")
+    qoi = encode_qoi(image)
+    assert qoi == reference.getvalue()
+    assert _image(qoi).convert("RGB").tobytes() == image.convert("RGB").tobytes()
+
+
+def test_qoi_runs_longer_than_one_op_and_every_op_kind() -> None:
+    # 100 white (runs of 62 and 38), then colors reached by index, diff, luma and RGB.
+    colors = [(255, 255, 255), (254, 255, 255), (250, 255, 250), (0, 0, 0)]
+    image = Image.new("P", (110, 1))
+    image.putpalette([v for color in colors for v in color])
+    image.frombytes(bytes([0] * 100 + [1, 2, 3, 0, 3, 1, 1, 2, 0, 0]))
+    reference = io.BytesIO()
+    image.convert("RGB").save(reference, format="QOI", colorspace="sRGB")
+    assert encode_qoi(image) == reference.getvalue()

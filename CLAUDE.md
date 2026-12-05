@@ -61,7 +61,7 @@ src/mfdhome/
   server/      # Live runtime (alert loop, persisted board and history, page
                # selection, log paging) and
                # the aiohttp display server (HTML shell + WebSocket frames,
-               # static/client.js), and PNG snapshots + key presses for e-paper
+               # static/client.js), and PNG/QOI snapshots + key presses for e-paper
                # displays (images.py). addon.py runs it as a Home Assistant
                # add-on: options, the house config from git, data in /data.
   fonts/       # Bundled DejaVu Sans Mono (with its license), used by rasterization
@@ -289,9 +289,10 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   `eink_color` draws the Gruvbox roles in the Spectra 6 inks (no gray ink:
   unavailable is black dotted; yellow never carries text). All displays
   are landscape.
-- **E-paper delivery:** the device polls `GET /display/<id>.png` often
-  (ETag / 304 when unchanged) and presses keys with `POST
-  /display/<id>/key/<key>`. **The server paces redraws:** it keeps serving
+- **E-paper delivery:** the device polls `GET /display/<id>.png` or
+  `.qoi` often (ETag / 304 when unchanged; QOI because ESPHome decodes it
+  twice as fast as PNG, with an encoder that handles runs at once) and
+  presses keys with `POST /display/<id>/key/<key>`. **The server paces redraws:** it keeps serving
   the same image until the display's `refresh` passes or something besides
   measurements changes (alerts, acknowledgements, keys, connection:
   `Runtime.signature`), so alerts reach the panel within a poll while it
