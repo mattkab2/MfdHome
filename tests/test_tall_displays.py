@@ -12,7 +12,7 @@ from syrupy.assertion import SnapshotAssertion
 
 from mfdhome.config import ConfigError
 from mfdhome.config.load import load_displays
-from mfdhome.model import Page, TileElement
+from mfdhome.model import GridLayout, GroupElement, Page, TileElement
 from mfdhome.render import render_page
 from mfdhome.render.controls import Controls
 from mfdhome.render.page import band_tiles, canvas_height
@@ -46,6 +46,11 @@ class TestCanvas:
         status = Page("s", "S", 1000, 600, (TileElement("t", (500, 300), "GRID"),))
         assert band_tiles(status, 750, SYSTEMS) == []
         assert band_tiles(PAGE, 600, SYSTEMS) == []
+
+    def test_no_band_on_a_page_with_a_tile_grid(self) -> None:
+        tiles = (TileElement("tiles.GRID", (500, 300), "GRID"),)
+        grid = GroupElement("tiles", (400, 250), (200, 100), GridLayout(1), tiles)
+        assert band_tiles(Page("s", "S", 1000, 600, (grid,)), 750, SYSTEMS) == []
 
     def test_rendered_band_and_strip_at_the_bottom(self) -> None:
         board = board_from("electrical_islanded")

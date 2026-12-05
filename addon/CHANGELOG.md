@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 (unreleased)
+
+- A tall display no longer shows its annunciator band on a page whose tiles
+  are in a `tile_grid` (the status page): they were shown twice.
 ## 0.3.0
 
 - **Config change:** a line's `casing` is replaced by `draw`: `cased`

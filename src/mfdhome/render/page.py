@@ -438,9 +438,10 @@ def band_tiles(page: Page, height: float, systems: Sequence[str]) -> list[TileEl
     The band runs from the page's own reserved strip to the canvas's bottom
     strip. Tiles go in rows of ``BAND_COLUMNS``, as many rows as fit, centered;
     systems that don't fit are left out. A page with tiles of its own (the
-    status page) gets none, so they aren't shown twice.
+    status page), placed alone or in a group such as a ``tile_grid``, gets
+    none, so they aren't shown twice.
     """
-    if height <= page.height or any(isinstance(e, TileElement) for e in page.elements):
+    if height <= page.height or _has_tiles(page.elements):
         return []
     # Keep an unacknowledged tile's ring clear of the page and the strip.
     top = page.height - BANNER_HEIGHT + RING_OUTSET
@@ -460,6 +461,14 @@ def band_tiles(page: Page, height: float, systems: Sequence[str]) -> list[TileEl
             at = (first_x + col * (TILE_WIDTH + gap_x), first_y + row * (TILE_HEIGHT + gap_y))
             tiles.append(TileElement(f"band-{system}", at, system))
     return tiles
+
+
+def _has_tiles(elements: Sequence[Element]) -> bool:
+    """Whether any of ``elements``, or any item of a group among them, is a tile."""
+    return any(
+        isinstance(e, TileElement) or (isinstance(e, GroupElement) and _has_tiles(e.items))
+        for e in elements
+    )
 
 
 def _resolver(page: Page, state: StateSnapshot, alerts: AlertView) -> Resolver:
