@@ -205,9 +205,9 @@ class TestAlerts:
         house.states["climate.upstairs"]["attributes"].update(
             current_temperature=79.0, temperature=74, hvac_action="cooling"
         )
-        assert "upstairs_not_cooling" not in house.at(0, **hot)
-        assert "upstairs_not_cooling" not in house.at(29, **hot)
-        assert "upstairs_not_cooling" in house.at(30, **hot)
+        assert "not_cooling.upst" not in house.at(0, **hot)
+        assert "not_cooling.upst" not in house.at(29, **hot)
+        assert "not_cooling.upst" in house.at(30, **hot)
 
     def test_within_three_degrees_is_fine(self) -> None:
         house = House()
@@ -215,7 +215,7 @@ class TestAlerts:
             current_temperature=76.5, temperature=74
         )
         house.at(0, climate__upstairs="cool")
-        assert "upstairs_not_cooling" not in house.at(60, climate__upstairs="cool")
+        assert "not_cooling.upst" not in house.at(60, climate__upstairs="cool")
 
     def test_heating_and_cooling_are_judged_by_mode(self) -> None:
         house = House()
@@ -234,7 +234,7 @@ class TestAlerts:
         house.states["climate.main"]["attributes"].update(current_temperature=47.0)
         house.at(0, sensor__furnace_filter_life="5", sensor__upstairs_filter_life="4")
         raised = house.at(15)
-        assert {"freeze_risk", "furnace_filter_overdue", "upstairs_filter_overdue"} <= raised
+        assert {"freeze_risk", "filter_overdue.furn", "filter_overdue.upst"} <= raised
         alerts = house.runtime.config.alerts.by_id()
         assert alerts["freeze_risk"].severity.value == "warning"
-        assert alerts["upstairs_filter_overdue"].severity.value == "advisory"
+        assert alerts["filter_overdue.upst"].severity.value == "advisory"

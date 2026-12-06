@@ -29,6 +29,14 @@
 - Once every alert is acknowledged, the banner turns quiet (outlined,
   steady) and names the most urgent caution or warning still active in a
   system the page doesn't show, instead of disappearing.
+- **Parameterized alerts:** an alert with `each` is one alert per instance
+  (a leak sensor, a thermostat, a switch), each raised, acknowledged and
+  logged on its own, sharing one tile: one dark `LEAK` tile, or a tile per
+  wet sensor (`LEAK BSM`, `LEAK KTCH`). Instances give an `entity` (filling
+  the alert's condition items that name none) or their own condition. The
+  example uses them for leaks, pressure, gas detectors, cooling,
+  thermostats, filters, switches, access points and uplinks; their alert
+  ids changed (`leak.wh` for `leak_detected`, and so on).
 - Tapping a tile acknowledges exactly its alerts (a system tile: all of the
   system's), named in the tile's `data-ack`; frames no longer carry a tile
   map.
