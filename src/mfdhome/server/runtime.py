@@ -160,20 +160,45 @@ class Runtime:
             self.log_page[display_id] = 0  # a log always opens on its newest entries
         self.selected[display_id] = page_id
 
-    def _log(self, display_id: str) -> LogElement | None:
-        """The alert log on the display's current page, if it has one."""
-        page = self.config.pages[self.selected[display_id]]
+    def _log(self, page_id: str) -> LogElement | None:
+        """The alert log on page ``page_id``, if it has one."""
+        page = self.config.pages[page_id]
         return next((e for e in page.elements if isinstance(e, LogElement)), None)
 
-    def actions(self, display_id: str) -> KeyActions:
-        """What each key does on the display's current page."""
+    def _log_page(self, display_id: str, page_id: str) -> int:
+        """The log page ``page_id`` shows on a display: its current one, or the
+        newest entries on a page it would open."""
+        return self.log_page[display_id] if page_id == self.selected[display_id] else 0
+
+    def actions(self, display_id: str, page: str | None = None) -> KeyActions:
+        """What each key does on the display's current page (or on ``page``)."""
         display = self.config.displays[display_id]
-        paged = self._log(display_id) is not None
-        return key_actions(display, self.selected[display_id], paged)
+        page_id = page or self.selected[display_id]
+        return key_actions(display, page_id, self._log(page_id) is not None)
+
+    def destinations(self, display_id: str) -> list[str]:
+        """The pages the display's keys would open now (PREV, NEXT, ALERTS),
+        without the current page or repeats; none while it's locked."""
+        display = self.config.displays[display_id]
+        current = self.selected[display_id]
+        if self.locked[display_id]:
+            return []
+        targets: list[str] = []
+        for action in self.actions(display_id):
+            match action:
+                case Action.PREV | Action.NEXT:
+                    target = display.step(current, -1 if action is Action.PREV else 1)
+                case Action.ALERTS:
+                    target = display.alerts_page
+                case _:
+                    continue
+            if target != current and target not in targets:
+                targets.append(target)
+        return targets
 
     def _turn_log(self, display_id: str, delta: int) -> bool:
         """Move the log ``delta`` pages older (positive) or newer, within its pages."""
-        log = self._log(display_id)
+        log = self._log(self.selected[display_id])
         if log is None:
             return False
         alerts = self.config.alerts.by_id()
@@ -228,18 +253,25 @@ class Runtime:
         policy = self.config.defs.averaging
         return averaged(self.state, self.samples, display.average, now, policy)
 
-    def render(self, display_id: str, as_of: str | None = None, now: datetime | None = None) -> str:
+    def render(
+        self,
+        display_id: str,
+        as_of: str | None = None,
+        now: datetime | None = None,
+        page: str | None = None,
+    ) -> str:
         """The SVG a display should show at ``now`` (default: the last update), with an
-        optional "as of" stamp."""
+        optional "as of" stamp. ``page`` renders another of its pages as a key
+        would open it, without switching to it."""
         display = self.config.displays[display_id]
-        page = self.config.pages[self.selected[display_id]]
+        page_id = page or self.selected[display_id]
         view = AlertView(
             self.config.alerts.alerts,
             self.config.alerts.systems,
             self.board,
             history=self.history,
             logged={e.entity_id: e for e in self.config.alerts.logged},
-            log_page=self.log_page[display_id],
+            log_page=self._log_page(display_id, page_id),
             tz=self.tz,
         )
         target = Target(display.id, display.width, display.height)
@@ -247,19 +279,31 @@ class Runtime:
         if display.controls:
             urgent = most_urgent(self.board, self.config.alerts.alerts)
             alert_status = None if urgent is None else SEVERITY_STATUS[urgent.severity]
-            controls = Controls(alert_status, self.locked[display_id], self.actions(display_id))
+            actions = self.actions(display_id, page_id)
+            controls = Controls(alert_status, self.locked[display_id], actions)
         theme = THEMES[display.theme]
         state = self.view(display_id, now)
-        return render_page(page, state, theme, target, view, controls, as_of, display.annunciator)
+        return render_page(
+            self.config.pages[page_id],
+            state,
+            theme,
+            target,
+            view,
+            controls,
+            as_of,
+            display.annunciator,
+        )
 
-    def signature(self, display_id: str) -> tuple[object, ...]:
+    def signature(self, display_id: str, page: str | None = None) -> tuple[object, ...]:
         """What a display's image depends on besides measurements: the page, its lock
         and log page, the alert board and the history (alerts, acknowledgements,
-        connection events). E-paper images are redrawn as soon as it changes."""
+        connection events). E-paper images are redrawn as soon as it changes.
+        ``page``: the signature it will have once a key opens that page."""
+        page_id = page or self.selected[display_id]
         return (
-            self.selected[display_id],
+            page_id,
             self.locked[display_id],
-            self.log_page[display_id],
+            self._log_page(display_id, page_id),
             tuple(sorted(self.board.items(), key=lambda item: item[0])),
             len(self.history),
         )

@@ -16,6 +16,8 @@ from PIL import Image
 from mfdhome.config import load_config
 from mfdhome.mfd import Phase
 from mfdhome.model import StateSnapshot, snapshot_from_ha_states
+from mfdhome.render.panels import PANELS
+from mfdhome.render.raster import rasterize
 from mfdhome.server.app import create_app, refresh_loop
 from mfdhome.server.images import stamp_text, window_text
 from mfdhome.server.runtime import Runtime
@@ -215,6 +217,64 @@ async def test_panel_keys_respect_the_lock(aiohttp_client: ClientFactory) -> Non
     await client.post("/display/main_floor/key/3")
     await client.post("/display/main_floor/key/4")
     assert runtime.selected["main_floor"] == "electrical"
+
+
+async def test_panel_key_press_is_served_from_a_page_rendered_ahead(
+    aiohttp_client: ClientFactory,
+) -> None:
+    runtime = islanded()
+    clock = Clock(T0)
+    client = await aiohttp_client(create_app(runtime, clock=clock))
+    images = client.app["hub"].images
+    await client.get("/display/main_floor.png")
+    assert await images.ready("main_floor") == ["log", "electrical"]  # PREV, NEXT (2 is ACK)
+
+    # NEXT a minute later: the page as rendered then, stamped then, no new render.
+    clock.now = T0 + timedelta(minutes=1)
+    await client.post("/display/main_floor/key/4")
+    shown = await client.get("/display/main_floor.png")
+    assert images.changed_at("main_floor") == T0
+    display = runtime.config.displays["main_floor"]
+    svg = runtime.render("main_floor", stamp_text(T0, display.average), now=T0)
+    assert await shown.read() == rasterize(svg, PANELS["mono"], "#ffffff")
+    assert await images.ready("main_floor") == ["status", "log"]  # PREV and ALERTS, NEXT
+
+
+async def test_panel_key_press_waits_for_a_page_still_being_rendered_ahead(
+    aiohttp_client: ClientFactory,
+) -> None:
+    clock = Clock(T0)
+    client = await aiohttp_client(create_app(islanded(), clock=clock))
+    await client.get("/display/main_floor.png")
+    clock.now = T0 + timedelta(minutes=1)
+    await client.post("/display/main_floor/key/4")
+    await client.get("/display/main_floor.png")
+    assert client.app["hub"].images.changed_at("main_floor") == T0
+
+
+async def test_panel_renders_anew_when_a_page_rendered_ahead_no_longer_fits(
+    aiohttp_client: ClientFactory,
+) -> None:
+    runtime = islanded()
+    clock = Clock(T0)
+    client = await aiohttp_client(create_app(runtime, clock=clock))
+    images = client.app["hub"].images
+    await client.get("/display/main_floor.png")
+    await images.ready("main_floor")
+
+    # An acknowledgement since: the alert board differs from the one rendered ahead.
+    clock.now = T0 + timedelta(minutes=1)
+    assert runtime.acknowledge("tester", clock.now)
+    await client.post("/display/main_floor/key/4")
+    await client.get("/display/main_floor.png")
+    assert images.changed_at("main_floor") == clock.now
+    await images.ready("main_floor")
+
+    # Older than the display's refresh (5 minutes).
+    clock.now = T0 + timedelta(minutes=7)
+    await client.post("/display/main_floor/key/4")
+    await client.get("/display/main_floor.png")
+    assert images.changed_at("main_floor") == clock.now
 
 
 def test_stamp_uses_local_time() -> None:
