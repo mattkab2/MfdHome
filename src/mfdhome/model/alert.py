@@ -40,6 +40,15 @@ class System:
 
 
 @dataclass(frozen=True)
+class AlertTile:
+    """The tile a parameterized alert's instances share: dark, it reads ``label``;
+    lit, it becomes one tile per lit instance. ``id`` is the alert's own id."""
+
+    id: str
+    label: str
+
+
+@dataclass(frozen=True)
 class AlertDef:
     """An alert: raised while ``condition`` holds.
 
@@ -47,6 +56,8 @@ class AlertDef:
     and stop holding before it clears (zero: immediately). ``life_safety``
     alerts (smoke, CO, gas, a triggered alarm) are named first among alerts
     of their severity. ``short`` is its tile's label (empty: the message).
+    An instance of a parameterized alert (``LEAK BSM`` of ``LEAK``) is an alert
+    of its own, sharing ``tile`` with the alert's other instances.
     """
 
     id: str
@@ -57,11 +68,17 @@ class AlertDef:
     hold: timedelta = timedelta(0)
     life_safety: bool = False
     short: str = ""
+    tile: AlertTile | None = None
 
     @property
     def label(self) -> str:
-        """What its tile reads."""
+        """What its tile reads (lit, for an instance)."""
         return self.short or self.message
+
+    @property
+    def shared(self) -> AlertTile:
+        """The tile it lights: its own, or the one its alert's instances share."""
+        return self.tile or AlertTile(self.id, self.label)
 
 
 @dataclass(frozen=True)

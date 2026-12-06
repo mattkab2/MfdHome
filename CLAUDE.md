@@ -238,6 +238,11 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   frame's top line, in columns; it grows to the bottom strip on taller
   displays. When tiles don't fit, dark ones give way first and lit ones are
   counted on a `+N` tile, never dropped.
+- **Parameterized alerts** (`each:` instances, by entity or with their own
+  condition) are expanded at load into one plain alert per instance
+  (`leak.bsm`: own latch, one ACK each, own log rows), sharing one tile:
+  dark it reads the alert's `short`, lit it becomes a tile per lit instance
+  (`LEAK BSM`). The runtime knows nothing of instances.
 - **Battery power: negative = discharging**, positive = charging.
 - **Whole-home backup topology:** a grid-isolating `transfer_switch` (ATS)
   sits between the main breaker and the backup bus; battery, solar and the load

@@ -32,6 +32,7 @@ from mfdhome.config.schema import (
     EnclosureModel,
     ExprModel,
     GroupModel,
+    InstanceModel,
     LineModel,
     LogModel,
     NameModel,
@@ -54,7 +55,7 @@ from mfdhome.layout.grid import grid_centers
 from mfdhome.layout.path import Point
 from mfdhome.layout.route import Elbow, Port, route
 from mfdhome.mfd.display import Display
-from mfdhome.model.alert import AlertDef, LoggedEntity, Severity, System
+from mfdhome.model.alert import AlertDef, AlertTile, LoggedEntity, Severity, System
 from mfdhome.model.binding import ElementRef, EntityRef, Status
 from mfdhome.model.page import (
     Aggregate,
@@ -322,7 +323,7 @@ class _ElementBuilder:
         self.paddings: dict[str, float] = {}  # enclosure id -> padding, until members resolve
         self.defs = defs
         self.alerts = alerts
-        self.alert_ids = {a.id for a in alerts.alerts}
+        self.alert_ids = {a.id for a in alerts.alerts} | {a.shared.id for a in alerts.alerts}
         self.issues = issues
         self.exprs = _Exprs({}, defs.conditions, issues)
 
@@ -1016,14 +1017,83 @@ class Alerts:
         return {a.id: a for a in self.alerts}
 
 
+_CONDITIONS = ("any", "when")
+
+
+def _filled(items: list[Any], entity: str) -> list[Any]:
+    """Condition items with ``entity`` set on those that name no subject (into ``all``)."""
+    out = []
+    for item in items:
+        if isinstance(item, dict) and isinstance(item.get("all"), list):
+            item = {**item, "all": _filled(item["all"], entity)}
+        elif isinstance(item, dict) and not {"entity", "channel", "use"} & item.keys():
+            item = {**item, "entity": entity}
+        out.append(item)
+    return out
+
+
+def _expanded(
+    raws: list[dict[str, Any]], issues: Issues
+) -> Iterator[tuple[dict[str, Any], Loc, AlertTile | None]]:
+    """Each raw alert with its location, a parameterized one (with ``each``) as one
+    plain alert per instance: id ``<id>.<short>``, message ``<message>: <name>``,
+    tile label ``<short> <instance short>``, sharing one ``AlertTile``."""
+    for i, raw in enumerate(raws):
+        loc: Loc = ("alerts", i)
+        if "each" not in raw:
+            yield raw, loc, None
+            continue
+        base = {k: v for k, v in raw.items() if k != "each"}
+        each, alert_id, message = raw["each"], raw.get("id"), raw.get("message")
+        if not isinstance(alert_id, str) or not isinstance(message, str):
+            validate(AlertModel, base, loc, issues)  # reports what's missing
+            continue
+        if not isinstance(each, list) or not each:
+            issues.add((*loc, "each"), "'each' lists the alert's instances")
+            continue
+        short = base.get("short") or message
+        tile = AlertTile(alert_id, str(short))
+        for j, item in enumerate(each):
+            where: Loc = (*loc, "each", j)
+            instance = validate(InstanceModel, item, where, issues)
+            if instance is None:
+                continue
+            own = {"any": instance.any_, "when": instance.when}
+            condition = {k: v for k, v in own.items() if v is not None}
+            if condition and _CONDITIONS & base.keys():
+                issues.add(where, "give the condition on the alert or on each instance, not both")
+                continue
+            condition = condition or {k: base[k] for k in _CONDITIONS if k in base}
+            if instance.entity is not None:
+                condition = {
+                    k: _filled(v, instance.entity) if isinstance(v, list) else v
+                    for k, v in condition.items()
+                }
+            rest = {k: v for k, v in base.items() if k not in _CONDITIONS}
+            yield (
+                {
+                    **rest,
+                    **condition,
+                    "id": f"{alert_id}.{instance.short.lower().replace(' ', '_')}",
+                    "message": f"{message}: {instance.name or instance.short}",
+                    "short": f"{short} {instance.short}",
+                },
+                where,
+                tile,
+            )
+
+
 def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
-    """Build alerts; conditions may use only ``entity`` references and defs conditions."""
+    """Build alerts; conditions may use only ``entity`` references and defs conditions.
+
+    A parameterized alert (with ``each``) becomes one alert per instance, all
+    lighting one shared tile (see ``_expanded``).
+    """
     systems = {sid: System(sid, s.label) for sid, s in model.systems.items()}
     exprs = _Exprs({}, defs.conditions, issues)
     alerts: list[AlertDef] = []
     seen: set[str] = set()
-    for i, raw in enumerate(model.alerts):
-        loc: Loc = ("alerts", i)
+    for raw, loc, tile in _expanded(model.alerts, issues):
         a = validate(AlertModel, raw, loc, issues)
         if a is None:
             continue
@@ -1042,13 +1112,13 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
             hold,
             a.life_safety,
             a.short or "",
+            tile,
         )
         if len(alert.label) > TILE_CHARS:
-            where, what = ("short", "'short'") if a.short else ("message", "the message")
             issues.add(
-                (*loc, where),
-                f"{what} is too long for a tile ({len(alert.label)} characters, at most"
-                f" {TILE_CHARS}): give a shorter 'short' label",
+                (*loc, "short" if a.short else "message"),
+                f"tile label {alert.label!r} is too long ({len(alert.label)} characters,"
+                f" at most {TILE_CHARS}): give a shorter 'short'",
             )
         alerts.append(alert)
     logged = []

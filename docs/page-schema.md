@@ -880,6 +880,45 @@ alerts:
   page doesn't show (in its band or alert panel), so a long outage stays in
   sight on every page.
 
+### Parameterized alerts
+
+An alert with `each` is one alert per instance, all on one tile: dark, it
+reads the alert's `short` (`LEAK`); lit, it becomes a tile per lit instance
+(`LEAK BSM`, `LEAK KTCH`), so a second wet sensor shows beside the first.
+
+```yaml
+- id: leak
+  severity: warning
+  system: WATER
+  message: LEAK DETECTED       # an instance's: LEAK DETECTED: BASEMENT
+  short: LEAK                  # an instance's tile: LEAK BSM
+  each:
+    - {entity: binary_sensor.leak_basement, short: BSM, name: BASEMENT}
+    - {entity: binary_sensor.leak_kitchen, short: KTCH, name: KITCHEN}
+  when: [{eq: on}]             # items without an entity test each instance's
+- id: water_pressure
+  severity: caution
+  system: WATER
+  message: WATER PRESSURE
+  short: PRESS
+  for: 2m
+  each:                        # or each instance has its own condition
+    - {short: LO, name: LOW, when: [{entity: sensor.water_pressure, lt: 30}]}
+    - {short: HI, name: HIGH, when: [{entity: sensor.water_pressure, gt: 80}]}
+```
+
+- Each instance is an alert of its own, `<id>.<short>` in lower case
+  (`leak.bsm`), with the alert's severity, hold time and life safety: it is
+  raised, latched, acknowledged (one ACK each) and logged on its own.
+- `name` (default: `short`) ends the instance's message; `short` ends its
+  tile label, which must fit like any other (11 characters).
+- Give the condition on the alert (instances with an `entity`) or on each
+  instance, not both. Inside the alert's condition, items with no `entity`,
+  `channel` or `use` test the instance's entity; a YAML anchor (`&sensors`,
+  `*sensors`) lets two alerts share one list of instances.
+- Status rules may name the alert (`alerts: [leak]`, any instance) or one
+  instance (`alerts: [leak.bsm]`).
+
 ### Logged state changes
 
 Some changes aren't alerts but belong beside them in the log, such as
