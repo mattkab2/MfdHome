@@ -16,6 +16,9 @@
 - **Links:** `links:` names what alerts depend on (a controller, a mesh)
   by a condition; while it fails, alerts that `requires:` it are frozen: no
   raise, no clear, no log rows, tiles as they were.
+- Durations (`for:`, `escalate`, `stale_after`, `refresh`) are never
+  negative, and `escalate: 0` is an error (it was silently ignored). How
+  the options combine is in "Combining options" in `docs/page-schema.md`.
 - The example config uses them: the battery is one alert with two levels
   (`battery`, replacing `battery_low` and `battery_critical`), continuous
   flow escalates after two hours, indoor humidity clears only well back in

@@ -977,6 +977,26 @@ level's limit doesn't escalate over and over. Parameterized alerts take
 `levels` too (instances fill the levels' conditions, and level labels end
 like the instance's: `DRY A`).
 
+### Combining options
+
+Durations (`for:`, `escalate`, and elsewhere `stale_after`, `refresh`) are
+never negative; `escalate` is longer than 0.
+
+| Together | Behavior |
+|---|---|
+| `for:` + `levels` | The hold delays every change: raising, escalating to a higher level, following a level down |
+| `for:` + `escalate` | The `escalate` clock starts at the raise (after its hold); the escalation then waits out another hold. `for: 30m`, `escalate: 2h`: a warning 3 h after the condition began |
+| `escalate` + `levels` | The caution level escalates with time even while only the caution condition holds |
+| `clear:` + its condition | The condition wins: the alert clears once its condition stops holding *and* `clear` holds |
+| `clear:` + `levels` | Held only by `clear`, the alert sits at its lowest level (an unacknowledged peak still shows) |
+| `requires` + `for:` | A link going down discards a hold in progress; it starts afresh once the link is back |
+| `levels` + `each` | Instances fill every level's condition; an instance can't have its own condition then |
+| Overlapping levels | The highest holding level wins; write each level's condition for its own severity (nothing can check that a warning limit is beyond the caution one) |
+
+Load errors: `severity` with `levels` (or neither); two levels of one
+severity; an advisory level; `escalate` on anything but a caution; an
+unknown link in `requires`; a condition on both the alert and an instance.
+
 ### Logged state changes
 
 Some changes aren't alerts but belong beside them in the log, such as

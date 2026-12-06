@@ -345,3 +345,70 @@ def test_requires_names_a_link(tmp_path: Path) -> None:
     body = LINKS.replace("requires: [unifi]", "requires: [zwave]")
     with pytest.raises(ConfigError, match=r"requires\[0\]: unknown link 'zwave'; expected: unifi"):
         runtime(tmp_path, body)
+
+
+# --- combinations ---------------------------------------------------------------
+
+
+def errors_for(tmp_path: Path, extra: str) -> list[str]:
+    body = f"""\
+    systems: {{B: {{label: B}}}}
+    alerts:
+      - {{id: a, severity: caution, system: B, message: A, {extra},
+         when: [{{entity: sensor.x, gt: 1}}]}}
+    """
+    with pytest.raises(ConfigError) as info:
+        load_levels(tmp_path, body)
+    return [f"{i.loc}: {i.message}" for i in info.value.issues]
+
+
+@pytest.mark.parametrize("extra", ["for: -60", "escalate: -60"])
+def test_durations_are_never_negative(tmp_path: Path, extra: str) -> None:
+    [msg] = errors_for(tmp_path, extra)
+    assert msg.endswith("must not be negative")
+
+
+def test_escalate_zero_is_an_error_not_never(tmp_path: Path) -> None:
+    [msg] = errors_for(tmp_path, "escalate: 0")
+    assert "'escalate' must be longer than 0" in msg
+
+
+HYSTERESIS = """\
+systems: {BATT: {label: BATT}}
+alerts:
+  - id: battery
+    system: BATT
+    message: BATTERY LOW
+    escalate: 1h
+    clear: [{entity: sensor.soc, gt: 35}]
+    levels:
+      - {severity: caution, when: [{entity: sensor.soc, le: 25}]}
+      - {severity: warning, when: [{entity: sensor.soc, le: 10}]}
+"""
+
+
+def test_held_by_clear_an_alert_sits_at_its_lowest_level(tmp_path: Path) -> None:
+    battery = load_levels(tmp_path, HYSTERESIS)["battery"]
+    acked = {"battery": AlertState(Phase.ACTIVE_ACKED, T0, severity=W)}
+    # Recovering past the caution limit, not yet clear: caution, as at SOC 20.
+    assert evaluate_alerts([battery], soc("30"), acked, at(1)) == {"battery": C}
+    assert evaluate_alerts([battery], soc("20"), acked, at(1)) == {"battery": C}
+    assert evaluate_alerts([battery], soc("40"), acked, at(1)) == {}
+    # Unacknowledged, it still shows the peak (the step keeps it).
+    unacked = {"battery": AlertState(Phase.ACTIVE_UNACKED, T0, severity=W)}
+    after = step(unacked, [battery], evaluate_alerts([battery], soc("30"), unacked, at(1)), at(1))
+    assert after["battery"].severity is W
+
+
+def test_a_caution_level_escalates_with_time_too(tmp_path: Path) -> None:
+    battery = load_levels(tmp_path, HYSTERESIS)["battery"]
+    board = {"battery": AlertState(Phase.ACTIVE_ACKED, T0)}
+    assert evaluate_alerts([battery], soc("20"), board, at(60)) == {"battery": W}
+
+
+def test_the_condition_wins_over_clear(tmp_path: Path) -> None:
+    body = HYSTERESIS.replace("gt: 35", "gt: 0")  # 'clear' holds the whole time
+    battery = load_levels(tmp_path, body)["battery"]
+    board = {"battery": AlertState(Phase.ACTIVE_ACKED, T0)}
+    assert evaluate_alerts([battery], soc("20"), board, at(1)) == {"battery": C}
+    assert evaluate_alerts([battery], soc("30"), board, at(1)) == {}

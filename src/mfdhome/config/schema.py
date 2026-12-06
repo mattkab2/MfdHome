@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 Level = Literal["normal", "caution", "warning"]
 Scalar = str | float
@@ -455,7 +455,14 @@ def _duration(value: Any) -> Any:
     return value
 
 
-Duration = Annotated[timedelta, BeforeValidator(_duration)]
+def _not_negative(value: timedelta) -> timedelta:
+    if value < timedelta(0):
+        raise ValueError("must not be negative")
+    return value
+
+
+#: A length of time, never negative.
+Duration = Annotated[timedelta, BeforeValidator(_duration), AfterValidator(_not_negative)]
 
 
 class StaleModel(Strict):
@@ -517,6 +524,8 @@ class AlertModel(ExprModel):
 
     @model_validator(mode="after")
     def _one_form(self) -> Self:
+        if self.escalate is not None and not self.escalate:
+            raise ValueError("'escalate' must be longer than 0 (leave it out to never escalate)")
         conditions = (self.any_ is not None) + (self.when is not None)
         if self.levels is not None:
             if self.severity is not None or conditions:
