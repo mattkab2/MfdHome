@@ -433,7 +433,7 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
    HVAC and Security pages against it (in the private config repo).
 2. **Home Assistant add-on (app):** built and released (image, Supervisor
    mode, add-on wrapper, `mfdhome addon`, docs) and running on the owner's
-   Pi. Latest release `v0.7.0` (see `addon/CHANGELOG.md`).
+   Pi. Latest release `v0.7.1` (see `addon/CHANGELOG.md`).
 3. **Roadmap to 1.0** (`docs/roadmap.md`): 0.6 alert lifecycle (severity
    levels and escalation, `clear:`, `links:`/`requires:`), 0.7 page authoring
    (labels clear of diagonals, more built-in symbols), 0.8 live config reload, 0.9

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.1 (unreleased)
+## 0.7.1
 
 - **Stale groups:** `stale_after` `groups` make one device's entities stale
   together, only once none of them has reported. Home Assistant sends
