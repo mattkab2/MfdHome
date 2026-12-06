@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.1 (unreleased)
+
+- **Stale groups:** `stale_after` `groups` make one device's entities stale
+  together, only once none of them has reported. Home Assistant sends
+  websocket clients changes only, so a limit on a value that holds steady
+  (a battery's charge, an idle battery's power) marked it unavailable
+  while the device was reporting fine. The docs now say what a limit
+  measures.
+
 ## 0.7.0
 
 - Labels on a slanted line (`route: straight`) take the corner on the open

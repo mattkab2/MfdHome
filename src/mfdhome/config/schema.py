@@ -465,11 +465,29 @@ def _not_negative(value: timedelta) -> timedelta:
 Duration = Annotated[timedelta, BeforeValidator(_duration), AfterValidator(_not_negative)]
 
 
+class StaleGroupModel(Strict):
+    """One device's entities, stale together: only once none has reported for ``after``."""
+
+    after: Duration
+    entities: list[EntityId] = Field(min_length=1)
+
+
 class StaleModel(Strict):
     """How long entities may go unreported before their data counts as stale."""
 
     default: Duration | None = None
     entities: dict[EntityId, Duration] = {}
+    groups: dict[Ident, StaleGroupModel] = {}
+
+    @model_validator(mode="after")
+    def _one_limit(self) -> Self:
+        seen = set(self.entities)
+        for group in self.groups.values():
+            twice = seen & set(group.entities)
+            if twice:
+                raise ValueError(f"{sorted(twice)[0]} has more than one limit (entities, groups)")
+            seen |= set(group.entities)
+        return self
 
 
 class AveragingModel(Strict):

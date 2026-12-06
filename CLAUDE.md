@@ -312,7 +312,9 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   Pi 5), built from a container image that also runs on its own.
 - **Live runtime:** HA states arrive over HA's websocket API; bindings can
   `scale` values and set a `unit`; entities unreported for longer than
-  `stale_after` count as unavailable. The alert board persists as JSON.
+  `stale_after` count as unavailable (websocket events carry changes only,
+  so a device's steady values share a stale `group` with one that changes).
+  The alert board persists as JSON.
   `displays.yaml` gives each display a theme, size, home page and selectable
   pages. Browsers receive only rendered SVG; an optional `MFD_DISPLAY_TOKEN`
   gates display URLs.

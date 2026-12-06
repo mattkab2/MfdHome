@@ -277,8 +277,11 @@ def build_defs(
     thresholds = {name: _thresholds(t) for name, t in model.thresholds.items()}
     maps = {name: _state_map(m.states, m.default) for name, m in model.maps.items()}
     stale = model.stale_after or StaleModel()
+    groups = stale.groups.values()
+    limits = {**stale.entities, **{e: g.after for g in groups for e in g.entities}}
+    policy = StalePolicy(stale.default, limits, tuple(frozenset(g.entities) for g in groups))
     averaging = AveragingPolicy(model.averaging.entities if model.averaging else {})
-    return Defs(thresholds, conditions, StalePolicy(stale.default, stale.entities), maps, averaging)
+    return Defs(thresholds, conditions, policy, maps, averaging)
 
 
 # --- elements ---------------------------------------------------------------------------------
