@@ -164,10 +164,23 @@ def box_point(box: Box, anchor: Anchor) -> Point:
     return (x, y)
 
 
+#: A segment closer to horizontal or vertical than this slope counts as level.
+LEVEL_SLOPE = 0.05
+
+
 def default_line_anchor(direction: tuple[float, float], back: bool = False) -> Anchor:
-    """Text above mostly-horizontal lines, to the right of mostly-vertical ones;
-    ``back`` (a two-way line's other direction): below, or to the left."""
+    """Text above horizontal lines, to the right of vertical ones; ``back`` (a
+    two-way line's other direction): below, or to the left.
+
+    On a slanted segment text centered beside it would run into it, so it takes
+    the corner on the open side instead: above-right of a falling line (top left
+    to bottom right), above-left of a rising one; ``back`` the opposite corner.
+    """
     dx, dy = direction
+    if min(abs(dx), abs(dy)) > LEVEL_SLOPE * max(abs(dx), abs(dy)):
+        if (dx > 0) == (dy > 0):  # falling, in canvas coordinates (y down)
+            return Anchor.BOTTOM_LEFT if back else Anchor.TOP_RIGHT
+        return Anchor.BOTTOM_RIGHT if back else Anchor.TOP_LEFT
     if abs(dx) >= abs(dy):
         return Anchor.BOTTOM_CENTER if back else Anchor.TOP_CENTER
     return Anchor.CENTER_LEFT if back else Anchor.CENTER_RIGHT

@@ -433,7 +433,7 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
    Pi. Latest release `v0.6.0` (see `addon/CHANGELOG.md`).
 3. **Roadmap to 1.0** (`docs/roadmap.md`): 0.6 alert lifecycle (severity
    levels and escalation, `clear:`, `links:`/`requires:`), 0.7 page authoring
-   (`route: direct`, more built-in symbols), 0.8 live config reload, 0.9
+   (labels clear of diagonals, more built-in symbols), 0.8 live config reload, 0.9
    friend-ready docs. 1.0 = friends can install and test it; config formats
    may still break. Time of day stays in Home Assistant (Schedule helpers).
 
