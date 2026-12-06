@@ -141,9 +141,9 @@ def test_evaluate_alerts() -> None:
         AnyOf.single(Condition(EntityRef("sensor.soc"), Op.LT, 20)),
     )
     snap = snapshot_from_ha_states([ha_state("sensor.soc", "15")])
-    assert evaluate_alerts([low, WARN], snap) == {"low", "warn"}
+    assert evaluate_alerts([low, WARN], snap) == {"low": low.severity, "warn": WARN.severity}
     # Missing data never raises a comparison-based alert.
-    assert evaluate_alerts([low], {}) == frozenset()
+    assert evaluate_alerts([low], {}) == {}
 
 
 def test_life_safety_is_named_first_within_its_severity() -> None:

@@ -55,7 +55,7 @@ from mfdhome.layout.grid import grid_centers
 from mfdhome.layout.path import Point
 from mfdhome.layout.route import Elbow, Port, route
 from mfdhome.mfd.display import Display
-from mfdhome.model.alert import AlertDef, AlertTile, LoggedEntity, Severity, System
+from mfdhome.model.alert import AlertDef, AlertTile, Level, LoggedEntity, Severity, System
 from mfdhome.model.binding import ElementRef, EntityRef, Status
 from mfdhome.model.page import (
     Aggregate,
@@ -1006,18 +1006,20 @@ def _check_panel(loc: Loc, theme: str, panel: str, issues: Issues) -> None:
 
 @dataclass(frozen=True)
 class Alerts:
-    """Systems and alert definitions, in file order."""
+    """Systems, links (name -> the condition holding while it is up) and alert
+    definitions, in file order."""
 
     systems: Mapping[str, System] = field(default_factory=dict)
     alerts: tuple[AlertDef, ...] = ()
     logged: tuple[LoggedEntity, ...] = ()
+    links: Mapping[str, AnyOf] = field(default_factory=dict)
 
     def by_id(self) -> Mapping[str, AlertDef]:
         """Alerts keyed by id."""
         return {a.id: a for a in self.alerts}
 
 
-_CONDITIONS = ("any", "when")
+_CONDITIONS = ("any", "when", "levels")
 
 
 def _filled(items: list[Any], entity: str) -> list[Any]:
@@ -1030,6 +1032,26 @@ def _filled(items: list[Any], entity: str) -> list[Any]:
             item = {**item, "entity": entity}
         out.append(item)
     return out
+
+
+def _instanced(key: str, value: Any, instance: InstanceModel) -> Any:
+    """An alert's ``any``, ``when``, ``clear`` or ``levels`` for one instance: its entity filled
+    into items without one, and each level's own label and message ending like the
+    instance's."""
+    if key == "levels" and isinstance(value, list):
+        out = []
+        for level in value:
+            if isinstance(level, dict):
+                level = {k: _instanced(k, v, instance) for k, v in level.items()}
+                if isinstance(level.get("short"), str):
+                    level["short"] = f"{level['short']} {instance.short}"
+                if isinstance(level.get("message"), str):
+                    level["message"] = f"{level['message']}: {instance.name or instance.short}"
+            out.append(level)
+        return out
+    if key in ("any", "when", "clear") and instance.entity is not None and isinstance(value, list):
+        return _filled(value, instance.entity)
+    return value
 
 
 def _expanded(
@@ -1064,12 +1086,8 @@ def _expanded(
                 issues.add(where, "give the condition on the alert or on each instance, not both")
                 continue
             condition = condition or {k: base[k] for k in _CONDITIONS if k in base}
-            if instance.entity is not None:
-                condition = {
-                    k: _filled(v, instance.entity) if isinstance(v, list) else v
-                    for k, v in condition.items()
-                }
-            rest = {k: v for k, v in base.items() if k not in _CONDITIONS}
+            condition = {k: _instanced(k, v, instance) for k, v in condition.items()}
+            rest = {k: _instanced(k, v, instance) for k, v in base.items() if k not in _CONDITIONS}
             yield (
                 {
                     **rest,
@@ -1091,6 +1109,9 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
     """
     systems = {sid: System(sid, s.label) for sid, s in model.systems.items()}
     exprs = _Exprs({}, defs.conditions, issues)
+    links = {
+        name: exprs.expr(link, ("links", name), NO_CHANNELS) for name, link in model.links.items()
+    }
     alerts: list[AlertDef] = []
     seen: set[str] = set()
     for raw, loc, tile in _expanded(model.alerts, issues):
@@ -1101,28 +1122,54 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
             issues.add((*loc, "id"), f"duplicate alert id {a.id!r}")
         seen.add(a.id)
         _check_system(a.system, systems, (*loc, "system"), issues)
-        condition = exprs.expr(a, loc, NO_CHANNELS)
-        hold = a.hold or timedelta(0)
+        levels = tuple(
+            Level(
+                Severity(lv.severity),
+                exprs.expr(lv, (*loc, "levels", j), NO_CHANNELS),
+                lv.message or "",
+                lv.short or "",
+            )
+            for j, lv in enumerate(a.levels or ())
+        )
+        if levels:
+            severity = min((lv.severity for lv in levels), key=lambda s: s.rank)
+            condition = AnyOf(tuple(term for lv in levels for term in lv.condition.terms))
+        else:
+            assert a.severity is not None  # the model requires one form or the other
+            severity, condition = Severity(a.severity), exprs.expr(a, loc, NO_CHANNELS)
         alert = AlertDef(
             a.id,
-            Severity(a.severity),
+            severity,
             a.system,
             a.message,
             condition,
-            hold,
+            a.hold or timedelta(0),
             a.life_safety,
             a.short or "",
             tile,
+            levels,
+            a.escalate,
+            None if a.clear is None else exprs.conjunction(a.clear, (*loc, "clear"), NO_CHANNELS),
+            tuple(a.requires),
         )
-        if len(alert.label) > TILE_CHARS:
-            issues.add(
-                (*loc, "short" if a.short else "message"),
-                f"tile label {alert.label!r} is too long ({len(alert.label)} characters,"
-                f" at most {TILE_CHARS}): give a shorter 'short'",
-            )
+        for j, link in enumerate(a.requires):
+            if link not in model.links:
+                known = ", ".join(model.links) or "none"
+                issues.add((*loc, "requires", j), f"unknown link {link!r}; expected: {known}")
+        if a.escalate is not None and severity is not Severity.CAUTION:
+            issues.add((*loc, "escalate"), "only a caution escalates (to a warning)")
+        labels = [((*loc, "short" if a.short else "message"), alert.label)]
+        labels += [((*loc, "levels", j, "short"), lv.short) for j, lv in enumerate(levels)]
+        for where, label in labels:
+            if len(label) > TILE_CHARS:
+                issues.add(
+                    where,
+                    f"tile label {label!r} is too long ({len(label)} characters,"
+                    f" at most {TILE_CHARS}): give a shorter 'short'",
+                )
         alerts.append(alert)
     logged = []
     for i, entry in enumerate(model.log):
         _check_system(entry.system, systems, ("log", i, "system"), issues)
         logged.append(LoggedEntity(entry.entity, entry.label, entry.system))
-    return Alerts(systems, tuple(alerts), tuple(logged))
+    return Alerts(systems, tuple(alerts), tuple(logged), links)

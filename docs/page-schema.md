@@ -857,6 +857,10 @@ alerts:
   doesn't raise and clear over and over. Conditions are checked on every
   change and at least every 30 seconds, so a hold can run up to 30 seconds
   long. The alert's raise time is when the hold ran out.
+- **Clearing:** with `clear:` (an AND list, like `when`), an active alert
+  stays raised until `clear` holds, not merely until its condition stops:
+  `when: [{entity: sensor.t, gt: 80}]` with `clear: [{entity: sensor.t, lt: 75}]`
+  raises above 80 and clears below 75. It combines with `for:` and `levels`.
 - **Life safety:** `life_safety: true` (smoke, CO, gas, a triggered alarm)
   puts an alert first among alerts of its severity, so the banner and the ACK
   key name it before anything else. Severity still comes first.
@@ -918,6 +922,80 @@ reads the alert's `short` (`LEAK`); lit, it becomes a tile per lit instance
   `*sensors`) lets two alerts share one list of instances.
 - Status rules may name the alert (`alerts: [leak]`, any instance) or one
   instance (`alerts: [leak.bsm]`).
+
+### Links
+
+A link is something alerts depend on (the UniFi controller, the Z-Wave
+network): a condition that holds while it is up. An alert that `requires` a
+link that is down is frozen: it is neither raised nor cleared, logs nothing,
+and its tile keeps its last look; a `for:` hold in progress starts afresh
+once the link is back. The link going down is an ordinary alert of its own.
+
+```yaml
+links:
+  unifi: {when: [{entity: sensor.gateway_state, eq: connected}]}
+alerts:
+  - id: switch_offline
+    requires: [unifi]
+    ...
+```
+
+Alerts freeze the same way, all of them, while Home Assistant is
+disconnected.
+
+### Levels
+
+`levels` replaces `severity` and the condition: the alert is raised at the
+highest level whose condition holds. Levels are cautions or warnings (an
+advisory never escalates), one per severity; each may have its own `message`
+and `short`.
+
+```yaml
+- id: battery
+  system: BATT
+  message: BATTERY LOW
+  short: LOW
+  for: 5m
+  levels:
+    - {severity: caution, when: [{entity: sensor.soc, le: 25}]}
+    - {severity: warning, message: BATTERY CRITICAL, short: CRIT,
+       when: [{entity: sensor.soc, le: 10}]}
+```
+
+| While active | Then |
+|---|---|
+| Its level rises | It escalates: shows the higher severity and needs acknowledging again (ESCALATED in the log) |
+| Its level falls, unacknowledged | It keeps showing the highest severity reached |
+| Its level falls, acknowledged | It follows its level down, silently |
+| It clears, unacknowledged | It latches at the highest severity reached |
+
+A caution can also escalate with time: `escalate: 30m` makes it a warning
+once it has been active that long (from when it was raised).
+
+`for:` holds every change, escalation included: a reading hovering at a
+level's limit doesn't escalate over and over. Parameterized alerts take
+`levels` too (instances fill the levels' conditions, and level labels end
+like the instance's: `DRY A`).
+
+### Combining options
+
+Durations (`for:`, `escalate`, and elsewhere `stale_after`, `refresh`) are
+never negative; `escalate` is longer than 0.
+
+| Together | Behavior |
+|---|---|
+| `for:` + `levels` | The hold delays every change: raising, escalating to a higher level, following a level down |
+| `for:` + `escalate` | The `escalate` clock starts at the raise (after its hold); the escalation then waits out another hold. `for: 30m`, `escalate: 2h`: a warning 3 h after the condition began |
+| `escalate` + `levels` | The caution level escalates with time even while only the caution condition holds |
+| `clear:` + its condition | The condition wins: the alert clears once its condition stops holding *and* `clear` holds |
+| `clear:` + `levels` | Held only by `clear`, the alert sits at its lowest level (an unacknowledged peak still shows) |
+| `requires` + `for:` | A link going down discards a hold in progress; it starts afresh once the link is back |
+| `levels` + `each` | Instances fill every level's condition; an instance can't have its own condition then |
+| Overlapping levels | The highest holding level wins; write each level's condition for its own severity (nothing can check that a warning limit is beyond the caution one) |
+
+Load errors: `severity` with `levels` (or neither); two levels of one
+severity; an advisory level; `escalate` on anything but a caution; an
+unknown link in `requires`; a condition on both the alert and an instance.
 
 ### Logged state changes
 

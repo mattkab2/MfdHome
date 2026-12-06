@@ -126,7 +126,7 @@ elements:
     from: bus
     to: battery.top
     bind: {rate: sensor.battery_power}
-    status: {alerts: [battery_low, battery_critical]}
+    status: {alerts: [battery]}
     flow: {threshold: 10}             # W: ignore sensor noise near zero
     readouts: [{value: rate, format: power, abs: true}]
 

@@ -243,6 +243,18 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   (`leak.bsm`: own latch, one ACK each, own log rows), sharing one tile:
   dark it reads the alert's `short`, lit it becomes a tile per lit instance
   (`LEAK BSM`). The runtime knows nothing of instances.
+- **Severity lives on the board** (0.6): an alert is raised at a level
+  (`levels`: a caution and/or a warning condition; `escalate: 30m` makes a
+  caution a warning once active that long). Rising escalates: a new ACK and
+  an ESCALATED event; the highest severity shows until acknowledged, then
+  it follows its level down silently. Advisories never escalate. `for:`
+  holds every change, escalation included. States and history events store
+  a severity only where it differs from the definition's; every reader goes
+  through `mfd.alerts.shown`. `clear:` keeps an active alert raised until it
+  holds. `links:` (conditions) that an alert `requires` freeze it while down
+  (left out of evaluation and holds; tiles keep their last look); a link's
+  loss is an ordinary alert. Time of day comes from Home Assistant (Schedule
+  helpers), not the library.
 - **Battery power: negative = discharging**, positive = charging.
 - **Whole-home backup topology:** a grid-isolating `transfer_switch` (ATS)
   sits between the main breaker and the backup bus; battery, solar and the load

@@ -41,7 +41,8 @@ class LogRow:
     row (a logged entity's change) has ``entity`` and ``state``.
 
     ``flaps`` counts the raises merged into a flapping row (1: a plain row);
-    ``at`` is then the first raise.
+    ``at`` is then the first raise. ``severity`` is the alert's at the time
+    (``None``: its definition's; see ``shown``).
     """
 
     at: datetime
@@ -51,6 +52,13 @@ class LogRow:
     flaps: int = 1
     entity: LoggedEntity | None = None
     state: str | None = None
+    severity: Severity | None = None
+
+    @property
+    def shown(self) -> Severity:
+        """The alert's severity at the time (an alert row only)."""
+        assert self.alert is not None
+        return self.severity or self.alert.severity
 
 
 @dataclass
@@ -97,17 +105,17 @@ def log_rows(
                     rows[run.index] = replace(raised, flaps=raised.flaps + 1)
                     run.clear = None
                     continue
-                rows.append(LogRow(event.at, event.kind, alert))
+                rows.append(LogRow(event.at, event.kind, alert, severity=event.severity))
                 runs[alert.id] = _Run(len(rows) - 1)
             case EventKind.RAISED:
-                rows.append(LogRow(event.at, event.kind, alert))
+                rows.append(LogRow(event.at, event.kind, alert, severity=event.severity))
                 runs[alert.id] = _Run(len(rows) - 1)
             case EventKind.CLEARED:
-                rows.append(LogRow(event.at, event.kind, alert))
+                rows.append(LogRow(event.at, event.kind, alert, severity=event.severity))
                 if run is not None:
                     run.clear = len(rows) - 1
             case _:
-                rows.append(LogRow(event.at, event.kind, alert, event.by))
+                rows.append(LogRow(event.at, event.kind, alert, event.by, severity=event.severity))
                 runs.pop(alert.id, None)
     return [row for row in reversed(rows) if row is not None]
 
@@ -130,10 +138,12 @@ def event_text(row: LogRow) -> str:
         return ""
     if row.flaps > 1:
         return f"FLAPPING x{row.flaps}"
-    advisory = row.alert.severity is Severity.ADVISORY
+    advisory = row.shown is Severity.ADVISORY
     match row.kind:
         case EventKind.RAISED:
             return "START" if advisory else "RAISED"
+        case EventKind.ESCALATED:
+            return "ESCALATED"
         case EventKind.CLEARED:
             return "END" if advisory else "CLEARED"
         case _:
@@ -147,7 +157,7 @@ def _message(row: LogRow) -> tuple[str, str]:
     if row.alert is None:
         lost = row.kind is EventKind.CONNECTION_LOST
         return "HA", "CONNECTION LOST" if lost else "CONNECTION RESTORED"
-    return row.alert.system, row.alert.message
+    return row.alert.system, row.alert.message_at(row.shown)
 
 
 def _clip(text: str, chars: int) -> str:
@@ -226,7 +236,7 @@ def alert_log(element: LogElement, view: AlertView, theme: Theme) -> str:
         parts.append(_text(x_time, y, f"{local:%H:%M:%S}", "start", theme.text_color, theme))
         system, message = _message(row)
         if row.alert is not None:
-            parts.append(_mark(x_mark, y, row.alert.severity, theme))
+            parts.append(_mark(x_mark, y, row.shown, theme))
         if row.alert is not None or row.entity is not None:
             system = _system_label(view.systems, system)
         parts.append(_text(x_system, y, _clip(system, 6), "start", theme.text_color, theme))
@@ -235,9 +245,10 @@ def alert_log(element: LogElement, view: AlertView, theme: Theme) -> str:
         )
         event = event_text(row)
         if event:
-            lit = row.alert is not None and (row.kind is EventKind.RAISED or row.flaps > 1)
+            raised = row.kind in (EventKind.RAISED, EventKind.ESCALATED)
+            lit = row.alert is not None and (raised or row.flaps > 1)
             color = (
-                theme.text_in(SEVERITY_STATUS[row.alert.severity])
+                theme.text_in(SEVERITY_STATUS[row.shown])
                 if lit and row.alert is not None
                 else theme.text_color
             )

@@ -46,8 +46,12 @@ def entity_uses(config: Config) -> dict[str, list[str]]:
             for entity_id in _in_element(element):
                 uses[entity_id].append(f"{page.id}:{element.id}")
     for alert in config.alerts.alerts:
-        for entity_id in _in_expr(alert.condition):
-            uses[entity_id].append(f"alert:{alert.id}")
+        for expr in (alert.condition, alert.clear or AnyOf()):
+            for entity_id in _in_expr(expr):
+                uses[entity_id].append(f"alert:{alert.id}")
+    for name, expr in config.alerts.links.items():
+        for entity_id in _in_expr(expr):
+            uses[entity_id].append(f"alerts:links.{name}")
     for name, expr in config.defs.conditions.items():
         for entity_id in _in_expr(expr):
             uses[entity_id].append(f"defs:conditions.{name}")

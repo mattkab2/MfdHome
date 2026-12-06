@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.0 (unreleased)
+
+- **Alert levels:** `levels` gives one alert a caution and a warning
+  condition (battery low, then critical) instead of two alerts. Rising to a
+  higher level escalates it: it needs acknowledging again and logs
+  ESCALATED; until acknowledged it shows the highest severity reached, then
+  follows its level down. `for:` holds escalations too. The board and
+  history record an alert's severity where it differs from its definition's;
+  0.5 files load unchanged.
+- **Escalation with time:** `escalate: 30m` makes a caution a warning once
+  it has been active that long.
+- **Separate clear condition:** with `clear:`, an active alert stays raised
+  until `clear` holds (raise above 80, clear below 75).
+- **Links:** `links:` names what alerts depend on (a controller, a mesh)
+  by a condition; while it fails, alerts that `requires:` it are frozen: no
+  raise, no clear, no log rows, tiles as they were.
+- Durations (`for:`, `escalate`, `stale_after`, `refresh`) are never
+  negative, and `escalate: 0` is an error (it was silently ignored). How
+  the options combine is in "Combining options" in `docs/page-schema.md`.
+- The example config uses them: the battery is one alert with two levels
+  (`battery`, replacing `battery_low` and `battery_critical`), continuous
+  flow escalates after two hours, indoor humidity clears only well back in
+  range, and the UniFi device alerts require a `unifi` link.
+
 ## 0.5.0
 
 Upgrading: give every alert whose message is over 11 characters a `short`

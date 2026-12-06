@@ -10,13 +10,13 @@ gaps in the history.
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 
-from mfdhome.mfd.alerts import INACTIVE, Board, Phase
-from mfdhome.model.alert import LoggedEntity
+from mfdhome.mfd.alerts import INACTIVE, Board, Phase, shown
+from mfdhome.model.alert import AlertDef, LoggedEntity, Severity
 from mfdhome.model.state import StateSnapshot
 
 logger = logging.getLogger(__name__)
@@ -26,6 +26,7 @@ class EventKind(StrEnum):
     """What happened."""
 
     RAISED = "raised"
+    ESCALATED = "escalated"  # rose to a higher severity while active
     CLEARED = "cleared"
     ACKED = "acked"
     CONNECTION_LOST = "connection_lost"
@@ -37,7 +38,8 @@ class EventKind(StrEnum):
 class AlertEvent:
     """One history entry. ``alert_id`` is ``None`` for connection and state events;
     ``by`` is the display that acknowledged; ``entity_id`` and ``state`` describe a
-    logged entity's change."""
+    logged entity's change. ``severity`` is the alert's at the time (``None``: its
+    definition's, as in history written before severities could change)."""
 
     at: datetime
     kind: EventKind
@@ -45,13 +47,16 @@ class AlertEvent:
     by: str | None = None
     entity_id: str | None = None
     state: str | None = None
+    severity: Severity | None = None
 
 
-#: (before, after) phase -> event. Every possible board change maps to exactly one.
+#: (before, after) phase -> event. Every phase change maps to exactly one; an
+#: unacknowledged alert escalating keeps its phase (see ``board_events``).
 _TRANSITIONS = {
     (Phase.INACTIVE, Phase.ACTIVE_UNACKED): EventKind.RAISED,
     (Phase.CLEARED_UNACKED, Phase.ACTIVE_UNACKED): EventKind.RAISED,  # raised again, latched
     (Phase.ACTIVE_UNACKED, Phase.ACTIVE_ACKED): EventKind.ACKED,
+    (Phase.ACTIVE_ACKED, Phase.ACTIVE_UNACKED): EventKind.ESCALATED,  # asks for an ACK again
     (Phase.CLEARED_UNACKED, Phase.INACTIVE): EventKind.ACKED,  # a latched alert dismissed
     (Phase.ACTIVE_UNACKED, Phase.CLEARED_UNACKED): EventKind.CLEARED,  # latches
     (Phase.ACTIVE_UNACKED, Phase.INACTIVE): EventKind.CLEARED,  # advisory
@@ -63,25 +68,35 @@ def board_events(
     before: Board,
     after: Board,
     now: datetime,
-    known: Collection[str],
+    known: Mapping[str, AlertDef],
     by: str | None = None,
 ) -> list[AlertEvent]:
-    """The events that turn ``before`` into ``after``, for alerts in ``known``.
+    """The events that turn ``before`` into ``after``, for alerts in ``known`` (by id).
 
     Alerts no longer defined (dropped from the board when the config changed)
-    produce no events. ``by`` is recorded on acknowledgements.
+    produce no events. ``by`` is recorded on acknowledgements. Each event
+    records the severity shown after it (before it, for one that ends the
+    alert) where that differs from the definition's. An acknowledged alert
+    following its level down records nothing.
     """
     events = []
     for alert_id in sorted((set(before) | set(after)) & set(known)):
-        old = before.get(alert_id, INACTIVE).phase
-        new = after.get(alert_id, INACTIVE).phase
+        alert = known[alert_id]
+        old_state, new_state = before.get(alert_id, INACTIVE), after.get(alert_id, INACTIVE)
+        old, new = old_state.phase, new_state.phase
         if old is new:
-            continue
-        kind = _TRANSITIONS.get((old, new))
+            rose = shown(alert, new_state).rank > shown(alert, old_state).rank
+            kind = EventKind.ESCALATED if new is Phase.ACTIVE_UNACKED and rose else None
+        else:
+            kind = _TRANSITIONS.get((old, new))
+            if kind is None:
+                logger.warning("no history event for %s: %s -> %s", alert_id, old, new)
         if kind is None:
-            logger.warning("no history event for %s: %s -> %s", alert_id, old, new)
             continue
-        events.append(AlertEvent(now, kind, alert_id, by if kind is EventKind.ACKED else None))
+        severity = shown(alert, new_state if new.lit else old_state)
+        acked_by = by if kind is EventKind.ACKED else None
+        differs = None if severity is alert.severity else severity
+        events.append(AlertEvent(now, kind, alert_id, acked_by, severity=differs))
     return events
 
 
