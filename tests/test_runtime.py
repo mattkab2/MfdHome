@@ -1,6 +1,7 @@
 """Displays config, the alert-board store and the live runtime."""
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import ClassVar
@@ -260,6 +261,29 @@ class TestSoftKeys:
         assert rt.actions("workshop") == (Action.PREV, Action.ACK, Action.LOCK, Action.NEXT)
         rt.press("workshop", "4", T0)
         assert rt.actions("workshop") == DEFAULT_ACTIONS
+
+    def test_destinations_are_where_the_keys_lead(self) -> None:
+        config = load_config(CONFIG)
+        pages = ("status", "electrical", "water", "log")
+        workshop = replace(config.displays["workshop"], pages=pages)
+        rt = Runtime(replace(config, displays={**config.displays, "workshop": workshop}))
+        assert rt.destinations("workshop") == ["log", "electrical"]  # PREV, NEXT; ACK opens none
+        rt.press("workshop", "4", T0)
+        rt.press("workshop", "4", T0)
+        assert rt.destinations("workshop") == ["electrical", "status", "log"]  # PREV, ALERTS, NEXT
+        rt.press("workshop", "3", T0)
+        assert rt.destinations("workshop") == []  # locked
+
+    def test_render_a_page_as_a_key_would_open_it(self, tmp_path: Path) -> None:
+        rt = TestRuntime().runtime(tmp_path)
+        rt.update(states("electrical_islanded"), T0)
+        rt.press("workshop", "4", T0)
+        ahead = rt.render("workshop", "AS OF 12:00", page="status")
+        signature = rt.signature("workshop", page="status")
+        assert rt.selected["workshop"] == "electrical"  # not switched
+        rt.press("workshop", "2", T0)  # ALERTS
+        assert rt.render("workshop", "AS OF 12:00") == ahead
+        assert rt.signature("workshop") == signature
 
     def test_ack_key_acknowledges_the_banner_alert(self, tmp_path: Path) -> None:
         rt = TestRuntime().runtime(tmp_path)

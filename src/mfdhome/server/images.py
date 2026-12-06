@@ -11,6 +11,12 @@ changed as seen at a render, so an unchanged page yields the same image. A
 device that cannot reach the server marks that itself (see docs/running.md).
 Each image is served as PNG and as QOI, which an ESP32 decodes about twice
 as fast.
+
+Whenever a display gets a new image, the pages its keys would open (PREV,
+NEXT, ALERTS) are rendered ahead in the background, so the fetch after a key
+press finds its image ready. A page rendered ahead is used only while nothing
+but measurements has changed since and its ``refresh`` hasn't passed; its
+stamp shows when it was rendered.
 """
 
 from __future__ import annotations
@@ -24,6 +30,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import pairwise
 
+from mfdhome.mfd.display import Display
 from mfdhome.render.panels import PANELS, PanelProfile
 from mfdhome.render.raster import encode_png, encode_qoi, panel_image
 from mfdhome.server.runtime import Runtime
@@ -45,6 +52,19 @@ class Image:
     png: bytes
     qoi: bytes
     etag: str
+
+
+@dataclass(frozen=True)
+class _Ahead:
+    """A page rendered ahead at ``at`` for a display whose signature will be
+    ``signature`` once it shows the page: its SVG without the stamp (``content``),
+    with it, and the image."""
+
+    at: datetime
+    signature: tuple[object, ...]
+    content: str
+    svg: str
+    image: Image
 
 
 def window_text(window: timedelta) -> str:
@@ -74,6 +94,8 @@ class PanelImages:
         self._rendered: dict[str, tuple[datetime, tuple[object, ...]]] = {}
         self._fetches: dict[str, deque[datetime]] = {}
         self._drifting: set[str] = set()
+        self._ahead: dict[str, dict[str, _Ahead]] = {}
+        self._jobs: dict[str, dict[str, asyncio.Task[None]]] = {}
 
     def observe(self, display_id: str, now: datetime) -> None:
         """Note the time if the display's content (the page without its stamp) changed."""
@@ -89,7 +111,9 @@ class PanelImages:
     async def image(self, display_id: str, now: datetime) -> Image:
         """The display's current image: the last one while it's fresh (within the
         display's ``refresh`` and nothing but measurements changed), otherwise
-        rendered anew, and rasterized only when its SVG changed."""
+        the page as rendered ahead if that still fits, or rendered anew, and
+        rasterized only when its SVG changed. A new image starts rendering the
+        pages the display's keys would open next."""
         self._fetched(display_id, now)
         display = self.runtime.config.displays[display_id]
         assert display.panel is not None
@@ -103,17 +127,89 @@ class PanelImages:
         )
         if cached is not None and not stale:
             return cached[1]
+        ahead = await self._rendered_ahead(display_id, signature, now)
+        if ahead is not None:
+            self._rendered[display_id] = (ahead.at, signature)
+            self._content[display_id] = ahead.content
+            self._changed_at[display_id] = ahead.at
+            self._image[display_id] = (ahead.svg, ahead.image)
+            image = ahead.image
+        else:
+            image = await self._render(display_id, signature, now)
+        self._render_ahead(display_id, now)
+        return image
+
+    async def _render(self, display_id: str, signature: tuple[object, ...], now: datetime) -> Image:
+        """Render the display's current page, rasterizing only when its SVG changed."""
+        display = self.runtime.config.displays[display_id]
+        cached = self._image.get(display_id)
         self._rendered[display_id] = (now, signature)
         self.observe(display_id, now)
         stamp = stamp_text(self._changed_at[display_id], display.average)
         svg = self.runtime.render(display_id, stamp, now=now)
         if cached is not None and cached[0] == svg:
             return cached[1]
-        background = THEMES[display.theme].background
-        png, qoi = await asyncio.to_thread(_encode, svg, PANELS[display.panel], background)
-        image = Image(png, qoi, hashlib.sha256(png).hexdigest()[:32])
+        image = await _rasterize(svg, display)
         self._image[display_id] = (svg, image)
         return image
+
+    async def _rendered_ahead(
+        self, display_id: str, signature: tuple[object, ...], now: datetime
+    ) -> _Ahead | None:
+        """The display's current page as rendered ahead, if it still fits: rendered
+        for this signature, within the display's ``refresh``. Waits for it if it's
+        still being rendered."""
+        page = self.runtime.selected[display_id]
+        job = self._jobs.get(display_id, {}).get(page)
+        if job is not None and not job.done():
+            await asyncio.wait({job})
+        ahead = self._ahead.get(display_id, {}).get(page)
+        refresh = self.runtime.config.displays[display_id].refresh
+        if ahead is None or ahead.signature != signature or refresh is None:
+            return None
+        return ahead if now - ahead.at < refresh else None
+
+    def _render_ahead(self, display_id: str, now: datetime) -> None:
+        """Start rendering the pages the display's keys would open, dropping
+        those rendered (or being rendered) for an earlier image."""
+        for job in self._jobs.pop(display_id, {}).values():
+            job.cancel()
+        self._ahead[display_id] = {}
+        self._jobs[display_id] = {
+            page: asyncio.create_task(self._render_page_ahead(display_id, page, now))
+            for page in self.runtime.destinations(display_id)
+        }
+
+    async def _render_page_ahead(self, display_id: str, page: str, now: datetime) -> None:
+        display = self.runtime.config.displays[display_id]
+        try:
+            signature = self.runtime.signature(display_id, page)
+            content = self.runtime.render(display_id, now=now, page=page)
+            stamp = stamp_text(now, display.average)
+            svg = self.runtime.render(display_id, stamp, now=now, page=page)
+            image = await _rasterize(svg, display)
+        except Exception:
+            logger.exception("could not render page %s ahead for display %s", page, display_id)
+            return
+        self._ahead[display_id][page] = _Ahead(now, signature, content, svg, image)
+
+    async def ready(self, display_id: str) -> list[str]:
+        """Wait for the pages being rendered ahead for a display; the ones ready,
+        in the order of its keys."""
+        jobs = self._jobs.get(display_id, {})
+        if jobs:
+            await asyncio.wait(jobs.values())
+        ahead = self._ahead.get(display_id, {})
+        return [page for page in jobs if page in ahead]
+
+    async def close(self) -> None:
+        """Stop rendering ahead (when the server shuts down)."""
+        jobs = [job for pages in self._jobs.values() for job in pages.values()]
+        for job in jobs:
+            job.cancel()
+        if jobs:
+            await asyncio.wait(jobs)
+        self._jobs.clear()
 
     def _fetched(self, display_id: str, now: datetime) -> None:
         """Warn once when a device typically fetches much less often than its
@@ -139,6 +235,14 @@ class PanelImages:
                 typical,
                 expected,
             )
+
+
+async def _rasterize(svg: str, display: Display) -> Image:
+    """``svg`` as the display's panel image, rasterized in a worker thread."""
+    assert display.panel is not None
+    background = THEMES[display.theme].background
+    png, qoi = await asyncio.to_thread(_encode, svg, PANELS[display.panel], background)
+    return Image(png, qoi, hashlib.sha256(png).hexdigest()[:32])
 
 
 def _encode(svg: str, panel: PanelProfile, background: str) -> tuple[bytes, bytes]:
