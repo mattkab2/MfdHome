@@ -77,7 +77,8 @@ async def test_live_frames_ack_and_keys(aiohttp_client: ClientFactory) -> None:
 
     await workshop.send_json({"type": "ack", "target": "banner"})
     final = await workshop.receive_json()
-    assert 'id="banner"' not in final["svg"]
+    assert '<g id="banner"><g>' in final["svg"]  # quiet now: names the acknowledged loss
+    assert "GRID POWER LOST" in final["svg"]
 
     await workshop.send_json({"type": "select", "page": "electrical"})  # not a message type
     await workshop.send_json({"type": "key", "key": "4"})  # NEXT

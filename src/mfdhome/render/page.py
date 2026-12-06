@@ -498,11 +498,11 @@ def render_page(
 
     ``alerts`` supplies alert definitions, the shared board and its history for
     tiles, alert logs, alert-driven element status and the annunciator banner
-    along the bottom of the canvas (while a caution or warning is
-    unacknowledged). ``controls`` adds the soft keys to that strip, with the
-    banner between them. ``as_of`` (a short text such as "AS OF 14:05", or
-    two lines split by a newline, supplied by the caller) is drawn at the
-    right end of the banner's space, which the banner then leaves free.
+    along the bottom of the canvas (see ``AlertView.banner``). ``controls``
+    adds the soft keys to that strip, with the banner between them. ``as_of``
+    (a short text such as "AS OF 14:05", or two lines split by a newline,
+    supplied by the caller) is drawn at the right end of the banner's space,
+    which the banner then leaves free.
 
     On a display proportionally taller than the page (see ``canvas_height``),
     the canvas grows to fill it: the page keeps the top, the bottom strip moves
@@ -534,25 +534,22 @@ def render_page(
         *([svg.element("g", {"id": "casings"}, underlays)] if underlays else []),
         *groups[frames:],
     ]
+    shown = [s for e in page.elements if isinstance(e, AlertPanelElement) for s in e.systems]
     if height > page.height and page.annunciator:
-        drawn, _ = band(band_box(page, height), page.annunciator, alerts, state, theme)
+        drawn, in_band = band(band_box(page, height), page.annunciator, alerts, state, theme)
         children.append(svg.element("g", {"id": "annunciator"}, [drawn]))
+        shown.extend(in_band)
     strip = banner_strip(page.width, height)
     box = strip if controls is None else banner_box(strip)
     if as_of is not None:
         note = Box(box.right - STAMP_WIDTH, box.top, box.right, box.bottom)
         box = Box(box.left, box.top, note.left, box.bottom)
         children.append(svg.element("g", {"id": "as-of"}, [stamp(note, as_of, theme)]))
-    shown = alerts.banner()
-    if shown is not None:
-        status = SEVERITY_STATUS[shown.alert.severity]
-        children.append(
-            svg.element(
-                "g",
-                {"id": "banner"},
-                [banner(box, shown.alert.message, shown.others, status, theme)],
-            )
-        )
+    named = alerts.banner(shown)
+    if named is not None:
+        status = SEVERITY_STATUS[named.alert.severity]
+        drawn = banner(box, named.alert.message, named.others, status, theme, named.quiet)
+        children.append(svg.element("g", {"id": "banner"}, [drawn]))
     if controls is not None:
         children.append(svg.element("g", {"id": "controls"}, [soft_keys(strip, controls, theme)]))
     css = attention_css(theme)

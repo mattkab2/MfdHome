@@ -151,13 +151,16 @@ def banner_strip(width: float, height: float) -> Box:
     return Box(0, height - BANNER_HEIGHT, width, height)
 
 
-def banner(box: Box, message: str, others: int, status: Status, theme: Theme) -> str:
+def banner(
+    box: Box, message: str, others: int, status: Status, theme: Theme, quiet: bool = False
+) -> str:
     """Render the annunciator banner filling ``box`` (normally the bottom strip).
 
-    The banner is opaque, so it reads cleanly over page content, and always
-    carries the attention cue (it only appears for unacknowledged alerts).
+    The banner is opaque, so it reads cleanly over page content. It carries the
+    attention cue, unless ``quiet`` (naming an acknowledged alert): then it is
+    outlined, like a cleared tile, and steady.
     """
-    look = TileLook(status, attention=True)
+    look = TileLook(status, cleared=quiet, attention=not quiet)
     # No ring: it would fall off the canvas, and the banner itself is the cue.
     parts, text_color = panel(box, look, theme, opaque=True, ring=False)
     text_attrs = {"dominant-baseline": "middle", **font(theme, theme.label_font_size, text_color)}
@@ -176,7 +179,7 @@ def banner(box: Box, message: str, others: int, status: Status, theme: Theme) ->
                 [f"+{others}"],
             )
         )
-    return attention_group(parts, True, theme)
+    return attention_group(parts, look.attention, theme)
 
 
 #: Size of each line of a two-line stamp, relative to the theme's font size.

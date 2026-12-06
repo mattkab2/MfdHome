@@ -139,7 +139,10 @@ examples/
   current page (bottom of the canvas; keep the bottom 40 units of pages
   clear), naming the most urgent one: warning before caution, life-safety
   alerts (`life_safety: true`: smoke, CO, gas, a triggered alarm) first within
-  a severity, active before cleared, most recently raised first.
+  a severity, active before cleared, most recently raised first. Once all
+  are acknowledged, the banner is quiet (outlined, no cue) and names the
+  most urgent still-active caution/warning of a system the page doesn't show
+  (not in its band or alert panel).
 - Unacknowledged cue by display type: LCD/LED panels flash (≤ 1 Hz), the mirror
   pulses slowly, e-ink draws a static outline ring.
 - The Status/annunciator page is the default/home page.

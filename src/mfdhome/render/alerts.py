@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, tzinfo
 
@@ -50,10 +50,15 @@ class TileView:
 
 @dataclass(frozen=True)
 class Banner:
-    """The annunciator banner: the most urgent alert, plus how many others need attention."""
+    """The annunciator banner: the most urgent alert, plus how many others it stands for.
+
+    A ``quiet`` banner names an acknowledged alert (drawn outlined, without the
+    attention cue); otherwise it names one that needs attention.
+    """
 
     alert: AlertDef
     others: int = 0
+    quiet: bool = False
 
 
 @dataclass(frozen=True)
@@ -125,10 +130,16 @@ class AlertView:
             return None
         return SEVERITY_STATUS[max((a.severity for a in relevant), key=lambda s: s.rank)]
 
-    def banner(self) -> Banner | None:
-        """The banner to show, if a caution/warning is unacknowledged."""
+    def banner(self, shown: Collection[str] = ()) -> Banner | None:
+        """The banner to show: the most urgent unacknowledged caution/warning; if there
+        is none, quietly, the most urgent active one of a system not ``shown`` on the
+        page (in its band or alert panel), so it stays in sight on every page."""
         pending = [a for a in attention_order(self.board, self.alerts) if a.severity.needs_ack]
-        return Banner(pending[0], len(pending) - 1) if pending else None
+        if pending:
+            return Banner(pending[0], len(pending) - 1)
+        elsewhere = [a for a in self.alerts if a.severity.needs_ack and a.system not in shown]
+        active = attention_order(self.board, elsewhere, acknowledged=True)
+        return Banner(active[0], len(active) - 1, quiet=True) if active else None
 
 
 def _no_data(alerts: Iterable[AlertDef], state: StateSnapshot) -> bool:

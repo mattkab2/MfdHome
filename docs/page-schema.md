@@ -874,7 +874,11 @@ alerts:
   about seven alerts so it fits a column of the alert panel.
 - While any caution or warning is unacknowledged, an annunciator banner naming
   the most urgent one shows along the bottom 40 units of whatever page is
-  displayed, so keep that strip clear on every page.
+  displayed, so keep that strip clear on every page. Once everything is
+  acknowledged, the banner turns quiet (outlined, without the attention cue)
+  and names the most urgent caution or warning still active in a system the
+  page doesn't show (in its band or alert panel), so a long outage stays in
+  sight on every page.
 
 ### Logged state changes
 

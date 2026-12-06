@@ -26,6 +26,9 @@
   systems**, each one's plate and alert tiles, instead of every system's
   tile: list them in the page as `annunciator: [WATER]`. `annunciator` in
   `displays.yaml` is gone (remove it: it is now a load error).
+- Once every alert is acknowledged, the banner turns quiet (outlined,
+  steady) and names the most urgent caution or warning still active in a
+  system the page doesn't show, instead of disappearing.
 
 ## 0.4.1
 
