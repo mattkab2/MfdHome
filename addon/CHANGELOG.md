@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.1 (unreleased)
+
+- A tall display no longer shows its annunciator band on a page whose tiles
+  are in a `tile_grid` (the status page): they were shown twice.
+- E-paper images are quantized to the panel's colors in Pillow instead of
+  pixel by pixel in Python: about 40 times faster, and identical output, so
+  a key press reaches the panel sooner.
+- E-paper images are also served as QOI (`/display/<id>.qoi`), which an
+  ESP32 decodes in half the time of the PNG: a 1872×1404 page in 2.7 s
+  instead of 5.8 s on a reTerminal E1003. Point an ESPHome panel's
+  `online_image` at `.qoi` with `format: QOI`.
+
 ## 0.3.0
 
 - **Config change:** a line's `casing` is replaced by `draw`: `cased`

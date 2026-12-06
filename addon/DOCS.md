@@ -1,7 +1,7 @@
 # MFD Home
 
 Serves your house's status pages to the displays around the house: tablets
-and mirrors in a kiosk browser, and e-paper panels that fetch a PNG. The pages
+and mirrors in a kiosk browser, and e-paper panels that fetch an image. The pages
 come from your own config, which the add-on pulls from a git repository each
 time it starts.
 
@@ -71,7 +71,8 @@ Each display in `displays.yaml` is served at
 `http://homeassistant.local:8099/display/<id>`. Use your Home Assistant's
 address if `homeassistant.local` doesn't resolve on a device. Open that URL
 in the display's kiosk browser; `http://homeassistant.local:8099/` lists them
-all. An e-paper panel fetches `/display/<id>.png` and presses keys with
+all. An e-paper panel fetches `/display/<id>.png` (or `.qoi`, quicker for
+ESPHome to decode) and presses keys with
 `POST /display/<id>/key/<1-4>`.
 
 The port is reached directly, not through Home Assistant's sidebar

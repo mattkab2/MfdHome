@@ -109,12 +109,13 @@ mfdhome serve CONFIG --port 8099 --board var/board.json
 
 ## E-paper displays
 
-A display with a `panel` in `displays.yaml` is served as a PNG that the device
-polls for:
+A display with a `panel` in `displays.yaml` is served as an image that the
+device polls for, as PNG or QOI:
 
 | Route | What it does |
 |---|---|
 | `GET /display/<id>.png` | The current page, at the display's `size`, in the panel's colors only. |
+| `GET /display/<id>.qoi` | The same image as QOI: about three times larger, but an ESP32 decodes it in half the time (2.7 s instead of 5.8 s for 1872×1404), so a key press shows sooner. Prefer it on ESPHome. |
 | `POST /display/<id>/key/<1-4>` | Presses key 1 to 4 (left to right), like the soft keys: what it does depends on the page shown, and the lock applies. |
 
 Both take `?token=...` when `MFD_DISPLAY_TOKEN` is set.
@@ -136,7 +137,7 @@ Both take `?token=...` when `MFD_DISPLAY_TOKEN` is set.
   alerts reach the panel within a poll while it still redraws only every few
   minutes. If the device polls less often than about every 2 × `refresh`,
   the server logs a warning once.
-- **Cheap polling:** every PNG carries an `ETag`. A request with that tag in
+- **Cheap polling:** every image carries an `ETag`. A request with that tag in
   `If-None-Match` gets `304 Not Modified` while the image is unchanged, so the
   device need not redraw.
 - **"As of" stamp:** the bottom strip shows when the content last changed, as
@@ -183,10 +184,11 @@ globals:
     type: bool
     initial_value: "false"
 
-online_image:
-  - id: frame
-    url: ${mfd}.png${token}
-    format: PNG
+image:
+  - platform: online_image
+    id: frame
+    url: ${mfd}.qoi${token}
+    format: QOI
     type: BINARY
     update_interval: 30s           # poll; the server sends a new image only when due
     on_download_finished:
@@ -250,6 +252,6 @@ binary_sensor:
     on_press: {script.execute: {id: press, key: "4"}}
 ```
 
-A Raspberry Pi (or any other device) uses the same two routes: fetch the PNG
+A Raspberry Pi (or any other device) uses the same routes: fetch the PNG
 with `If-None-Match`, draw it when the response is `200`, and `POST` a key on
 each button press.

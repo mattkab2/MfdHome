@@ -1,4 +1,4 @@
-"""PNG snapshots for e-paper displays.
+"""PNG and QOI snapshots for e-paper displays.
 
 The server paces an e-paper display's redraws: the device may poll as often as
 it likes (every 30 s, say), and keeps getting the same image (a 304 with its
@@ -7,8 +7,10 @@ measurements changes (an alert, an acknowledgement, a key press, the page; see
 ``Runtime.signature``). So new alerts appear within a poll while the panel
 still redraws rarely. An image is rendered from values averaged over the
 display's window and carries an "as of" stamp showing when its content last
-changed as seen at a render, so an unchanged page yields the same PNG. A
+changed as seen at a render, so an unchanged page yields the same image. A
 device that cannot reach the server marks that itself (see docs/running.md).
+Each image is served as PNG and as QOI, which an ESP32 decodes about twice
+as fast.
 """
 
 from __future__ import annotations
@@ -22,8 +24,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import pairwise
 
-from mfdhome.render.panels import PANELS
-from mfdhome.render.raster import rasterize
+from mfdhome.render.panels import PANELS, PanelProfile
+from mfdhome.render.raster import encode_png, encode_qoi, panel_image
 from mfdhome.server.runtime import Runtime
 from mfdhome.themes.builtin import THEMES
 
@@ -38,9 +40,10 @@ DRIFT = 2.0
 
 @dataclass(frozen=True)
 class Image:
-    """A rendered PNG and its entity tag (a hash of the bytes)."""
+    """A rendered image as PNG and QOI, and its entity tag (a hash of the PNG)."""
 
     png: bytes
+    qoi: bytes
     etag: str
 
 
@@ -61,7 +64,7 @@ def stamp_text(when: datetime, average: timedelta | None = None) -> str:
 
 
 class PanelImages:
-    """Tracks content changes and caches the current PNG for each e-paper display."""
+    """Tracks content changes and caches the current image for each e-paper display."""
 
     def __init__(self, runtime: Runtime) -> None:
         self.runtime = runtime
@@ -84,7 +87,7 @@ class PanelImages:
         return self._changed_at.get(display_id)
 
     async def image(self, display_id: str, now: datetime) -> Image:
-        """The display's current PNG: the last one while it's fresh (within the
+        """The display's current image: the last one while it's fresh (within the
         display's ``refresh`` and nothing but measurements changed), otherwise
         rendered anew, and rasterized only when its SVG changed."""
         self._fetched(display_id, now)
@@ -107,8 +110,8 @@ class PanelImages:
         if cached is not None and cached[0] == svg:
             return cached[1]
         background = THEMES[display.theme].background
-        png = await asyncio.to_thread(rasterize, svg, PANELS[display.panel], background)
-        image = Image(png, hashlib.sha256(png).hexdigest()[:32])
+        png, qoi = await asyncio.to_thread(_encode, svg, PANELS[display.panel], background)
+        image = Image(png, qoi, hashlib.sha256(png).hexdigest()[:32])
         self._image[display_id] = (svg, image)
         return image
 
@@ -136,3 +139,9 @@ class PanelImages:
                 typical,
                 expected,
             )
+
+
+def _encode(svg: str, panel: PanelProfile, background: str) -> tuple[bytes, bytes]:
+    """``svg`` rasterized for ``panel``, as PNG and as QOI."""
+    image = panel_image(svg, panel, background)
+    return encode_png(image), encode_qoi(image)
