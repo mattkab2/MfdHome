@@ -9,7 +9,8 @@ import pytest
 from syrupy.assertion import SnapshotAssertion
 
 from mfdhome.config import load_config
-from mfdhome.model import StateSnapshot, snapshot_from_ha_states
+from mfdhome.mfd import Phase
+from mfdhome.model import Severity, StateSnapshot, snapshot_from_ha_states
 from mfdhome.render import render_page
 from mfdhome.server.runtime import Runtime
 from mfdhome.themes import EINK_COLOR, EINK_MONO, LCD, MIRROR, Target, Theme
@@ -77,6 +78,19 @@ def test_continuous_flow_waits_half_an_hour_and_ignores_irrigation() -> None:
     assert "continuous_flow" not in raised and "irrigation_running" in raised
 
 
+def test_continuous_flow_escalates_after_two_hours() -> None:
+    house = House()
+    house.at(0, sensor__water_flow="0.4")
+    house.at(30, sensor__water_flow="0.4")
+    house.runtime.acknowledge("workshop", T0 + timedelta(minutes=31))
+    house.at(150, sensor__water_flow="0.4")  # raised at 30: two hours on, it wants to escalate
+    house.at(179, sensor__water_flow="0.4")
+    assert house.runtime.board["continuous_flow"].phase is Phase.ACTIVE_ACKED  # 'for:' holds it
+    house.at(180, sensor__water_flow="0.4")
+    flow = house.runtime.board["continuous_flow"]
+    assert flow.phase is Phase.ACTIVE_UNACKED and flow.severity is Severity.WARNING
+
+
 def test_dead_detectors_are_cautions_after_ten_minutes() -> None:
     house = House()
     house.at(
@@ -92,3 +106,13 @@ def test_gas_and_co_are_warnings() -> None:
     alerts = house.runtime.config.alerts.by_id()
     assert {"gas_detected", "co_detected"} <= raised
     assert {alerts[a].severity.value for a in ("gas_detected", "co_detected")} == {"warning"}
+
+
+def test_the_battery_is_one_alert_with_two_levels() -> None:
+    house = House()
+    house.at(0, sensor__battery_soc="20")
+    assert house.runtime.board["battery"].severity is None  # its lowest level: caution
+    house.runtime.acknowledge("workshop", T0 + timedelta(minutes=1))
+    house.at(2, sensor__battery_soc="8")
+    battery = house.runtime.board["battery"]
+    assert battery.phase is Phase.ACTIVE_UNACKED and battery.severity is Severity.WARNING

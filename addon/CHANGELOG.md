@@ -16,6 +16,10 @@
 - **Links:** `links:` names what alerts depend on (a controller, a mesh)
   by a condition; while it fails, alerts that `requires:` it are frozen: no
   raise, no clear, no log rows, tiles as they were.
+- The example config uses them: the battery is one alert with two levels
+  (`battery`, replacing `battery_low` and `battery_critical`), continuous
+  flow escalates after two hours, indoor humidity clears only well back in
+  range, and the UniFi device alerts require a `unifi` link.
 
 ## 0.5.0
 

@@ -13,6 +13,13 @@ systems:
   FIRE: {label: FIRE}
   WX: {label: WX}
 
+# What alerts depend on: while a link's condition fails, alerts that require
+# it are frozen (no raise, no clear, nothing logged). The UniFi controller
+# runs on the gateway: when Home Assistant can't reach it, every UniFi entity
+# goes unavailable at once, and gateway_offline is the one alert for that.
+links:
+  unifi: {when: [{entity: sensor.gateway_state, eq: connected}]}
+
 # State changes worth seeing beside the alerts in the log (not alerts
 # themselves): arming and disarming, the main water shutoff.
 log:
@@ -33,18 +40,15 @@ alerts:
     short: EXPORT
     when: [{entity: sensor.grid_power, lt: -1000}]
 
-  - id: battery_critical
-    severity: warning
-    system: BATT
-    message: BATTERY CRITICAL
-    short: CRIT
-    when: [{entity: sensor.battery_soc, le: 10}]
-  - id: battery_low
-    severity: caution
+  # One alert, two levels: low, then critical (which asks for a new ACK).
+  - id: battery
     system: BATT
     message: BATTERY LOW
     short: LOW
-    when: [{entity: sensor.battery_soc, le: 25}]
+    levels:
+      - {severity: caution, when: [{entity: sensor.battery_soc, le: 25}]}
+      - {severity: warning, message: BATTERY CRITICAL, short: CRIT,
+         when: [{entity: sensor.battery_soc, le: 10}]}
 
   # Parameterized: one dark LEAK tile, or a tile per wet sensor (LEAK BSM).
   - id: leak
@@ -83,13 +87,14 @@ alerts:
       - {short: LO, name: LOW, when: [{entity: sensor.water_pressure, lt: 30}]}
       - {short: HI, name: HIGH, when: [{entity: sensor.water_pressure, gt: 80}]}
   # Water running for half an hour with irrigation off: a hidden leak, or a
-  # tap left on.
+  # tap left on. Still running two hours later, it's a warning.
   - id: continuous_flow
     severity: caution
     system: WATER
     message: CONTINUOUS WATER FLOW
     short: FLOW
     for: 30m
+    escalate: 2h
     when:
       - {entity: sensor.water_flow, gt: 0.1}
       - {entity: valve.irrigation, ne: open}
@@ -206,6 +211,9 @@ alerts:
     any:
       - {entity: climate.main, attribute: current_humidity, lt: 25}
       - {entity: climate.main, attribute: current_humidity, gt: 60}
+    clear:                     # only once well back in range
+      - {entity: climate.main, attribute: current_humidity, ge: 30}
+      - {entity: climate.main, attribute: current_humidity, le: 55}
 
   - id: wan_down
     severity: warning
@@ -214,10 +222,9 @@ alerts:
     short: WAN
     for: 2m
     when: [{entity: binary_sensor.wan_online, eq: off}]
-  # The UniFi controller runs on the gateway, so when Home Assistant can't
-  # reach it every UniFi entity goes unavailable at once: one alert for that.
-  # The device alerts below need a reported disconnect, and a device behind a
-  # switch that's down is left to the switch's alert: one fault, one alert.
+  # The gateway (and the UniFi controller on it) unreachable: the one alert
+  # while the unifi link is down. A device behind a switch that's down is
+  # left to the switch's alert: one fault, one alert.
   - id: gateway_offline
     severity: warning
     system: NET
@@ -233,6 +240,7 @@ alerts:
     message: SWITCH OFFLINE
     short: SWITCH
     for: 5m
+    requires: [unifi]
     each:
       - {entity: sensor.core_switch_state, short: CORE}
       - {entity: sensor.shop_switch_state, short: SHOP}
@@ -243,6 +251,7 @@ alerts:
     message: AP OFFLINE
     short: AP
     for: 5m
+    requires: [unifi]
     each:
       - short: HOUSE
         when:
@@ -258,6 +267,7 @@ alerts:
     message: SWITCH UPLINK SLOW
     short: LINK
     for: 5m
+    requires: [unifi]
     each:
       - {short: CORE, when: [{entity: sensor.core_switch_port_1_link_speed, lt: 1000}]}
       - {short: SHOP, when: [{entity: sensor.shop_switch_port_9_link_speed, lt: 10000}]}
