@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.5.0 (unreleased)
+## 0.5.0
+
+Upgrading: give every alert whose message is over 11 characters a `short`
+tile label, and move `annunciator` from `displays.yaml` into the pages
+(`annunciator: [GRID, BATT]`); `mfdhome check` names each place. Then
+consider an `alert_panel` for the status page.
 
 - An ESPHome example for the Seeed reTerminal E1003 (`examples/esphome/`):
   it decodes each page straight into the panel's framebuffer and reads it
