@@ -205,12 +205,14 @@ class NodeElement:
     """A connection point that isn't equipment (e.g. a bus junction).
 
     ``junction`` draws a dot; the config loader sets it when three or more
-    lines attach to the node.
+    lines attach to the node. ``lines`` are the ids of the lines attached
+    (also set by the loader): the dot shows no data when all of them do.
     """
 
     id: str
     at: Point
     junction: bool = False
+    lines: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

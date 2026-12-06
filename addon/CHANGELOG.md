@@ -11,6 +11,8 @@
 - A cased line with no data draws its walls as two rows of small square
   dots, one on every corner and end, instead of round dots across the whole
   pipe (which the hollow cut into half-circles, oddly at bends and joints).
+- A junction where every line has no data shows a ring in the no-data color
+  instead of a solid dot in the normal one.
 
 ## 0.4.1
 

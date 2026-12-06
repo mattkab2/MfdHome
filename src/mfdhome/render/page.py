@@ -389,7 +389,7 @@ def _render_layers(element: Element, c: _Ctx) -> tuple[str, str]:
         case TileElement():
             body = _render_tile(element, c)
         case NodeElement():
-            body = _render_node(element, theme)
+            body = _render_node(element, c)
         case LogElement():
             body = alert_log(element, c.alerts, theme)
         case RoomElement():
@@ -401,19 +401,30 @@ def _render_layers(element: Element, c: _Ctx) -> tuple[str, str]:
     return underlay, svg.element("g", {"id": element.id}, [body])
 
 
-#: Junction dot radius as a multiple of the theme's line width.
+#: Junction dot radius as a multiple of the theme's line width; when it shows
+#: no data, its ring's width.
 JUNCTION_RADIUS = 1.5
+JUNCTION_RING = 0.5
 
 
-def _render_node(element: NodeElement, theme: Theme) -> str:
+def _render_node(element: NodeElement, c: _Ctx) -> str:
+    """A junction's dot: solid, or a ring in the no-data color when every line
+    meeting there has no data (a dot can't be dotted)."""
     if not element.junction:
         return ""
-    return svg.circle(
-        element.at[0],
-        element.at[1],
-        theme.line_width * JUNCTION_RADIUS,
-        {"fill": theme.color(Status.NORMAL)},
-    )
+    theme = c.theme
+    radius = theme.line_width * JUNCTION_RADIUS
+    lines = [c.resolver.by_id[line_id] for line_id in element.lines]
+    resolved = [c.resolver.element(line) for line in lines]
+    if resolved and all(r is not None and r.status is Status.UNAVAILABLE for r in resolved):
+        ring = theme.line_width * JUNCTION_RING
+        attrs: dict[str, svg.AttrValue] = {
+            "fill": theme.background,
+            "stroke": theme.color(Status.UNAVAILABLE),
+            "stroke-width": ring,
+        }
+        return svg.circle(element.at[0], element.at[1], radius - ring / 2, attrs)
+    return svg.circle(element.at[0], element.at[1], radius, {"fill": theme.color(Status.NORMAL)})
 
 
 #: Extra height a display must have over its page before the annunciator band

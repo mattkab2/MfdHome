@@ -7,7 +7,11 @@ import pytest
 
 from mfdhome.config import ConfigError, load_page
 from mfdhome.model import EntityRef, LineElement, NodeElement, Orientation, SymbolElement
+from mfdhome.model.state import snapshot_from_ha_states
+from mfdhome.render import render_page
 from mfdhome.symbols.geometry import find_port, port_names
+from mfdhome.themes import LCD, Target
+from tests.support import ha_state
 
 BATTERY = SymbolElement("bat", "battery", (200, 300), bind={"level": EntityRef("sensor.soc")})
 BREAKER = SymbolElement("br", "breaker", (650, 300))
@@ -72,8 +76,32 @@ def test_endpoints_resolve_including_forward_references(tmp_path: Path) -> None:
     feed = elements["feed"]
     assert isinstance(feed, LineElement)
     assert feed.points == ((500, 300), (400, 200), (230, 300))
-    assert elements["bus"] == NodeElement("bus", (500, 300), junction=True)  # 3 lines
-    assert elements["lone"] == NodeElement("lone", (10, 10), junction=False)  # 1 line
+    assert elements["bus"] == NodeElement("bus", (500, 300), True, ("feed", "a", "b"))  # 3 lines
+    assert elements["lone"] == NodeElement("lone", (10, 10), False, ("two",))  # 1 line
+
+
+@pytest.mark.parametrize(
+    ("reporting", "dot"),
+    [
+        ((), '<circle cx="500" cy="300" r="3.75" fill="#1d2021" stroke="#928374"'),  # a ring
+        (("sensor.a",), '<circle cx="500" cy="300" r="4.5" fill="#8ec07c"/>'),  # solid
+    ],
+)
+def test_junction_shows_no_data_only_when_every_line_does(
+    tmp_path: Path, reporting: tuple[str, ...], dot: str
+) -> None:
+    path = page(
+        tmp_path,
+        """\
+        - {id: bus, type: node, at: [500, 300]}
+        - {id: a, type: line, from: bus, to: [500, 500], bind: {rate: sensor.a}}
+        - {id: b, type: line, from: bus, to: [800, 300], bind: {rate: sensor.b}}
+        - {id: c, type: line, from: [200, 300], to: bus, bind: {rate: sensor.c}}
+        """,
+    )
+    state = snapshot_from_ha_states([ha_state(e, "5", unit_of_measurement="W") for e in reporting])
+    svg = render_page(load_page(path), state, LCD, Target("tablet", 1000, 600))
+    assert dot in svg
 
 
 def test_endpoint_errors(tmp_path: Path) -> None:

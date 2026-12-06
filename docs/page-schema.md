@@ -398,7 +398,8 @@ A connection point that isn't equipment, such as a bus junction:
 ```
 
 When three or more lines attach to a node, a junction dot is drawn on top of
-them.
+them. When every line meeting there has no data, the dot is a ring in the
+no-data color instead.
 
 ### Text
 

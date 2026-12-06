@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
@@ -774,7 +773,12 @@ JUNCTION_DEGREE = 3
 
 
 def _endpoint(
-    end: Endpoint, by_id: Mapping[str, Element], loc: Loc, issues: Issues, degree: Counter[str]
+    end: Endpoint,
+    by_id: Mapping[str, Element],
+    loc: Loc,
+    issues: Issues,
+    line_id: str,
+    attached: dict[str, list[str]],
 ) -> Port | None:
     if not isinstance(end, str):
         return Port(end)
@@ -800,7 +804,7 @@ def _endpoint(
         issues.add(loc, str(exc))
         return None
     if isinstance(target, NodeElement):
-        degree[target.id] += 1
+        attached.setdefault(target.id, []).append(line_id)
     return found
 
 
@@ -873,11 +877,11 @@ def _connect(
 ) -> list[Element]:
     """Resolve line endpoints to points and mark junction nodes."""
     by_id = {e.id: e for e in elements}
-    degree: Counter[str] = Counter()
+    attached: dict[str, list[str]] = {}
     points: dict[str, tuple[Point, ...]] = {}
     for line in pending:
-        start = _endpoint(line.start, by_id, (*line.loc, "from"), issues, degree)
-        end = _endpoint(line.end, by_id, (*line.loc, "to"), issues, degree)
+        start = _endpoint(line.start, by_id, (*line.loc, "from"), issues, line.id, attached)
+        end = _endpoint(line.end, by_id, (*line.loc, "to"), issues, line.id, attached)
         if start is None or end is None:
             continue
         if line.via or line.straight:
@@ -891,8 +895,9 @@ def _connect(
             e = replace(e, bind=bind)
         if isinstance(e, LineElement) and e.id in points:
             e = replace(e, points=points[e.id])
-        elif isinstance(e, NodeElement) and degree[e.id] >= JUNCTION_DEGREE:
-            e = replace(e, junction=True)
+        elif isinstance(e, NodeElement) and e.id in attached:
+            lines = tuple(attached[e.id])
+            e = replace(e, junction=len(lines) >= JUNCTION_DEGREE, lines=lines)
         out.append(e)
     return out
 
