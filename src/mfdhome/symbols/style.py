@@ -27,6 +27,21 @@ def detail(status: Status, theme: Theme, width: float) -> dict[str, AttrValue]:
     return {"stroke": theme.color(status), "stroke-width": width, **pattern}
 
 
+def glyph(active: bool | None, status: Status, theme: Theme) -> dict[str, AttrValue]:
+    """Attributes for a symbol's inner mark (a pump's triangle, a flame): filled in
+    the status color while ``active``, outlined otherwise, with the status weight."""
+    return {
+        "fill": theme.color(status) if active else "none",
+        "stroke-linejoin": "round",
+        **stroke(status, theme, theme.symbol_stroke_width),
+    }
+
+
+def ink(filled: bool, status: Status, theme: Theme) -> str:
+    """Color for text inside a mark: the theme's filled-text color on a filled one."""
+    return theme.filled_text.get(status, theme.background) if filled else theme.text_in(status)
+
+
 def font(theme: Theme, size: float, fill: str) -> dict[str, AttrValue]:
     """Text attributes for the theme's font."""
     return {"font-family": theme.font_family, "font-size": size, "fill": fill}

@@ -5,6 +5,10 @@
 - Labels on a slanted line (`route: straight`) take the corner on the open
   side of it instead of centering beside it, where the line ran through
   them. Horizontal and vertical lines are unchanged.
+- **New symbols:** `generator`, `ev_charger` (cable while plugged in, plug
+  filled while charging), `humidifier` (ports `water` and `duct`) and
+  `appliance` (a code such as `WSH`; running on states, or on a power
+  `threshold` for a smart plug).
 
 ## 0.6.0
 

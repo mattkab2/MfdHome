@@ -11,7 +11,7 @@ from __future__ import annotations
 from mfdhome.layout.anchors import Box
 from mfdhome.model.binding import Status
 from mfdhome.symbols import svg
-from mfdhome.symbols.style import stroke, text_at
+from mfdhome.symbols.style import glyph, ink, stroke, text_at
 from mfdhome.themes.theme import Theme
 
 SENSOR_HALF = 14.0  # half the diamond's diagonal
@@ -38,19 +38,14 @@ def _centered(x: float, y: float, text: str, size: float, color: str, theme: The
 def sensor(x: float, y: float, code: str, tripped: bool, status: Status, theme: Theme) -> str:
     """Render a sensor centered at (x, y): a diamond, filled while ``tripped``."""
     h = SENSOR_HALF
-    color = theme.color(status)
     diamond = svg.polygon(
-        ((x, y - h), (x + h, y), (x, y + h), (x - h, y)),
-        {
-            "fill": color if tripped else "none",
-            "stroke-linejoin": "round",
-            **stroke(status, theme, theme.symbol_stroke_width),
-        },
+        ((x, y - h), (x + h, y), (x, y + h), (x - h, y)), glyph(tripped, status, theme)
     )
     if not code:
         return diamond
-    ink = theme.filled_text.get(status, theme.background) if tripped else theme.text_in(status)
-    return diamond + _centered(x, y, code, theme.font_size * CODE_SCALE, ink, theme)
+    return diamond + _centered(
+        x, y, code, theme.font_size * CODE_SCALE, ink(tripped, status, theme), theme
+    )
 
 
 def gauge(x: float, y: float, reading: str, status: Status, theme: Theme) -> str:

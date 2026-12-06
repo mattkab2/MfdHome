@@ -1,0 +1,75 @@
+# House equipment: a standby generator, an EV charger, a furnace's humidifier
+# and appliances, wired through their named ports. Not shown on any display;
+# rendered by the tests.
+page: equipment
+title: Equipment
+canvas: {width: 1000, height: 600}
+
+elements:
+  - {id: title, type: text, at: [80, 40], text: EQUIPMENT}
+
+  - id: generator
+    type: generator
+    at: [120, 180]
+    name: GEN
+    bind: {state: sensor.generator_status, power: sensor.generator_power, fuel: sensor.generator_fuel}
+    readouts: [{value: power, format: power}, {value: fuel, format: "{:.0f}%", anchor: bottom}]
+
+  - {id: gen_feed, type: line, from: generator.out, to: [300, 180],
+     bind: {rate: sensor.generator_power}, flow: {threshold: 10}}
+
+  - {id: ev_feed, type: line, from: [380, 90], to: ev.in,
+     bind: {rate: sensor.ev_power}, flow: {threshold: 10}}
+
+  - id: ev
+    type: ev_charger
+    at: [460, 180]
+    name: {text: EV, anchor: left}
+    bind: {state: sensor.ev_charger_status, power: sensor.ev_power}
+    readouts: [{value: power, format: power}]
+
+  - id: ev_idle
+    type: ev_charger
+    at: [580, 180]
+    name: EV2
+    bind: {state: sensor.ev2_charger_status}
+
+  - id: furnace
+    type: furnace
+    at: [740, 200]
+    bind: {action: {entity: climate.main, attribute: hvac_action}}
+
+  - {id: humidified, type: line, from: humidifier.duct, to: furnace.right}
+
+  - id: humidifier
+    type: humidifier
+    at: [860, 200]
+    name: HUM
+    bind:
+      action: sensor.humidifier_action
+      humidity: sensor.indoor_humidity
+      setpoint: number.humidifier_setpoint
+    readouts: [{value: humidity, format: "{:.0f}%", anchor: top}]
+
+  - {id: humidifier_water, type: line, from: humidifier.water, to: [860, 320], tag: CW}
+
+  - id: washer
+    type: appliance
+    at: [120, 420]
+    params: {code: WSH}
+    bind: {state: sensor.washer_status, power: sensor.washer_power}
+    readouts: [{value: power, format: power}]
+
+  - id: dryer
+    type: appliance
+    at: [260, 420]
+    params: {code: DRY, threshold: 10}
+    bind: {state: sensor.dryer_power, power: sensor.dryer_power}
+    readouts: [{value: power, format: power}]
+
+  - id: dishwasher
+    type: appliance
+    at: [400, 420]
+    params: {code: DW, running: [run, dry]}
+    bind: {state: sensor.dishwasher_status}
+    status: {map: {error: caution}, default: normal}

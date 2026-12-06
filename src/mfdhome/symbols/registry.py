@@ -6,6 +6,7 @@ and the renderer dispatches through it.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field, replace
 from typing import TypeGuard
@@ -24,6 +25,18 @@ from mfdhome.symbols.combiner import (
     combiner_box,
     input_port,
     output_port,
+)
+from mfdhome.symbols.equipment import (
+    appliance,
+    appliance_box,
+    charger_box,
+    charger_ports,
+    ev_charger,
+    generator,
+    generator_box,
+    humidifier,
+    humidifier_box,
+    humidifier_ports,
 )
 from mfdhome.symbols.fittings import (
     backflow_preventer,
@@ -418,15 +431,23 @@ MAX_SENSOR_CODE = 3
 DEFAULT_ACTIVE_STATES = frozenset({"on"})
 
 
-def _sensor_params(raw: Mapping[str, object]) -> Mapping[str, object]:
-    _check_known(raw, {"code", "active"})
-    code = raw.get("code", "")
-    if not isinstance(code, str) or len(code) > MAX_SENSOR_CODE:
-        raise ValueError(f"'code' must be text of up to {MAX_SENSOR_CODE} characters")
-    active = _state_list_params("active", DEFAULT_ACTIVE_STATES)(
-        {"active": raw["active"]} if "active" in raw else {}
-    )
-    return {"code": code, **active}
+def _code_params(states: str, default: frozenset[str], **extra: object) -> ParamsValidator:
+    """Params with a ``code`` (up to ``MAX_SENSOR_CODE`` characters) and a list of
+    ``states``; ``extra`` names further params and their defaults, passed through."""
+    lists = _state_list_params(states, default)
+
+    def validate(raw: Mapping[str, object]) -> Mapping[str, object]:
+        _check_known(raw, {"code", states, *extra})
+        code = raw.get("code", "")
+        if not isinstance(code, str) or len(code) > MAX_SENSOR_CODE:
+            raise ValueError(f"'code' must be text of up to {MAX_SENSOR_CODE} characters")
+        rest = {name: raw.get(name, value) for name, value in extra.items()}
+        return {"code": code, **lists({states: raw[states]} if states in raw else {}), **rest}
+
+    return validate
+
+
+_sensor_params = _code_params("active", DEFAULT_ACTIVE_STATES)
 
 
 def _draw_sensor(inp: SymbolInput, theme: Theme) -> str:
@@ -521,6 +542,54 @@ def _draw_pump(inp: SymbolInput, theme: Theme) -> str:
 
 def _pump_box(at: Point, _orientation: Orientation) -> Box:
     return pump_box(*at)
+
+
+DEFAULT_GENERATING_STATES = frozenset({"on", "running", "exercising"})
+#: Charger states with a car plugged in: common integration states and OCPP's.
+DEFAULT_PLUGGED_STATES = frozenset(
+    {
+        "on",
+        "connected",
+        "plugged",
+        "plugged_in",
+        "preparing",
+        "suspended_ev",
+        "suspendedev",
+        "suspended_evse",
+        "suspendedevse",
+        "finishing",
+        "charging",
+    }
+)
+DEFAULT_CHARGING_STATES = frozenset({"charging"})
+DEFAULT_HUMIDIFYING_ACTIONS = frozenset({"humidifying", "on"})
+
+
+def _draw_ev_charger(inp: SymbolInput, theme: Theme) -> str:
+    charging = _in_states(inp, "charging", DEFAULT_CHARGING_STATES) is True
+    plugged = charging or _in_states(inp, "plugged", DEFAULT_PLUGGED_STATES) is True
+    return ev_charger(*inp.at, plugged, charging, inp.status, theme)
+
+
+def _validate_appliance(raw: Mapping[str, object]) -> Mapping[str, object]:
+    params = _code_params("running", DEFAULT_RUNNING_STATES, threshold=None)(raw)
+    threshold = params["threshold"]
+    if threshold is not None and not _number(threshold, -math.inf, math.inf):
+        raise ValueError("'threshold' must be a number")
+    if threshold is not None and "running" in raw:
+        raise ValueError("use 'running' (states) or 'threshold' (a reading), not both")
+    return params
+
+
+def _draw_appliance(inp: SymbolInput, theme: Theme) -> str:
+    code, threshold = inp.params["code"], inp.params["threshold"]
+    assert isinstance(code, str)
+    if isinstance(threshold, (int, float)):
+        reading = inp.values["state"].number
+        running = reading is not None and reading > threshold
+    else:
+        running = _in_states(inp, "running", DEFAULT_RUNNING_STATES) is True
+    return appliance(*inp.at, code, running, inp.status, theme)
 
 
 SWINGS = {"up": -1.0, "left": -1.0, "down": 1.0, "right": 1.0}
@@ -891,6 +960,55 @@ REGISTRY: Mapping[str, SymbolSpec] = {
             "hot": lambda at, _orientation: hot_port(at),
             "gas": lambda at, _orientation: gas_port(at),
         },
+    ),
+    "generator": SymbolSpec(
+        type="generator",
+        channels=("state", "power", "fuel"),
+        primary="state",
+        numeric=frozenset({"power", "fuel"}),
+        box=lambda at, _orientation: generator_box(*at),
+        draw=lambda inp, theme: generator(
+            *inp.at,
+            _in_states(inp, "running", DEFAULT_GENERATING_STATES) is True,
+            inp.status,
+            theme,
+        ),
+        params=_state_list_params("running", DEFAULT_GENERATING_STATES),
+        ports={"out": _terminal(lambda at, _orientation: generator_box(*at), 1.0)},
+    ),
+    "ev_charger": SymbolSpec(
+        type="ev_charger",
+        channels=("state", "power"),
+        primary="state",
+        numeric=frozenset({"power"}),
+        box=lambda at, _orientation: charger_box(*at),
+        draw=_draw_ev_charger,
+        params=_state_lists(plugged=DEFAULT_PLUGGED_STATES, charging=DEFAULT_CHARGING_STATES),
+        ports=_named_ports(lambda at: charger_ports(*at)),
+    ),
+    "humidifier": SymbolSpec(
+        type="humidifier",
+        channels=("action", "humidity", "setpoint"),
+        primary="action",
+        numeric=frozenset({"humidity", "setpoint"}),
+        box=lambda at, _orientation: humidifier_box(*at),
+        draw=lambda inp, theme: humidifier(
+            *inp.at,
+            _in_states(inp, "humidifying", DEFAULT_HUMIDIFYING_ACTIONS, "action") is True,
+            inp.status,
+            theme,
+        ),
+        params=_state_list_params("humidifying", DEFAULT_HUMIDIFYING_ACTIONS),
+        ports=_named_ports(lambda at: humidifier_ports(*at)),
+    ),
+    "appliance": SymbolSpec(
+        type="appliance",
+        channels=("state", "power"),
+        primary="state",
+        numeric=frozenset({"power"}),
+        box=lambda at, _orientation: appliance_box(*at),
+        draw=_draw_appliance,
+        params=_validate_appliance,
     ),
     "outlet": SymbolSpec(
         type="outlet",

@@ -20,7 +20,7 @@ from mfdhome.layout.route import Port
 from mfdhome.model.binding import Status
 from mfdhome.model.page import Orientation
 from mfdhome.symbols import svg
-from mfdhome.symbols.style import stroke, text_at
+from mfdhome.symbols.style import glyph, stroke, text_at
 from mfdhome.symbols.valve import ACTUATOR_HEIGHT, ACTUATOR_REACH, ACTUATOR_WIDTH
 from mfdhome.symbols.water_heater import flame_path
 from mfdhome.themes.theme import Theme
@@ -181,15 +181,7 @@ def air_handler(
     if cabinet.burner:
         base = cabinet.burner_y(y) + 12
         parts += [
-            svg.element(
-                "path",
-                {
-                    "d": flame_path(x, base),
-                    "fill": theme.color(status) if heating else "none",
-                    "stroke-linejoin": "round",
-                    **outline,
-                },
-            ),
+            svg.element("path", {"d": flame_path(x, base), **glyph(heating, status, theme)}),
             svg.line(x - 10, base + 2, x + 10, base + 2, outline),
         ]
     return "".join(parts)
