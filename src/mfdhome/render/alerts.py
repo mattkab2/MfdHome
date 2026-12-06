@@ -100,21 +100,30 @@ class AlertView:
         return SystemView(worst, cleared, unacked, _no_data(members, state))
 
     def tiles(self, system: str, state: StateSnapshot) -> list[TileView]:
-        """``system``'s alert tiles, in alerts.yaml order: lit in their severity's
-        color while active or latched, otherwise dark (dotted when none of the
-        entities the alert reads has data)."""
-        return [self._tile(alert, state) for alert in self.in_system(system)]
+        """``system``'s alert tiles, in alerts.yaml order. A tile is dark while none
+        of its alerts is lit (dotted when none of the entities they read has data);
+        otherwise it shows each lit alert (a parameterized alert's lit instances)
+        in its severity's color."""
+        shared: dict[str, list[AlertDef]] = {}
+        for alert in self.in_system(system):
+            shared.setdefault(alert.shared.id, []).append(alert)
+        views: list[TileView] = []
+        for members in shared.values():
+            lit = [a for a in members if self.phase(a.id).lit]
+            if lit:
+                views.extend(self._lit(a) for a in lit)
+            else:
+                look = TileLook(None, unavailable=_no_data(members, state))
+                views.append(TileView(members[0].shared.label, look, tuple(a.id for a in members)))
+        return views
 
-    def _tile(self, alert: AlertDef, state: StateSnapshot) -> TileView:
+    def _lit(self, alert: AlertDef) -> TileView:
         phase = self.phase(alert.id)
-        if phase.lit:
-            look = TileLook(
-                SEVERITY_STATUS[alert.severity],
-                cleared=phase is Phase.CLEARED_UNACKED,
-                attention=phase.unacknowledged and alert.severity.needs_ack,
-            )
-        else:
-            look = TileLook(None, unavailable=_no_data([alert], state))
+        look = TileLook(
+            SEVERITY_STATUS[alert.severity],
+            cleared=phase is Phase.CLEARED_UNACKED,
+            attention=phase.unacknowledged and alert.severity.needs_ack,
+        )
         return TileView(alert.label, look, (alert.id,))
 
     def active_status(self, systems: tuple[str, ...], alerts: tuple[str, ...]) -> Status | None:
@@ -122,7 +131,7 @@ class AlertView:
         relevant = [
             a
             for a in self.alerts
-            if (a.system in systems or a.id in alerts)
+            if (a.system in systems or a.id in alerts or a.shared.id in alerts)
             and a.severity.needs_ack
             and self.phase(a.id) in (Phase.ACTIVE_UNACKED, Phase.ACTIVE_ACKED)
         ]

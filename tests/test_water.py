@@ -63,7 +63,7 @@ class House:
 def test_a_leak_is_a_warning_at_once() -> None:
     house = House()
     assert house.at(0) == set()
-    assert "leak_detected" in house.at(1, binary_sensor__leak_water_heater="on")
+    assert "leak.wh" in house.at(1, binary_sensor__leak_water_heater="on")
 
 
 def test_continuous_flow_waits_half_an_hour_and_ignores_irrigation() -> None:
@@ -82,8 +82,8 @@ def test_dead_detectors_are_cautions_after_ten_minutes() -> None:
     house.at(
         0, binary_sensor__leak_basement="unavailable", binary_sensor__co_detector="unavailable"
     )
-    assert not {"leak_sensor_offline", "gas_detector_offline"} & house.at(9)
-    assert {"leak_sensor_offline", "gas_detector_offline"} <= house.at(10)
+    assert not {"leak_sensor_offline.bsm", "gas_detector_offline.co"} & house.at(9)
+    assert {"leak_sensor_offline.bsm", "gas_detector_offline.co"} <= house.at(10)
 
 
 def test_gas_and_co_are_warnings() -> None:

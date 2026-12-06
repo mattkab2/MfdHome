@@ -490,7 +490,9 @@ class SystemModel(Strict):
 
 
 class AlertModel(ExprModel):
-    """One alert; its condition uses the same ``any``/``when`` forms as status rules."""
+    """One alert; its condition uses the same ``any``/``when`` forms as status rules.
+    A parameterized alert's ``each`` is expanded before validation (one alert per
+    instance), so it never reaches this model."""
 
     id: Ident
     severity: Literal["advisory", "caution", "warning"]
@@ -499,6 +501,25 @@ class AlertModel(ExprModel):
     short: str | None = None
     hold: Duration | None = Field(default=None, alias="for")
     life_safety: bool = False
+
+
+class InstanceModel(Strict):
+    """One instance of a parameterized alert (an entry of its ``each``): ``short``
+    ends its tile's label, ``name`` its message (default: ``short``). ``entity``
+    fills the alert's condition items that name no entity; or the instance has
+    its own ``any``/``when`` (kept raw: validated as part of the alert)."""
+
+    short: str
+    name: str | None = None
+    entity: EntityId | None = None
+    any_: list[Any] | None = Field(default=None, alias="any")
+    when: list[Any] | None = None
+
+    @model_validator(mode="after")
+    def _one_condition(self) -> Self:
+        if self.any_ is not None and self.when is not None:
+            raise ValueError("give at most one of 'any' or 'when'")
+        return self
 
 
 class LoggedModel(Strict):

@@ -175,7 +175,7 @@ elements:
       temperature: {entity: climate.main, attribute: current_temperature}
       setpoint: {entity: climate.main, attribute: temperature}
       action: {entity: climate.main, attribute: hvac_action}
-    status: {alerts: [main_not_heating, main_not_cooling, freeze_risk]}
+    status: {alerts: [main_not_heating, not_cooling.main, freeze_risk]}
 
   - id: upstairs
     type: thermostat
@@ -185,4 +185,4 @@ elements:
       temperature: {entity: climate.upstairs, attribute: current_temperature}
       setpoint: {entity: climate.upstairs, attribute: temperature}
       action: {entity: climate.upstairs, attribute: hvac_action}
-    status: {alerts: [upstairs_not_cooling]}
+    status: {alerts: [not_cooling.upst]}

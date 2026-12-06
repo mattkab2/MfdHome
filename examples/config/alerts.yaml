@@ -46,46 +46,42 @@ alerts:
     short: LOW
     when: [{entity: sensor.battery_soc, le: 25}]
 
-  - id: leak_detected
+  # Parameterized: one dark LEAK tile, or a tile per wet sensor (LEAK BSM).
+  - id: leak
     severity: warning
     system: WATER
     message: LEAK DETECTED
     short: LEAK
-    any:
-      - {entity: binary_sensor.leak_kitchen, eq: on}
-      - {entity: binary_sensor.leak_basement, eq: on}
-      - {entity: binary_sensor.leak_water_heater, eq: on}
+    each: &leak_sensors
+      - {entity: binary_sensor.leak_basement, short: BSM, name: BASEMENT}
+      - {entity: binary_sensor.leak_kitchen, short: KTCH, name: KITCHEN}
+      - {entity: binary_sensor.leak_water_heater, short: WH, name: WATER HEATER}
+    when: [{eq: on}]           # items without an entity test each instance's
   # A dead leak sensor protects nothing: a caution, not just gray.
   - id: leak_sensor_offline
     severity: caution
     system: WATER
     message: LEAK SENSOR OFFLINE
-    short: SENSOR OFF
+    short: SENSOR
     for: 10m
-    any:
-      - {entity: binary_sensor.leak_kitchen, unavailable: true}
-      - {entity: binary_sensor.leak_basement, unavailable: true}
-      - {entity: binary_sensor.leak_water_heater, unavailable: true}
+    each: *leak_sensors
+    when: [{unavailable: true}]
   - id: water_shutoff_closed
     severity: caution
     system: WATER
     message: MAIN WATER SHUT OFF
     short: SHUTOFF
     when: [{entity: valve.main_water, eq: closed}]
-  - id: water_pressure_low
+  # Instances needn't be entities: each can have its own condition.
+  - id: water_pressure
     severity: caution
     system: WATER
-    message: WATER PRESSURE LOW
-    short: PRESS LO
+    message: WATER PRESSURE
+    short: PRESS
     for: 2m
-    when: [{entity: sensor.water_pressure, lt: 30}]
-  - id: water_pressure_high
-    severity: caution
-    system: WATER
-    message: WATER PRESSURE HIGH
-    short: PRESS HI
-    for: 2m
-    when: [{entity: sensor.water_pressure, gt: 80}]
+    each:
+      - {short: LO, name: LOW, when: [{entity: sensor.water_pressure, lt: 30}]}
+      - {short: HI, name: HIGH, when: [{entity: sensor.water_pressure, gt: 80}]}
   # Water running for half an hour with irrigation off: a hidden leak, or a
   # tap left on.
   - id: continuous_flow
@@ -128,12 +124,13 @@ alerts:
   - id: gas_detector_offline
     severity: caution
     system: GAS
-    message: GAS DETECTOR OFFLINE
+    message: DETECTOR OFFLINE
     short: OFFLINE
     for: 10m
-    any:
-      - {entity: binary_sensor.gas_leak, unavailable: true}
-      - {entity: binary_sensor.co_detector, unavailable: true}
+    each:
+      - {entity: binary_sensor.gas_leak, short: GAS}
+      - {entity: binary_sensor.co_detector, short: CO}
+    when: [{unavailable: true}]
 
   - id: hvac_fault
     severity: caution
@@ -153,28 +150,26 @@ alerts:
         attribute: current_temperature
         lt: {entity: climate.main, attribute: temperature, offset: -3}
       - {entity: climate.main, eq: heat}
-  - id: main_not_cooling
+  - id: not_cooling
     severity: caution
     system: HVAC
-    message: MAIN SYSTEM NOT COOLING
-    short: COOL MAIN
+    message: SYSTEM NOT COOLING
+    short: COOL
     for: 30m
-    when:
-      - entity: climate.main
-        attribute: current_temperature
-        gt: {entity: climate.main, attribute: temperature, offset: 3}
-      - {entity: climate.main, eq: cool}
-  - id: upstairs_not_cooling
-    severity: caution
-    system: HVAC
-    message: UPSTAIRS SYSTEM NOT COOLING
-    short: COOL UPST
-    for: 30m
-    when:
-      - entity: climate.upstairs
-        attribute: current_temperature
-        gt: {entity: climate.upstairs, attribute: temperature, offset: 3}
-      - {entity: climate.upstairs, eq: cool}
+    each:
+      - short: MAIN
+        when:
+          - entity: climate.main
+            attribute: current_temperature
+            gt: {entity: climate.main, attribute: temperature, offset: 3}
+          - {entity: climate.main, eq: cool}
+      - short: UPST
+        name: UPSTAIRS
+        when:
+          - entity: climate.upstairs
+            attribute: current_temperature
+            gt: {entity: climate.upstairs, attribute: temperature, offset: 3}
+          - {entity: climate.upstairs, eq: cool}
   # Pipes freeze: the house itself is getting cold.
   - id: freeze_risk
     severity: warning
@@ -183,32 +178,25 @@ alerts:
     short: FREEZE
     for: 15m
     when: [{entity: climate.main, attribute: current_temperature, lt: 50}]
-  - id: main_thermostat_offline
+  - id: thermostat_offline
     severity: caution
     system: HVAC
-    message: MAIN THERMOSTAT OFFLINE
-    short: TSTAT MAIN
+    message: THERMOSTAT OFFLINE
+    short: TSTAT
     for: 10m
-    when: [{entity: climate.main, unavailable: true}]
-  - id: upstairs_thermostat_offline
-    severity: caution
-    system: HVAC
-    message: UPSTAIRS THERMOSTAT OFFLINE
-    short: TSTAT UPST
-    for: 10m
-    when: [{entity: climate.upstairs, unavailable: true}]
-  - id: furnace_filter_overdue
+    each:
+      - {entity: climate.main, short: MAIN}
+      - {entity: climate.upstairs, short: UPST, name: UPSTAIRS}
+    when: [{unavailable: true}]
+  - id: filter_overdue
     severity: advisory
     system: HVAC
-    message: REPLACE FURNACE FILTER
-    short: FILTER FURN
-    when: [{entity: sensor.furnace_filter_life, lt: 10}]
-  - id: upstairs_filter_overdue
-    severity: advisory
-    system: HVAC
-    message: REPLACE UPSTAIRS FILTER
-    short: FILTER UPST
-    when: [{entity: sensor.upstairs_filter_life, lt: 10}]
+    message: REPLACE FILTER
+    short: FILTER
+    each:
+      - {entity: sensor.furnace_filter_life, short: FURN, name: FURNACE}
+      - {entity: sensor.upstairs_filter_life, short: UPST, name: UPSTAIRS}
+    when: [{lt: 10}]
   - id: humidity_out_of_range
     severity: advisory
     system: HVAC
@@ -239,47 +227,40 @@ alerts:
     any:
       - {entity: sensor.gateway_state, unavailable: true}
       - {entity: sensor.gateway_state, eq: disconnected}
-  - id: core_switch_offline
+  - id: switch_offline
     severity: caution
     system: NET
-    message: CORE SWITCH OFFLINE
-    short: SWITCH CORE
+    message: SWITCH OFFLINE
+    short: SWITCH
     for: 5m
-    when: [{entity: sensor.core_switch_state, in: [disconnected, heartbeat_missed]}]
-  - id: shop_switch_offline
+    each:
+      - {entity: sensor.core_switch_state, short: CORE}
+      - {entity: sensor.shop_switch_state, short: SHOP}
+    when: [{in: [disconnected, heartbeat_missed]}]
+  - id: ap_offline
     severity: caution
     system: NET
-    message: SHOP SWITCH OFFLINE
-    short: SWITCH SHOP
+    message: AP OFFLINE
+    short: AP
     for: 5m
-    when: [{entity: sensor.shop_switch_state, in: [disconnected, heartbeat_missed]}]
-  - id: ap_house_offline
-    severity: caution
-    system: NET
-    message: HOUSE AP OFFLINE
-    short: AP HOUSE
-    for: 5m
-    when:
-      - {entity: sensor.ap_house_state, in: [disconnected, heartbeat_missed]}
-      - {entity: sensor.core_switch_state, eq: connected}
-  - id: ap_shop_offline
-    severity: caution
-    system: NET
-    message: SHOP AP OFFLINE
-    short: AP SHOP
-    for: 5m
-    when:
-      - {entity: sensor.ap_shop_state, in: [disconnected, heartbeat_missed]}
-      - {entity: sensor.shop_switch_state, eq: connected}
+    each:
+      - short: HOUSE
+        when:
+          - {entity: sensor.ap_house_state, in: [disconnected, heartbeat_missed]}
+          - {entity: sensor.core_switch_state, eq: connected}
+      - short: SHOP
+        when:
+          - {entity: sensor.ap_shop_state, in: [disconnected, heartbeat_missed]}
+          - {entity: sensor.shop_switch_state, eq: connected}
   - id: uplink_slow
     severity: advisory
     system: NET
     message: SWITCH UPLINK SLOW
-    short: LINK SLOW
+    short: LINK
     for: 5m
-    any:
-      - {entity: sensor.core_switch_port_1_link_speed, lt: 1000}
-      - {entity: sensor.shop_switch_port_9_link_speed, lt: 10000}
+    each:
+      - {short: CORE, when: [{entity: sensor.core_switch_port_1_link_speed, lt: 1000}]}
+      - {short: SHOP, when: [{entity: sensor.shop_switch_port_9_link_speed, lt: 10000}]}
   # The LoRa companion on USB: Home Assistant has lost its radio.
   - id: lora_offline
     severity: caution

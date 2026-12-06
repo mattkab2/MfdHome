@@ -89,9 +89,9 @@ def test_alert_errors(tmp_path: Path) -> None:
         """,
     )
     msgs = errors(path)
-    too_long = "too long for a tile ({} characters, at most 11): give a shorter 'short' label"
-    assert f"10: alerts[4].message: the message is {too_long.format(15)}" in msgs
-    assert f"11: alerts[5].short: 'short' is {too_long.format(12)}" in msgs
+    too_long = "is too long ({} characters, at most 11): give a shorter 'short'"
+    assert f"10: alerts[4].message: tile label 'GRID POWER LOST' {too_long.format(15)}" in msgs
+    assert f"11: alerts[5].short: tile label 'TWELVE CHARS' {too_long.format(12)}" in msgs
     assert "4: alerts[0].when[0].channel: alerts have no channels; use 'entity'" in msgs
     assert "5: alerts[1].id: duplicate alert id 'a'" in msgs
     assert "5: alerts[1].system: unknown system 'HVAC'; expected: GRID" in msgs

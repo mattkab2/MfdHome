@@ -84,28 +84,26 @@ alerts:
         attribute: current_temperature
         lt: {entity: climate.main, attribute: temperature, offset: -3}
       - {entity: climate.main, eq: heat}
-  - id: main_not_cooling
+  - id: not_cooling
     severity: caution
     system: HVAC
-    message: MAIN SYSTEM NOT COOLING
-    short: COOL MAIN
+    message: SYSTEM NOT COOLING
+    short: COOL
     for: 30m
-    when:
-      - entity: climate.main
-        attribute: current_temperature
-        gt: {entity: climate.main, attribute: temperature, offset: 3}
-      - {entity: climate.main, eq: cool}
-  - id: upstairs_not_cooling
-    severity: caution
-    system: HVAC
-    message: UPSTAIRS SYSTEM NOT COOLING
-    short: COOL UPST
-    for: 30m
-    when:
-      - entity: climate.upstairs
-        attribute: current_temperature
-        gt: {entity: climate.upstairs, attribute: temperature, offset: 3}
-      - {entity: climate.upstairs, eq: cool}
+    each:
+      - short: MAIN
+        when:
+          - entity: climate.main
+            attribute: current_temperature
+            gt: {entity: climate.main, attribute: temperature, offset: 3}
+          - {entity: climate.main, eq: cool}
+      - short: UPST
+        name: UPSTAIRS
+        when:
+          - entity: climate.upstairs
+            attribute: current_temperature
+            gt: {entity: climate.upstairs, attribute: temperature, offset: 3}
+          - {entity: climate.upstairs, eq: cool}
   # Pipes freeze: the house itself is getting cold.
   - id: freeze_risk
     severity: warning

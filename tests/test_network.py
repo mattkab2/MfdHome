@@ -231,10 +231,10 @@ def test_one_alert_for_a_switch_and_the_ap_behind_it() -> None:
     down = {"sensor__shop_switch_state": "disconnected", "sensor__ap_shop_state": "disconnected"}
     assert house.at(0, **down) == set()
     raised = house.at(5, **down)
-    assert "shop_switch_offline" in raised and "ap_shop_offline" not in raised
+    assert "switch_offline.shop" in raised and "ap_offline.shop" not in raised
     lone = House()
     lone.at(0, sensor__ap_shop_state="heartbeat_missed")
-    assert "ap_shop_offline" in lone.at(5, sensor__ap_shop_state="heartbeat_missed")
+    assert "ap_offline.shop" in lone.at(5, sensor__ap_shop_state="heartbeat_missed")
 
 
 def test_one_alert_when_the_controller_is_unreachable() -> None:
@@ -261,8 +261,8 @@ def test_internet_down_waits_two_minutes() -> None:
 def test_slow_uplink_is_an_advisory() -> None:
     house = House()
     house.at(0, sensor__shop_switch_port_9_link_speed="1000")  # the fiber at 1G
-    assert "uplink_slow" in house.at(5, sensor__shop_switch_port_9_link_speed="1000")
-    assert house.runtime.config.alerts.by_id()["uplink_slow"].severity.value == "advisory"
+    assert "uplink_slow.shop" in house.at(5, sensor__shop_switch_port_9_link_speed="1000")
+    assert house.runtime.config.alerts.by_id()["uplink_slow.shop"].severity.value == "advisory"
 
 
 def test_radio_alerts() -> None:
