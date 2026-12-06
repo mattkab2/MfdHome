@@ -14,6 +14,11 @@ Phases::
 
 Cautions and warnings latch through CLEARED_UNACKED; advisories don't latch, so
 an unacknowledged advisory that clears goes straight back to INACTIVE.
+
+An alert is raised at a *level* (a severity). While active it can escalate to
+a higher one: that asks for acknowledgement again (ACTIVE_ACKED goes back to
+ACTIVE_UNACKED). Until acknowledged it shows the highest severity reached;
+once acknowledged, it follows its level down.
 """
 
 from __future__ import annotations
@@ -25,7 +30,7 @@ from datetime import datetime
 from enum import StrEnum
 
 from mfdhome.conditions.evaluate import EvalContext, holds
-from mfdhome.model.alert import AlertDef
+from mfdhome.model.alert import AlertDef, Severity
 from mfdhome.model.state import StateSnapshot
 
 logger = logging.getLogger(__name__)
@@ -52,12 +57,17 @@ class Phase(StrEnum):
 
 @dataclass(frozen=True)
 class AlertState:
-    """One alert's runtime state. ``since`` is when it was last raised."""
+    """One alert's runtime state. ``since`` is when it was last raised.
+
+    ``severity`` is the severity it shows, when that differs from its
+    definition's (``None``: the definition's; see ``shown``).
+    """
 
     phase: Phase = Phase.INACTIVE
     since: datetime | None = None
     acked_by: str | None = None
     acked_at: datetime | None = None
+    severity: Severity | None = None
 
 
 INACTIVE = AlertState()
@@ -67,11 +77,31 @@ type Board = Mapping[str, AlertState]
 
 EMPTY_BOARD: Board = {}
 
+#: alert id -> the level (severity) it is raised at; missing ids aren't raised.
+type Levels = Mapping[str, Severity]
 
-def evaluate_alerts(alerts: Iterable[AlertDef], state: StateSnapshot) -> frozenset[str]:
-    """Ids of alerts whose condition currently holds."""
+
+def shown(alert: AlertDef, state: AlertState) -> Severity:
+    """The severity ``alert`` shows in ``state``."""
+    return state.severity or alert.severity
+
+
+def _stored(alert: AlertDef, level: Severity) -> Severity | None:
+    """What ``AlertState.severity`` holds for ``level``: only a difference."""
+    return None if level is alert.severity else level
+
+
+def evaluate_alerts(alerts: Iterable[AlertDef], state: StateSnapshot) -> dict[str, Severity]:
+    """The level of every alert whose condition currently holds."""
     ctx = EvalContext(state)
-    return frozenset(a.id for a in alerts if holds(a.condition, ctx))
+    return {a.id: a.severity for a in alerts if holds(a.condition, ctx)}
+
+
+def _levels(alerts: Iterable[AlertDef], raised: Collection[str] | Levels) -> Levels:
+    """``raised`` as levels: ids alone are raised at their alert's severity."""
+    if isinstance(raised, Mapping):
+        return raised
+    return {a.id: a.severity for a in alerts if a.id in raised}
 
 
 #: alert id -> when its condition started disagreeing with the board (pending a hold).
@@ -82,57 +112,70 @@ _ACTIVE = (Phase.ACTIVE_UNACKED, Phase.ACTIVE_ACKED)
 
 def apply_holds(
     alerts: Iterable[AlertDef],
-    raised: Collection[str],
+    raised: Collection[str] | Levels,
     board: Board,
     pending: Pending,
     now: datetime,
-) -> tuple[frozenset[str], Pending]:
-    """Debounce ``raised`` through each alert's ``hold``.
+) -> tuple[Levels, Pending]:
+    """Debounce ``raised`` (levels, or ids raised at their severity) through each
+    alert's ``hold``.
 
-    An alert whose condition disagrees with the board (holds while the alert
-    isn't active, or stopped holding while it is) only changes once the
-    disagreement has lasted ``hold``; a blip in between resets the wait.
-    Returns the ids to treat as raised and the updated pending times.
+    Any change it would make to the board (raise, clear, escalate, or follow
+    the level down) only happens once it has wanted to for ``hold``; a blip in
+    between resets the wait. Returns the levels to step with and the updated
+    pending times.
     """
-    effective = set()
+    levels = _levels(alerts, raised)
+    effective = {}
     out = {}
     for alert in alerts:
-        holds_now = alert.id in raised
-        active = board.get(alert.id, INACTIVE).phase in _ACTIVE
-        if holds_now != active and alert.hold:
+        current = board.get(alert.id, INACTIVE)
+        level = levels.get(alert.id)
+        if alert.hold and _step_one(alert, current, level, now) != current:
             start = pending.get(alert.id, now)
             if now - start < alert.hold:
                 out[alert.id] = start
-                holds_now = active  # not yet: keep the board as it is
-        if holds_now:
-            effective.add(alert.id)
-    return frozenset(effective), out
+                level = shown(alert, current) if current.phase in _ACTIVE else None  # as is
+        if level is not None:
+            effective[alert.id] = level
+    return effective, out
 
 
-def _step_one(alert: AlertDef, current: AlertState, raised: bool, now: datetime) -> AlertState:
-    match current.phase, raised:
-        case Phase.INACTIVE, True:
-            return AlertState(Phase.ACTIVE_UNACKED, now)
-        case Phase.CLEARED_UNACKED, True:
-            return AlertState(Phase.ACTIVE_UNACKED, now)
-        case Phase.ACTIVE_UNACKED, False:
-            if alert.severity.needs_ack:
-                return replace(current, phase=Phase.CLEARED_UNACKED)
+def _step_one(
+    alert: AlertDef, current: AlertState, level: Severity | None, now: datetime
+) -> AlertState:
+    """``current`` after its condition holds at ``level`` (``None``: doesn't hold)."""
+    showing = shown(alert, current)
+    match current.phase:
+        case Phase.INACTIVE if level is not None:
+            return AlertState(Phase.ACTIVE_UNACKED, now, severity=_stored(alert, level))
+        case Phase.CLEARED_UNACKED if level is not None:  # raised again, keeps its peak
+            peak = max(level, showing, key=lambda s: s.rank)
+            return AlertState(Phase.ACTIVE_UNACKED, now, severity=_stored(alert, peak))
+        case Phase.ACTIVE_UNACKED if level is None:
+            return replace(current, phase=Phase.CLEARED_UNACKED) if showing.needs_ack else INACTIVE
+        case Phase.ACTIVE_ACKED if level is None:
             return INACTIVE
-        case Phase.ACTIVE_ACKED, False:
-            return INACTIVE
+        case Phase.ACTIVE_UNACKED | Phase.ACTIVE_ACKED if level and level.rank > showing.rank:
+            return AlertState(Phase.ACTIVE_UNACKED, current.since, severity=_stored(alert, level))
+        case Phase.ACTIVE_ACKED if level and level is not showing:  # follows it down
+            return replace(current, severity=_stored(alert, level))
         case _:
             return current
 
 
-def step(board: Board, alerts: Iterable[AlertDef], raised: Collection[str], now: datetime) -> Board:
-    """Advance every alert given the ids currently ``raised``.
+def step(
+    board: Board, alerts: Iterable[AlertDef], raised: Collection[str] | Levels, now: datetime
+) -> Board:
+    """Advance every alert given those currently raised (levels, or ids raised at
+    their severity).
 
     States for alerts no longer defined are dropped.
     """
+    levels = _levels(alerts, raised)
     out = {}
     for alert in alerts:
-        new = _step_one(alert, board.get(alert.id, INACTIVE), alert.id in raised, now)
+        new = _step_one(alert, board.get(alert.id, INACTIVE), levels.get(alert.id), now)
         if new.phase is not Phase.INACTIVE:
             out[alert.id] = new
     return out
@@ -158,11 +201,11 @@ def acknowledge(board: Board, by: str, now: datetime, ids: Iterable[str] | None 
 
 
 def _priority(alert: AlertDef, state: AlertState) -> tuple[int, int, int, float]:
-    """Sort key, smallest first: severity, then life safety first, then active
+    """Sort key, smallest first: severity shown, then life safety first, then active
     before cleared, then newest."""
     since = state.since.timestamp() if state.since else 0.0
     cleared = 1 if state.phase is Phase.CLEARED_UNACKED else 0
-    return (-alert.severity.rank, 0 if alert.life_safety else 1, cleared, -since)
+    return (-shown(alert, state).rank, 0 if alert.life_safety else 1, cleared, -since)
 
 
 def attention_order(
@@ -186,6 +229,6 @@ def most_urgent(board: Board, alerts: Iterable[AlertDef]) -> AlertDef | None:
     first. Advisories never qualify.
     """
     for alert in attention_order(board, alerts):
-        if alert.severity.needs_ack:
+        if shown(alert, board[alert.id]).needs_ack:
             return alert
     return None

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from mfdhome.mfd.alerts import AlertState, Board, Phase
+from mfdhome.model.alert import Severity
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,7 @@ def board_to_json(board: Board) -> dict[str, Any]:
             "since": _time(state.since),
             "acked_by": state.acked_by,
             "acked_at": _time(state.acked_at),
+            **({"severity": state.severity.value} if state.severity else {}),
         }
         for alert_id, state in sorted(board.items())
     }
@@ -45,6 +47,7 @@ def board_from_json(data: Any) -> Board:
                 _parse_time(raw.get("since")),
                 raw.get("acked_by"),
                 _parse_time(raw.get("acked_at")),
+                Severity(raw["severity"]) if raw.get("severity") else None,
             )
         except KeyError, TypeError, ValueError:
             logger.warning("ignoring malformed board entry %r", alert_id)

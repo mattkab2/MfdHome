@@ -75,14 +75,14 @@ def test_each_instance_is_an_alert(tmp_path: Path) -> None:
 def test_the_instance_entity_fills_items_without_one(tmp_path: Path) -> None:
     alerts = load(tmp_path).alerts
     wet = state(binary_sensor__leak_basement="on", binary_sensor__leak_kitchen="off")
-    assert evaluate_alerts(alerts, wet) == {"leak.bsm"}
+    assert set(evaluate_alerts(alerts, wet)) == {"leak.bsm"}
     gone = state(
         binary_sensor__leak_basement="off",
         binary_sensor__leak_kitchen="unavailable",
         valve__main_water="open",
     )
-    assert evaluate_alerts(alerts, gone) == {"leak.ktch"}  # inside 'all' too
-    assert evaluate_alerts(alerts, state(sensor__water_pressure="90")) == {"pressure.hi"}
+    assert set(evaluate_alerts(alerts, gone)) == {"leak.ktch"}  # inside 'all' too
+    assert set(evaluate_alerts(alerts, state(sensor__water_pressure="90"))) == {"pressure.hi"}
 
 
 def test_one_tile_dark_a_tile_per_lit_instance(tmp_path: Path) -> None:

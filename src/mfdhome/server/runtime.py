@@ -274,7 +274,7 @@ class Runtime:
         controls = None
         if display.controls:
             urgent = most_urgent(self.board, self.config.alerts.alerts)
-            alert_status = None if urgent is None else SEVERITY_STATUS[urgent.severity]
+            alert_status = None if urgent is None else SEVERITY_STATUS[view.severity(urgent)]
             actions = self.actions(display_id, page_id)
             controls = Controls(alert_status, self.locked[display_id], actions)
         theme = THEMES[display.theme]

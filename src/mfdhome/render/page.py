@@ -548,7 +548,7 @@ def render_page(
         children.append(svg.element("g", {"id": "as-of"}, [stamp(note, as_of, theme)]))
     named = alerts.banner(shown)
     if named is not None:
-        status = SEVERITY_STATUS[named.alert.severity]
+        status = SEVERITY_STATUS[alerts.severity(named.alert)]
         drawn = banner(box, named.alert.message, named.others, status, theme, named.quiet)
         children.append(svg.element("g", {"id": "banner"}, [drawn]))
     if controls is not None:

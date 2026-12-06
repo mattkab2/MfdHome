@@ -16,7 +16,7 @@ T0 = datetime(2026, 1, 1, tzinfo=UTC)
 WARN = AlertDef("warn", Severity.WARNING, "SYS", "WARN", TRUE)
 ADV = AlertDef("adv", Severity.ADVISORY, "SYS", "ADV", TRUE)
 ALERTS = (WARN, ADV)
-KNOWN = {"warn", "adv"}
+KNOWN = {a.id: a for a in ALERTS}
 
 
 def at(minutes: int) -> datetime:

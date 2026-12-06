@@ -40,4 +40,4 @@ def test_example_scenarios_cover_the_example_config(path: Path) -> None:
     scenario = load_scenario(path)
     assert set(entity_uses(config)) <= set(scenario.base)
     quiet, _ = state_at(scenario, timedelta(0))
-    assert evaluate_alerts(config.alerts.alerts, quiet) == frozenset()
+    assert evaluate_alerts(config.alerts.alerts, quiet) == {}

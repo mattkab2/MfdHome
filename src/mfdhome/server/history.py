@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from mfdhome.mfd.history import AlertEvent, EventKind
+from mfdhome.model.alert import Severity
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,8 @@ def event_to_json(event: AlertEvent) -> dict[str, Any]:
         data["alert"] = event.alert_id
     if event.by is not None:
         data["by"] = event.by
+    if event.severity is not None:
+        data["severity"] = event.severity.value
     if event.entity_id is not None:
         data["entity"] = event.entity_id
     if event.state is not None:
@@ -44,7 +47,8 @@ def event_from_json(data: Any) -> AlertEvent:
     if not all(isinstance(t, str | None) for t in texts):
         raise ValueError("bad alert, by, entity or state")
     alert, by, entity, state = texts
-    return AlertEvent(at, kind, alert, by, entity, state)
+    severity = Severity(data["severity"]) if "severity" in data else None
+    return AlertEvent(at, kind, alert, by, entity, state, severity)
 
 
 class HistoryStore:
