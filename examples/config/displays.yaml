@@ -11,13 +11,14 @@ displays:
     theme: mirror
     size: [1920, 1080]
     home: electrical
-  main_floor:
-    theme: eink_mono
-    size: [800, 480]
+  main_floor:                         # a Seeed reTerminal E1003: see examples/esphome/
+    theme: eink_gray
+    size: [1872, 1404]
     home: status
     pages: [status, electrical, water, hvac, security, network, log]
-    panel: mono
-    # The device fetches its image every 5 minutes (set its update interval to
-    # match); measurements show averaged over those 5 minutes, so a passing
-    # spike or lull isn't held on the panel until the next refresh.
+    panel: gray16
+    # The device polls every 30 s; the server sends a new image when an alert
+    # changes or every 5 minutes. Measurements show averaged over those 5
+    # minutes, so a passing spike or lull isn't held on the panel until the
+    # next refresh.
     refresh: 5m
