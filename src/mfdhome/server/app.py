@@ -1,5 +1,5 @@
 """The display server: an HTML shell per display and a WebSocket of live frames,
-plus PNG snapshots and key presses for e-paper displays.
+plus PNG and QOI snapshots and key presses for e-paper displays.
 
 Browsers only ever receive rendered SVG: the HA token stays in this process.
 An optional shared display token (``MFD_DISPLAY_TOKEN``) gates every route.
@@ -198,6 +198,8 @@ def create_app(
         headers = {"ETag": f'"{current.etag}"', "Cache-Control": "no-cache"}
         if request.headers.get("If-None-Match") == f'"{current.etag}"':
             return web.Response(status=304, headers=headers)
+        if request.match_info["format"] == "qoi":
+            return web.Response(body=current.qoi, content_type="image/qoi", headers=headers)
         return web.Response(body=current.png, content_type="image/png", headers=headers)
 
     async def key(request: web.Request) -> web.Response:
@@ -214,7 +216,7 @@ def create_app(
     app = web.Application()
     app["hub"] = hub
     app.router.add_get("/", index)
-    app.router.add_get("/display/{display}.png", image)
+    app.router.add_get("/display/{display}.{format:png|qoi}", image)
     app.router.add_post("/display/{display}/key/{key}", key)
     app.router.add_get("/display/{display}", page)
     app.router.add_get("/display/{display}/ws", socket)

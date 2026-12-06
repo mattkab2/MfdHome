@@ -181,6 +181,20 @@ async def test_panel_png_and_change_detection(aiohttp_client: ClientFactory) -> 
     assert client.app["hub"].images.changed_at("main_floor") == clock.now
 
 
+async def test_panel_qoi_is_the_same_image(aiohttp_client: ClientFactory) -> None:
+    client = await aiohttp_client(create_app(islanded(), clock=Clock(T0)))
+    png = await client.get("/display/main_floor.png")
+    qoi = await client.get("/display/main_floor.qoi")
+    assert qoi.status == 200 and qoi.content_type == "image/qoi"
+    assert qoi.headers["ETag"] == png.headers["ETag"]
+    pixels = Image.open(io.BytesIO(await qoi.read())).convert("RGB").tobytes()
+    assert pixels == Image.open(io.BytesIO(await png.read())).convert("RGB").tobytes()
+    etag = qoi.headers["ETag"]
+    again = await client.get("/display/main_floor.qoi", headers={"If-None-Match": etag})
+    assert again.status == 304
+    assert (await client.get("/display/main_floor.bmp")).status == 404
+
+
 async def test_panel_routes_reject_bad_requests(aiohttp_client: ClientFactory) -> None:
     client = await aiohttp_client(create_app(islanded(), display_token="s3cret"))
     assert (await client.get("/display/main_floor.png")).status == 401
