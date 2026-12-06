@@ -385,7 +385,7 @@ without color:
 | normal, flowing | **solid core** in the status color while \|rate\| is above the flow threshold |
 | caution | solid walls, **dashed core**, flowing or not (the arrow shows flow); long dashes if uncased, so they never read as dots |
 | warning | hatched: stripes fill the hollow, rotated to cross each segment; casing is forced on (a wavy line becomes a wavy pipe) |
-| unavailable | dotted |
+| unavailable | dotted: a cased line's walls become two rows of square dots (one on every corner and end), an uncased line a row of round dots |
 
 On a wavy line the patterns follow the wave.
 

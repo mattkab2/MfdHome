@@ -1,5 +1,6 @@
 """Symbol-level rendering tests."""
 
+import math
 import re
 
 from mfdhome.model import LineDraw, Orientation, Status
@@ -74,9 +75,27 @@ class TestCasing:
         assert parts.casing == ""
         assert f'stroke-width="{LCD.line_width:g}"' in parts.body
 
-    def test_cased_unavailable_dots_scale_with_width(self) -> None:
+    def test_cased_unavailable_walls_are_rows_of_square_dots(self) -> None:
+        # Not round dots as wide as the pipe: the hollow left half-circles of them.
         parts = line(((0, 0), (100, 0)), Status.UNAVAILABLE, None, LCD, draw=LineDraw.CASED)
-        assert 'stroke-dasharray="0 20" stroke-linecap="round"' in parts.casing
+        walls = re.findall(r"<line [^>]*>", parts.casing)
+        assert [re.search(r'y1="([-\d.]+)"', w)[1] for w in walls] == ["4", "-4"]
+        for wall in walls:
+            assert 'stroke-width="2" stroke-dasharray="0 5.88" stroke-linecap="square"' in wall
+
+    def test_cased_unavailable_wall_dots_land_on_every_corner_and_end(self) -> None:
+        pts = ((0, 0), (100, 0), (100, 50), (37, 50))
+        parts = line(pts, Status.UNAVAILABLE, None, LCD, draw=LineDraw.CASED)
+        walls = re.findall(
+            r'x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"'
+            r'.*?stroke-dasharray="0 ([\d.]+)"',
+            parts.casing,
+        )
+        assert len(walls) == 6  # two walls, three segments each
+        for *ends, step in walls:
+            x1, y1, x2, y2 = map(float, ends)
+            dots = math.dist((x1, y1), (x2, y2)) / float(step)
+            assert abs(dots - round(dots)) < 0.05
 
 
 class TestSeverityPatterns:

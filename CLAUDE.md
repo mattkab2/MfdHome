@@ -246,7 +246,8 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
 - **Lines attach to elements** by `element.port` (edge/corner ports named like
   anchors, plus type-specific ports such as a breaker's `in`/`out`) or to
   `node` elements; nodes with 3+ attached lines get a junction dot. Endpoints
-  resolve at load time.
+  resolve at load time. A cased line with no data draws its walls as two
+  rows of square dots, not round dots across the pipe.
 - **Lines are hollow pipes by default**; a line's `draw` is `cased`
   (default), `plain` (sensing and minor connections) or `wavy` (a stroke
   along a sine wave, for radio links). `draw` is shape only, never a stroke
