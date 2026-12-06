@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1
+
+- After each new image, an e-paper display's next pages (the ones PREV,
+  NEXT and ALERTS would open) are rendered in the background, so the image
+  after a key press is ready at once instead of taking a render (about
+  0.8 s on a Raspberry Pi 5). A page rendered ahead is used only while
+  nothing but measurements has changed since and the display's `refresh`
+  hasn't passed.
+
 ## 0.4.0
 
 - A tall display no longer shows its annunciator band on a page whose tiles

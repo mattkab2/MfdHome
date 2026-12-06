@@ -152,7 +152,11 @@ Both take `?token=...` when `MFD_DISPLAY_TOKEN` is set.
   including ACK on the alerts page, so alerts can be acknowledged without a
   touchscreen.
 - **Refresh:** a page change from a button press shows on the next fetch, so
-  have the device fetch right after a press. Pick a `refresh` that suits the
+  have the device fetch right after a press. Whenever a panel gets a new
+  image, the server renders the pages its keys would open (PREV, NEXT,
+  ALERTS) in the background, so that fetch finds its image ready; it is
+  used while nothing but measurements has changed and the `refresh` hasn't
+  passed, stamped with the time it was rendered. Pick a `refresh` that suits the
   panel: a few minutes for mono and gray panels, longer for six-color panels,
   which take 15–30 s to redraw. Averaged numbers usually change a little from
   one refresh to the next, so expect a redraw at most refreshes.

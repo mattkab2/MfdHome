@@ -300,7 +300,9 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   `online_image`); the routes suit a Pi Zero too. The "as of" stamp in the
   bottom strip shows when content last changed (as seen at a render), so
   unchanged pages don't redraw; the device marks failed fetches itself.
-  Panels are rendered only when fetched.
+  Panels are rendered only when fetched, plus **the pages their keys would
+  open, rendered ahead** after each new image (used while the signature
+  matches and within `refresh`), so a key press is answered at once.
 - **Taller displays** (a 4:3 panel for 5:3 pages) grow the canvas: the page
   keeps the top, the bottom strip moves to the display's bottom, and an
   annunciator band of tiles (`annunciator` in displays.yaml, default every
@@ -388,7 +390,7 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
    is complete.
 2. **Home Assistant add-on (app):** built and released (image, Supervisor
    mode, add-on wrapper, `mfdhome addon`, docs) and running on the owner's
-   Pi. Latest release `v0.4.0` (see `addon/CHANGELOG.md`); the next
+   Pi. Latest release `v0.4.1` (see `addon/CHANGELOG.md`); the next
    unreleased minor collects library changes the hardware plans need.
    - Follow-on: reloading the config without a restart.
 

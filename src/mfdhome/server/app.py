@@ -213,8 +213,12 @@ def create_app(
     async def client_js(_request: web.Request) -> web.Response:
         return web.Response(text=CLIENT_JS, content_type="application/javascript")
 
+    async def close(_app: web.Application) -> None:
+        await hub.images.close()
+
     app = web.Application()
     app["hub"] = hub
+    app.on_cleanup.append(close)
     app.router.add_get("/", index)
     app.router.add_get("/display/{display}.{format:png|qoi}", image)
     app.router.add_post("/display/{display}/key/{key}", key)
