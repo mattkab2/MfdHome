@@ -84,6 +84,9 @@ examples/
   scenarios/   # A quiet example house and looping scenarios for
                # 'serve --scenario' (grid outage, water leak, break-in,
                # network outage, spiky loads)
+  esphome/     # ESPHome config for the E1003 panel and mfd_framebuffer.h
+               # (QOI decoded straight into the it8951 framebuffer; built
+               # and tested on the host by tests/test_esphome_decoder.py)
 ```
 
 ### Core rules
@@ -303,6 +306,10 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   Panels are rendered only when fetched, plus **the pages their keys would
   open, rendered ahead** after each new image (used while the signature
   matches and within `refresh`), so a key press is answered at once.
+  **The device side** (`examples/esphome/`) skips `online_image`: it reads
+  each page in one go and decodes the QOI straight into the it8951
+  framebuffer, with Wi-Fi receive buffers sized for a page (a key press
+  reaches the panel in about 0.5 s).
 - **Taller displays** (a 4:3 panel for 5:3 pages) grow the canvas: the page
   keeps the top, the bottom strip moves to the display's bottom, and an
   annunciator band of tiles (`annunciator` in displays.yaml, default every
