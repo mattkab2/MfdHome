@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.1 (unreleased)
+## 0.4.0
 
 - A tall display no longer shows its annunciator band on a page whose tiles
   are in a `tile_grid` (the status page): they were shown twice.
