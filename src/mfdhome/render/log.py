@@ -157,7 +157,7 @@ def _message(row: LogRow) -> tuple[str, str]:
     if row.alert is None:
         lost = row.kind is EventKind.CONNECTION_LOST
         return "HA", "CONNECTION LOST" if lost else "CONNECTION RESTORED"
-    return row.alert.system, row.alert.message
+    return row.alert.system, row.alert.message_at(row.shown)
 
 
 def _clip(text: str, chars: int) -> str:

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0 (unreleased)
+
+- **Alert levels:** `levels` gives one alert a caution and a warning
+  condition (battery low, then critical) instead of two alerts. Rising to a
+  higher level escalates it: it needs acknowledging again and logs
+  ESCALATED; until acknowledged it shows the highest severity reached, then
+  follows its level down. `for:` holds escalations too. The board and
+  history record an alert's severity where it differs from its definition's;
+  0.5 files load unchanged.
+
 ## 0.5.0
 
 Upgrading: give every alert whose message is over 11 characters a `short`

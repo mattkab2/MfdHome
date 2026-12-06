@@ -128,7 +128,7 @@ class AlertView:
             cleared=phase is Phase.CLEARED_UNACKED,
             attention=phase.unacknowledged and self._needs_ack(alert),
         )
-        return TileView(alert.label, look, (alert.id,))
+        return TileView(alert.label_at(self.severity(alert)), look, (alert.id,))
 
     def active_status(self, systems: tuple[str, ...], alerts: tuple[str, ...]) -> Status | None:
         """Worst *active* caution/warning among the given systems and alert ids."""

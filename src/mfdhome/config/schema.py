@@ -489,18 +489,44 @@ class SystemModel(Strict):
     label: str
 
 
+class LevelModel(ExprModel):
+    """One of an alert's levels: a caution or warning while its condition holds."""
+
+    severity: Literal["caution", "warning"]
+    message: str | None = None
+    short: str | None = None
+
+
 class AlertModel(ExprModel):
-    """One alert; its condition uses the same ``any``/``when`` forms as status rules.
-    A parameterized alert's ``each`` is expanded before validation (one alert per
-    instance), so it never reaches this model."""
+    """One alert; its condition uses the same ``any``/``when`` forms as status rules,
+    or ``levels`` (each a severity and a condition) instead of both ``severity``
+    and a condition. A parameterized alert's ``each`` is expanded before
+    validation (one alert per instance), so it never reaches this model."""
 
     id: Ident
-    severity: Literal["advisory", "caution", "warning"]
+    severity: Literal["advisory", "caution", "warning"] | None = None
+    levels: Annotated[list[LevelModel], Field(min_length=1)] | None = None
     system: Ident
     message: str
     short: str | None = None
     hold: Duration | None = Field(default=None, alias="for")
     life_safety: bool = False
+
+    @model_validator(mode="after")
+    def _one_form(self) -> Self:
+        conditions = (self.any_ is not None) + (self.when is not None)
+        if self.levels is not None:
+            if self.severity is not None or conditions:
+                raise ValueError("'levels' replaces 'severity' and 'any'/'when'")
+            severities = [lv.severity for lv in self.levels]
+            if len(set(severities)) != len(severities):
+                raise ValueError("give each severity at most one level")
+            return self
+        if self.severity is None:
+            raise ValueError("give 'severity' (or 'levels')")
+        if conditions != 1:
+            raise ValueError("give exactly one of 'any' or 'when'")
+        return self
 
 
 class InstanceModel(Strict):

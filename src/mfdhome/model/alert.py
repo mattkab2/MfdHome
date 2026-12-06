@@ -40,6 +40,18 @@ class System:
 
 
 @dataclass(frozen=True)
+class Level:
+    """One of an alert's levels: it is raised at ``severity`` while ``condition``
+    holds (the highest such level wins), reading ``message`` and ``short`` there
+    (empty: the alert's)."""
+
+    severity: Severity
+    condition: AnyOf
+    message: str = ""
+    short: str = ""
+
+
+@dataclass(frozen=True)
 class AlertTile:
     """The tile a parameterized alert's instances share: dark, it reads ``label``;
     lit, it becomes one tile per lit instance. ``id`` is the alert's own id."""
@@ -57,7 +69,9 @@ class AlertDef:
     alerts (smoke, CO, gas, a triggered alarm) are named first among alerts
     of their severity. ``short`` is its tile's label (empty: the message).
     An instance of a parameterized alert (``LEAK BSM`` of ``LEAK``) is an alert
-    of its own, sharing ``tile`` with the alert's other instances.
+    of its own, sharing ``tile`` with the alert's other instances. An alert
+    with ``levels`` is raised at the highest one whose condition holds; then
+    ``severity`` is its lowest and ``condition`` holds when any level's does.
     """
 
     id: str
@@ -69,11 +83,25 @@ class AlertDef:
     life_safety: bool = False
     short: str = ""
     tile: AlertTile | None = None
+    levels: tuple[Level, ...] = ()
 
     @property
     def label(self) -> str:
         """What its tile reads (lit, for an instance)."""
         return self.short or self.message
+
+    def _level(self, severity: Severity) -> Level | None:
+        return next((lv for lv in self.levels if lv.severity is severity), None)
+
+    def message_at(self, severity: Severity) -> str:
+        """The message while showing ``severity`` (its level's, if it has one)."""
+        level = self._level(severity)
+        return level.message if level and level.message else self.message
+
+    def label_at(self, severity: Severity) -> str:
+        """The tile label while showing ``severity`` (its level's, if it has one)."""
+        level = self._level(severity)
+        return level.short if level and level.short else self.label
 
     @property
     def shared(self) -> AlertTile:

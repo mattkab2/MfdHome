@@ -55,7 +55,7 @@ from mfdhome.layout.grid import grid_centers
 from mfdhome.layout.path import Point
 from mfdhome.layout.route import Elbow, Port, route
 from mfdhome.mfd.display import Display
-from mfdhome.model.alert import AlertDef, AlertTile, LoggedEntity, Severity, System
+from mfdhome.model.alert import AlertDef, AlertTile, Level, LoggedEntity, Severity, System
 from mfdhome.model.binding import ElementRef, EntityRef, Status
 from mfdhome.model.page import (
     Aggregate,
@@ -1017,7 +1017,7 @@ class Alerts:
         return {a.id: a for a in self.alerts}
 
 
-_CONDITIONS = ("any", "when")
+_CONDITIONS = ("any", "when", "levels")
 
 
 def _filled(items: list[Any], entity: str) -> list[Any]:
@@ -1030,6 +1030,26 @@ def _filled(items: list[Any], entity: str) -> list[Any]:
             item = {**item, "entity": entity}
         out.append(item)
     return out
+
+
+def _instanced(key: str, value: Any, instance: InstanceModel) -> Any:
+    """An alert's ``any``, ``when`` or ``levels`` for one instance: its entity filled
+    into items without one, and each level's own label and message ending like the
+    instance's."""
+    if key == "levels" and isinstance(value, list):
+        out = []
+        for level in value:
+            if isinstance(level, dict):
+                level = {k: _instanced(k, v, instance) for k, v in level.items()}
+                if isinstance(level.get("short"), str):
+                    level["short"] = f"{level['short']} {instance.short}"
+                if isinstance(level.get("message"), str):
+                    level["message"] = f"{level['message']}: {instance.name or instance.short}"
+            out.append(level)
+        return out
+    if key in ("any", "when") and instance.entity is not None and isinstance(value, list):
+        return _filled(value, instance.entity)
+    return value
 
 
 def _expanded(
@@ -1064,11 +1084,7 @@ def _expanded(
                 issues.add(where, "give the condition on the alert or on each instance, not both")
                 continue
             condition = condition or {k: base[k] for k in _CONDITIONS if k in base}
-            if instance.entity is not None:
-                condition = {
-                    k: _filled(v, instance.entity) if isinstance(v, list) else v
-                    for k, v in condition.items()
-                }
+            condition = {k: _instanced(k, v, instance) for k, v in condition.items()}
             rest = {k: v for k, v in base.items() if k not in _CONDITIONS}
             yield (
                 {
@@ -1101,25 +1117,42 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
             issues.add((*loc, "id"), f"duplicate alert id {a.id!r}")
         seen.add(a.id)
         _check_system(a.system, systems, (*loc, "system"), issues)
-        condition = exprs.expr(a, loc, NO_CHANNELS)
-        hold = a.hold or timedelta(0)
+        levels = tuple(
+            Level(
+                Severity(lv.severity),
+                exprs.expr(lv, (*loc, "levels", j), NO_CHANNELS),
+                lv.message or "",
+                lv.short or "",
+            )
+            for j, lv in enumerate(a.levels or ())
+        )
+        if levels:
+            severity = min((lv.severity for lv in levels), key=lambda s: s.rank)
+            condition = AnyOf(tuple(term for lv in levels for term in lv.condition.terms))
+        else:
+            assert a.severity is not None  # the model requires one form or the other
+            severity, condition = Severity(a.severity), exprs.expr(a, loc, NO_CHANNELS)
         alert = AlertDef(
             a.id,
-            Severity(a.severity),
+            severity,
             a.system,
             a.message,
             condition,
-            hold,
+            a.hold or timedelta(0),
             a.life_safety,
             a.short or "",
             tile,
+            levels,
         )
-        if len(alert.label) > TILE_CHARS:
-            issues.add(
-                (*loc, "short" if a.short else "message"),
-                f"tile label {alert.label!r} is too long ({len(alert.label)} characters,"
-                f" at most {TILE_CHARS}): give a shorter 'short'",
-            )
+        labels = [((*loc, "short" if a.short else "message"), alert.label)]
+        labels += [((*loc, "levels", j, "short"), lv.short) for j, lv in enumerate(levels)]
+        for where, label in labels:
+            if len(label) > TILE_CHARS:
+                issues.add(
+                    where,
+                    f"tile label {label!r} is too long ({len(label)} characters,"
+                    f" at most {TILE_CHARS}): give a shorter 'short'",
+                )
         alerts.append(alert)
     logged = []
     for i, entry in enumerate(model.log):

@@ -1,6 +1,6 @@
 """Pure data model: pages, elements, bindings, alerts and state snapshots."""
 
-from mfdhome.model.alert import AlertDef, AlertTile, LoggedEntity, Severity, System
+from mfdhome.model.alert import AlertDef, AlertTile, Level, LoggedEntity, Severity, System
 from mfdhome.model.binding import Binding, ElementRef, EntityRef, Status
 from mfdhome.model.page import (
     Aggregate,
@@ -46,6 +46,7 @@ __all__ = [
     "Frame",
     "GridLayout",
     "GroupElement",
+    "Level",
     "LineDraw",
     "LineElement",
     "LineTag",

@@ -919,6 +919,37 @@ reads the alert's `short` (`LEAK`); lit, it becomes a tile per lit instance
 - Status rules may name the alert (`alerts: [leak]`, any instance) or one
   instance (`alerts: [leak.bsm]`).
 
+### Levels
+
+`levels` replaces `severity` and the condition: the alert is raised at the
+highest level whose condition holds. Levels are cautions or warnings (an
+advisory never escalates), one per severity; each may have its own `message`
+and `short`.
+
+```yaml
+- id: battery
+  system: BATT
+  message: BATTERY LOW
+  short: LOW
+  for: 5m
+  levels:
+    - {severity: caution, when: [{entity: sensor.soc, le: 25}]}
+    - {severity: warning, message: BATTERY CRITICAL, short: CRIT,
+       when: [{entity: sensor.soc, le: 10}]}
+```
+
+| While active | Then |
+|---|---|
+| Its level rises | It escalates: shows the higher severity and needs acknowledging again (ESCALATED in the log) |
+| Its level falls, unacknowledged | It keeps showing the highest severity reached |
+| Its level falls, acknowledged | It follows its level down, silently |
+| It clears, unacknowledged | It latches at the highest severity reached |
+
+`for:` holds every change, escalation included: a reading hovering at a
+level's limit doesn't escalate over and over. Parameterized alerts take
+`levels` too (instances fill the levels' conditions, and level labels end
+like the instance's: `DRY A`).
+
 ### Logged state changes
 
 Some changes aren't alerts but belong beside them in the log, such as

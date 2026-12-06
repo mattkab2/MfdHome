@@ -92,9 +92,18 @@ def _stored(alert: AlertDef, level: Severity) -> Severity | None:
 
 
 def evaluate_alerts(alerts: Iterable[AlertDef], state: StateSnapshot) -> dict[str, Severity]:
-    """The level of every alert whose condition currently holds."""
+    """The level of every alert whose condition currently holds: its severity, or
+    with ``levels`` the highest one holding."""
     ctx = EvalContext(state)
-    return {a.id: a.severity for a in alerts if holds(a.condition, ctx)}
+    out = {}
+    for alert in alerts:
+        if alert.levels:
+            held = [lv.severity for lv in alert.levels if holds(lv.condition, ctx)]
+            if held:
+                out[alert.id] = max(held, key=lambda s: s.rank)
+        elif holds(alert.condition, ctx):
+            out[alert.id] = alert.severity
+    return out
 
 
 def _levels(alerts: Iterable[AlertDef], raised: Collection[str] | Levels) -> Levels:

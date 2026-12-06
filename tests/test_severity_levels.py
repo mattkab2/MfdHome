@@ -2,17 +2,34 @@
 an acknowledgement again), shows the highest severity reached until
 acknowledged, then follows its level down; history and the log record it."""
 
+import textwrap
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 from mfdhome.conditions import TRUE
-from mfdhome.mfd import EMPTY_BOARD, AlertState, Phase, acknowledge, apply_holds, step
+from mfdhome.config import ConfigError
+from mfdhome.config.load import load_alerts
+from mfdhome.mfd import (
+    EMPTY_BOARD,
+    AlertState,
+    Phase,
+    acknowledge,
+    apply_holds,
+    evaluate_alerts,
+    step,
+)
 from mfdhome.mfd.alerts import Board, Levels, shown
 from mfdhome.mfd.history import AlertEvent, EventKind, board_events
-from mfdhome.model import AlertDef, Severity
+from mfdhome.model import AlertDef, Page, Severity, Status, snapshot_from_ha_states
+from mfdhome.render import render_page
+from mfdhome.render.alerts import AlertView
 from mfdhome.render.log import event_text, log_rows
 from mfdhome.server.history import HistoryStore
 from mfdhome.server.store import board_from_json, board_to_json
+from mfdhome.themes import LCD, Target
+from tests.support import ha_state
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
 C, W = Severity.CAUTION, Severity.WARNING
@@ -140,3 +157,90 @@ def test_log_rows_show_the_severity_at_the_time() -> None:
     escalated, raised = log_rows(events, {"soc": SOC})
     assert (raised.shown, escalated.shown) == (C, W)
     assert event_text(escalated) == "ESCALATED"
+
+
+# --- levels in alerts.yaml ---------------------------------------------------------
+
+LEVELS = """\
+systems: {BATT: {label: BATT}, WATER: {label: WATER}}
+alerts:
+  - id: battery
+    system: BATT
+    message: BATTERY LOW
+    short: LOW
+    levels:
+      - {severity: caution, when: [{entity: sensor.soc, le: 25}]}
+      - {severity: warning, message: BATTERY CRITICAL, short: CRIT,
+         when: [{entity: sensor.soc, le: 10}]}
+  - id: tank
+    system: WATER
+    message: TANK LOW
+    short: TANK
+    each:
+      - {entity: sensor.tank_a, short: A}
+    levels:
+      - {severity: caution, when: [{lt: 30}]}
+      - {severity: warning, short: DRY, message: TANK DRY, when: [{lt: 5}]}
+"""
+
+
+def load_levels(tmp_path: Path, body: str = LEVELS) -> dict[str, AlertDef]:
+    path = tmp_path / "alerts.yaml"
+    path.write_text(textwrap.dedent(body))
+    return load_alerts(path).by_id()
+
+
+def soc(value: str, entity: str = "sensor.soc") -> dict:
+    return snapshot_from_ha_states([ha_state(entity, value)])
+
+
+def test_the_highest_holding_level_wins(tmp_path: Path) -> None:
+    alerts = load_levels(tmp_path)
+    battery = alerts["battery"]
+    assert battery.severity is C  # its lowest level
+    assert evaluate_alerts([battery], soc("40")) == {}
+    assert evaluate_alerts([battery], soc("20")) == {"battery": C}
+    assert evaluate_alerts([battery], soc("8")) == {"battery": W}
+    assert (battery.label_at(C), battery.message_at(C)) == ("LOW", "BATTERY LOW")
+    assert (battery.label_at(W), battery.message_at(W)) == ("CRIT", "BATTERY CRITICAL")
+
+
+def test_instances_take_levels(tmp_path: Path) -> None:
+    tank = load_levels(tmp_path)["tank.a"]
+    assert evaluate_alerts([tank], soc("3", "sensor.tank_a")) == {"tank.a": W}
+    assert (tank.label_at(C), tank.label_at(W)) == ("TANK A", "DRY A")
+    assert tank.message_at(W) == "TANK DRY: A"
+
+
+def test_a_tile_and_banner_read_the_severity_shown(tmp_path: Path) -> None:
+    battery = load_levels(tmp_path)["battery"]
+    board = {"battery": AlertState(Phase.ACTIVE_UNACKED, T0, severity=W)}
+    view = AlertView((battery,), {}, board)
+    [tile] = view.tiles("BATT", soc("8"))
+    assert tile.label == "CRIT" and tile.look.status is Status.WARNING
+    svg = render_page(Page("p", "P", 400, 300), {}, LCD, Target("t", 400, 300), view)
+    assert ">BATTERY CRITICAL<" in svg
+
+
+def test_level_errors(tmp_path: Path) -> None:
+    body = """\
+    systems: {B: {label: B}}
+    alerts:
+      - {id: a, system: B, message: A, severity: caution,
+         levels: [{severity: warning, when: [{entity: sensor.x, lt: 1}]}]}
+      - {id: b, system: B, message: B, levels: [
+          {severity: warning, when: [{entity: sensor.x, lt: 1}]},
+          {severity: warning, when: [{entity: sensor.x, lt: 2}]}]}
+      - {id: c, system: B, message: C, levels: [{severity: advisory, when: []}]}
+      - {id: d, system: B, message: D, levels: [
+          {severity: warning, short: TWELVE CHARS, when: [{entity: sensor.x, lt: 1}]}]}
+      - {id: e, system: B, message: E}
+    """
+    with pytest.raises(ConfigError) as info:
+        load_levels(tmp_path, body)
+    msgs = [f"{i.loc}: {i.message}" for i in info.value.issues]
+    assert any("'levels' replaces 'severity'" in m for m in msgs)
+    assert any("each severity at most one level" in m for m in msgs)
+    assert any(m.startswith("alerts[2].levels[0].severity: Input should be") for m in msgs)
+    assert any(m.startswith("alerts[3].levels[0].short: tile label 'TWELVE CHARS'") for m in msgs)
+    assert any("give 'severity' (or 'levels')" in m for m in msgs)
