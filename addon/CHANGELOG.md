@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 (unreleased)
+## 0.6.0
 
 - **Alert levels:** `levels` gives one alert a caution and a warning
   condition (battery low, then critical) instead of two alerts. Rising to a
