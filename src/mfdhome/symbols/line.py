@@ -40,6 +40,9 @@ CAUTION_DASH = (1.5, 1.0)
 PLAIN_CAUTION_DASH = (4.0, 2.0)
 #: Hatch stripes cross the line at this angle to its direction.
 HATCH_ANGLE = 45.0
+#: An unavailable cased line's wall dots: square, as wide as the wall, about
+#: this many wall widths apart (fitted so every corner and end gets one).
+WALL_DOT_PERIOD = 3.0
 #: A wavy line's sine wave, in canvas units (the same on every theme):
 #: wavelength, amplitude, the straight lead at each end, and points per
 #: half-wave. Gentle enough that a hollow pipe along it (a wavy line in
@@ -213,6 +216,47 @@ def _pattern(status: Status, theme: Theme, width: float) -> dict[str, svg.AttrVa
     return {}
 
 
+def _offset(pts: Sequence[Point], distance: float) -> list[Point]:
+    """``pts`` moved ``distance`` to the left of their direction, mitered at bends."""
+    pts = [p for i, p in enumerate(pts) if i == 0 or p != pts[i - 1]]
+    normals = []
+    for (ax, ay), (bx, by) in pairwise(pts):
+        length = math.dist((ax, ay), (bx, by))
+        normals.append((-(by - ay) / length, (bx - ax) / length))
+    out = []
+    for i, (x, y) in enumerate(pts):
+        before, after = normals[max(i - 1, 0)], normals[min(i, len(normals) - 1)]
+        mx, my = before[0] + after[0], before[1] + after[1]
+        norm = math.hypot(mx, my)
+        if norm < 1e-9:  # the route doubles back: no miter
+            mx, my, scale = after[0], after[1], distance
+        else:
+            mx, my = mx / norm, my / norm
+            scale = distance / (mx * after[0] + my * after[1])
+        out.append((x + mx * scale, y + my * scale))
+    return out
+
+
+def _dotted_walls(pts: Sequence[Point], outer: float, wall: float, color: str) -> str:
+    """An unavailable cased line's walls: two rows of square dots where its walls
+    would be, one dot on every corner and end, so pipes stay recognizable as
+    pipes (and meet cleanly at joints) without the round dots' half-circles."""
+    parts = []
+    for side in ((outer - wall) / 2, -(outer - wall) / 2):
+        for a, b in pairwise(_offset(pts, side)):
+            length = math.dist(a, b)
+            steps = max(1, round(length / (WALL_DOT_PERIOD * wall)))
+            step = math.floor(length / steps * 100) / 100  # never past the end
+            attrs: dict[str, svg.AttrValue] = {
+                "stroke": color,
+                "stroke-width": wall,
+                "stroke-dasharray": f"0 {svg.fmt(step)}",
+                "stroke-linecap": "square",
+            }
+            parts.append(svg.line(a[0], a[1], b[0], b[1], attrs))
+    return "".join(parts)
+
+
 def _hatch(
     line_id: str, runs: Sequence[Sequence[Point]], width: float, color: str, theme: Theme
 ) -> list[str]:
@@ -297,8 +341,10 @@ def line(
     if draw is LineDraw.CASED or status is Status.WARNING:
         outer = theme.casing_width
         # Walls are solid except when unavailable (dotted); caution lives in the core.
-        walls = _pattern(status, theme, outer) if status is Status.UNAVAILABLE else {}
-        shell = _polyline(path, {"stroke": color, "stroke-width": outer, **walls})
+        if status is Status.UNAVAILABLE:
+            shell = _dotted_walls(path, outer, theme.casing_wall, color)
+        else:
+            shell = _polyline(path, {"stroke": color, "stroke-width": outer})
         hollow = max(outer - 2 * theme.casing_wall, MIN_HOLLOW)
         if status is Status.WARNING:
             parts = _hatch(line_id, runs, hollow, color, theme)

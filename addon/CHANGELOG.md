@@ -8,6 +8,11 @@
   6 s through `online_image`). The example config's `main_floor` display is
   now that panel (`gray16`, 1872×1404). See "ESPHome example" in
   `docs/running.md`.
+- A cased line with no data draws its walls as two rows of small square
+  dots, one on every corner and end, instead of round dots across the whole
+  pipe (which the hollow cut into half-circles, oddly at bends and joints).
+- A junction where every line has no data shows a ring in the no-data color
+  instead of a solid dot in the normal one.
 
 ## 0.4.1
 
