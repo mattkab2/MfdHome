@@ -9,6 +9,7 @@
 page: network
 title: Network
 canvas: {width: 1000, height: 600}
+annunciator: [NET]   # the band on taller displays, most relevant first
 
 defs:
   # Every UniFi device reports the same states. Anything but connected

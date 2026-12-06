@@ -326,8 +326,9 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   reaches the panel in about 0.5 s).
 - **Taller displays** (a 4:3 panel for 5:3 pages) grow the canvas: the page
   keeps the top, the bottom strip moves to the display's bottom, and an
-  annunciator band of tiles (`annunciator` in displays.yaml, default every
-  system; none on a page with its own tiles) fills the space between.
+  annunciator band fills the space between: the alerts of the page's own
+  systems (`annunciator:` in the page, most relevant first), a plate and
+  its tiles per row (two rows of seven on the E1003).
   `eink_gray` is `eink_mono` with structure and no data in dark gray and dim
   in light gray, for 4- and 16-gray panels.
 - **Averaging for slow displays:** a display's `average` window (panels:

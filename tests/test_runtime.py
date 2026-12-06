@@ -31,7 +31,6 @@ def states(name: str, minutes_ago: float | None = None) -> StateSnapshot:
 class TestDisplays:
     def test_load(self) -> None:
         displays = load_config(CONFIG).displays
-        every = ("GRID", "BATT", "WATER", "LEAK", "HVAC", "NET", "SEC", "FIRE", "WX")
         assert displays["workshop"] == Display(
             "workshop",
             "lcd",
@@ -40,7 +39,6 @@ class TestDisplays:
             "status",
             ("status", "electrical", "log"),
             "status",
-            annunciator=every,  # the default: every system, in alerts.yaml order
         )
         hallway = displays["hallway"]
         assert hallway.pages == ("electrical",) and not hallway.controls  # fixed, no keys

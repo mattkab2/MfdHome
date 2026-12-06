@@ -22,6 +22,10 @@
   monitored. Alerts take a `short` tile label (at most 11 characters; a
   longer message without one is a load error). The example moves its leak
   alerts into WATER.
+- **The band below a page on a taller display shows the page's own
+  systems**, each one's plate and alert tiles, instead of every system's
+  tile: list them in the page as `annunciator: [WATER]`. `annunciator` in
+  `displays.yaml` is gone (remove it: it is now a load error).
 
 ## 0.4.1
 

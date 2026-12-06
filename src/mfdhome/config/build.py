@@ -646,7 +646,8 @@ def build_page(
 ) -> Page:
     """Build a page, merging page-local ``defs`` over the shared ones (no redefinition).
 
-    ``alerts`` supplies the systems and alert ids that tiles and status may reference.
+    ``alerts`` supplies the systems and alert ids that tiles, the band
+    (``annunciator``) and status may reference.
     """
     defs = shared
     if model.defs is not None:
@@ -668,7 +669,10 @@ def build_page(
             elements.append(element)
     elements = _connect(elements, builder.pending, issues, locs)
     elements = _enclose(elements, builder.paddings, issues, locs)
-    return Page(model.page, model.title, model.canvas.width, model.canvas.height, tuple(elements))
+    for i, system in enumerate(model.annunciator):
+        builder.system(system, ("annunciator", i))
+    size = (model.canvas.width, model.canvas.height)
+    return Page(model.page, model.title, *size, tuple(elements), tuple(model.annunciator))
 
 
 def _enclose(
@@ -915,14 +919,9 @@ def _connect(
 
 
 def build_displays(
-    model: DisplaysModel,
-    page_ids: Collection[str],
-    issues: Issues,
-    systems: Sequence[str] = (),
+    model: DisplaysModel, page_ids: Collection[str], issues: Issues
 ) -> dict[str, Display]:
-    """Build displays; themes, pages and annunciator systems (from ``systems``, in
-    alerts.yaml order, which is also the default annunciator) must exist.
-    ``home`` is always selectable."""
+    """Build displays; their themes and pages must exist. ``home`` is always selectable."""
     out = {}
     for display_id, d in model.displays.items():
         loc: Loc = ("displays", display_id)
@@ -938,9 +937,6 @@ def build_displays(
         if d.panel is not None:
             _check_panel(loc, d.theme, d.panel, issues)
         refresh, average = _timing(d, loc, issues)
-        for i, system in enumerate(d.annunciator or ()):
-            _check_system(system, systems, (*loc, "annunciator", i), issues)
-        annunciator = tuple(systems) if d.annunciator is None else tuple(d.annunciator)
         alerts_page = d.alerts_page or d.home
         pages = (d.home, *(p for p in d.pages if p != d.home))
         if alerts_page not in pages:
@@ -956,7 +952,6 @@ def build_displays(
             d.panel,
             refresh,
             average,
-            annunciator,
         )
     return out
 

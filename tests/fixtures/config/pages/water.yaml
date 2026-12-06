@@ -7,6 +7,7 @@
 page: water
 title: Water
 canvas: {width: 1000, height: 600}
+annunciator: [WATER]   # the band on taller displays, most relevant first
 
 elements:
   - {id: title, type: text, at: [80, 40], text: WATER}

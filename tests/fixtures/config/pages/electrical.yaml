@@ -5,6 +5,7 @@
 page: electrical
 title: Electrical
 canvas: {width: 1000, height: 600}
+annunciator: [GRID, BATT]
 
 elements:
   - {id: title, type: text, at: [80, 40], text: ELEC}

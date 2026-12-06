@@ -7,6 +7,7 @@
 page: hvac
 title: HVAC
 canvas: {width: 1000, height: 600}
+annunciator: [HVAC, WX]   # the band on taller displays, most relevant first
 
 defs:
   thresholds:

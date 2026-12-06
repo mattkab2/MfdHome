@@ -291,7 +291,6 @@ class Runtime:
             view,
             controls,
             as_of,
-            display.annunciator,
         )
 
     def signature(self, display_id: str, page: str | None = None) -> tuple[object, ...]:

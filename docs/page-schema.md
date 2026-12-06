@@ -28,11 +28,15 @@ pages/electrical.yaml:23: elements[3].bind.voltage: unknown channel 'voltage' fo
 page: electrical             # page id, unique across the config
 title: Electrical
 canvas: {width: 1000, height: 600}   # logical units; scaled to each display
+annunciator: [GRID, BATT]    # optional: systems in the band on taller displays
 defs: {...}                  # optional page-local defs (same shape as defs.yaml)
 elements: [...]
 ```
 
 Page-local `defs` may not redefine a name from the shared `defs.yaml`.
+`annunciator` names the systems this page is about, most relevant first: on
+a taller display their alerts fill the band below the page (see "Taller
+displays").
 
 ## Elements
 
@@ -935,18 +939,19 @@ displays:
     refresh: 5m                # how often the image is redrawn (panels only; default 5m)
     average: 5m                # averaging window: default 'refresh' on panels, live
                                # elsewhere; 0 for live values, at most 1h
-    annunciator: [GRID, BATT]  # a taller display's tile row; default: every system
 ```
 
 **Taller displays.** Pages are usually drawn on a 5:3 canvas. On a display
 proportionally taller (a 4:3 e-paper panel), the canvas grows to the
 display's shape: the page keeps the top, the bottom strip (banner, keys,
-stamp) moves to the display's bottom, and the band between holds a row or
-two of annunciator tiles (up to seven per row) for `annunciator`'s systems,
-in order, so every page shows the house's status at a glance. A page with
-tiles of its own (the status page) leaves the band empty. A display that's
-only slightly taller (less than a tile row's worth), or wider, shows the
-page centered with margins, as before.
+stamp) moves to the display's bottom, and the band between holds the
+alerts of the page's `annunciator` systems, in rows of seven slots (two rows
+on the E1003): each system's plate, then its tiles. Each system gets its own
+row while rows remain for the rest; after that, a short one shares a row if
+it fits whole, and a long one wraps under its own tiles, a line leading from
+its plate. A page without `annunciator` (the alerts page, the log) has no
+band. A display that's only slightly taller (less than a tile row's worth),
+or wider, shows the page centered with margins, as before.
 
 A display with an averaging window shows each measurement averaged over
 the window ending now, instead of its latest reading: a slow display isn't

@@ -5,12 +5,21 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from mfdhome.layout.anchors import Box
 from mfdhome.model.binding import Status
 from mfdhome.model.page import AlertPanelElement
 from mfdhome.model.state import StateSnapshot
 from mfdhome.render.alerts import AlertView, TileView
 from mfdhome.symbols import svg
-from mfdhome.symbols.tile import PLATE_HEIGHT, TILE_HEIGHT, TILE_WIDTH, plate, tile
+from mfdhome.symbols.tile import (
+    PLATE_HEIGHT,
+    PLATE_WIDTH,
+    RING_OUTSET,
+    TILE_HEIGHT,
+    TILE_WIDTH,
+    plate,
+    tile,
+)
 from mfdhome.themes.theme import Theme
 
 #: Space between neighboring tiles: their e-paper rings stay apart.
@@ -26,6 +35,9 @@ GROUP_GAP = 16.0
 #: Height of a framed group without tiles (plate above its line, plate to the
 #: first tile, last tile to the frame's bottom), less one tile gap.
 _GROUP_BASE = PLATE_HEIGHT / 2 + PLATE_DROP + FRAME_PAD - TILE_GAP
+
+#: In the band, a plate sits this close to its first tile.
+PLATE_GAP = 10.0
 
 #: How lit tiles rank when they are counted on a ``+N`` tile.
 _RANK = {Status.ACTIVE: 0, Status.CAUTION: 1, Status.WARNING: 2}
@@ -48,6 +60,63 @@ def fit(tiles: list[TileView], room: int) -> list[TileView]:
 
 def _tile(x: float, y: float, view: TileView, theme: Theme) -> str:
     return tile(x, y, view.label, view.look, theme)
+
+
+def _system_label(view: AlertView, system: str) -> str:
+    return view.systems[system].label if system in view.systems else system
+
+
+def _stroke(theme: Theme) -> svg.Attrs:
+    """Frames and connectors: thin lines in the plate color (never patterned)."""
+    width = theme.symbol_stroke_width * 0.75
+    return {"fill": "none", "stroke": theme.plate_color, "stroke-width": width}
+
+
+def band(
+    box: Box, systems: tuple[str, ...], view: AlertView, state: StateSnapshot, theme: Theme
+) -> tuple[str, tuple[str, ...]]:
+    """The band's rows of tiles in ``box``: each system's plate, then its tiles.
+
+    Each system starts a row while rows remain for the rest; after that, a short
+    one shares a row if it fits whole. A long one wraps under its own tiles, a
+    connector leading from its plate. Returns the drawing and the systems shown
+    (those that found no room are left out)."""
+    pitch_x, pitch_y = TILE_WIDTH + TILE_GAP, TILE_HEIGHT + TILE_GAP
+    columns = int((box.right - box.left - 2 * RING_OUTSET + TILE_GAP) // pitch_x)
+    rows = int((box.bottom - box.top + TILE_GAP) // pitch_y)
+    x0 = box.cx - (columns - 1) * pitch_x / 2
+    y0 = box.cy - (rows - 1) * pitch_y / 2
+
+    def at(row: int, column: int) -> tuple[float, float]:
+        return x0 + column * pitch_x, y0 + row * pitch_y
+
+    parts, shown = [], []
+    row, column = -1, columns
+    for n, system in enumerate(systems):
+        views = view.tiles(system, state)
+        spare_rows = len(systems) - n <= rows - row - 1
+        if column + 1 + len(views) > columns or spare_rows:
+            row, column = row + 1, 0
+        if row >= rows or not views:
+            continue
+        views = fit(views, columns - column - 1 + (rows - row - 1) * (columns - 1))
+        x, y = at(row, column)
+        x += (TILE_WIDTH - PLATE_WIDTH) / 2 + TILE_GAP - PLATE_GAP  # beside its first tile
+        parts.append(plate(x, y, _system_label(view, system), theme))
+        first, start = column, row
+        for v in views:
+            column += 1
+            if column == columns:
+                row, column = row + 1, first + 1
+            parts.append(_tile(*at(row, column), v, theme))
+        if row > start:  # wrapped: lead from the plate to the next row
+            end = at(start + 1, first + 1)[0] - TILE_WIDTH / 2 - PLATE_GAP
+            down = at(start + 1, 0)[1]
+            lead = [(x, y + PLATE_HEIGHT / 2), (x, down), (end, down)]
+            parts.insert(0, svg.polyline(lead, _stroke(theme)))
+        column += 1
+        shown.append(system)
+    return "".join(parts), tuple(shown)
 
 
 def alert_panel(
@@ -82,21 +151,9 @@ def alert_panel(
         line = y + PLATE_HEIGHT / 2
         first = line + PLATE_DROP + TILE_HEIGHT / 2
         frame_bottom = first + (len(views) - 1) * pitch + TILE_HEIGHT / 2 + FRAME_PAD
-        frames.append(
-            svg.rect(
-                x - frame_width / 2,
-                line,
-                frame_width,
-                frame_bottom - line,
-                {
-                    "fill": "none",
-                    "stroke": theme.plate_color,
-                    "stroke-width": theme.symbol_stroke_width * 0.75,
-                },
-            )
-        )
+        frame_left = x - frame_width / 2
+        frames.append(svg.rect(frame_left, line, frame_width, frame_bottom - line, _stroke(theme)))
         tiles.extend(_tile(x, first + i * pitch, v, theme) for i, v in enumerate(views))
-        system_label = view.systems[system].label if system in view.systems else system
-        plates.append(plate(x, line, system_label, theme))
+        plates.append(plate(x, line, _system_label(view, system), theme))
         y = frame_bottom + GROUP_GAP
     return "".join(frames + tiles + plates)

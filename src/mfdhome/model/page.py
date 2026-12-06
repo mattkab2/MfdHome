@@ -363,10 +363,15 @@ type Element = (
 
 @dataclass(frozen=True)
 class Page:
-    """A page definition on a ``width`` x ``height`` logical canvas."""
+    """A page definition on a ``width`` x ``height`` logical canvas.
+
+    ``annunciator`` lists the systems whose alerts fill the band below the page
+    on a display taller than it (such as a 4:3 panel), most relevant first.
+    """
 
     id: str
     title: str
     width: float
     height: float
     elements: tuple[Element, ...] = ()
+    annunciator: tuple[str, ...] = ()
