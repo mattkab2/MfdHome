@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 (unreleased)
+
+- Labels on a slanted line (`route: straight`) take the corner on the open
+  side of it instead of centering beside it, where the line ran through
+  them. Horizontal and vertical lines are unchanged.
+
 ## 0.6.0
 
 - **Alert levels:** `levels` gives one alert a caution and a warning

@@ -80,6 +80,16 @@ def test_default_line_anchor() -> None:
     assert default_line_anchor((1, 0)) is Anchor.TOP_CENTER
     assert default_line_anchor((-1, 0)) is Anchor.TOP_CENTER
     assert default_line_anchor((0, 1)) is Anchor.CENTER_RIGHT
+    assert default_line_anchor((1, 0.04)) is Anchor.TOP_CENTER  # all but level counts as level
+
+
+def test_slanted_lines_take_the_open_corner() -> None:
+    falling, rising = (1, 1), (1, -0.3)  # canvas y points down
+    assert default_line_anchor(falling) is Anchor.TOP_RIGHT
+    assert default_line_anchor(falling, back=True) is Anchor.BOTTOM_LEFT
+    assert default_line_anchor((-1, -1)) is Anchor.TOP_RIGHT  # either way along it
+    assert default_line_anchor(rising) is Anchor.TOP_LEFT
+    assert default_line_anchor(rising, back=True) is Anchor.BOTTOM_RIGHT
 
 
 def test_point_along() -> None:

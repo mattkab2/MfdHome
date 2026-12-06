@@ -267,8 +267,9 @@ elbow:
   has no direction (a node or a coordinate), the last leg enters the end port
   head-on. If neither end has a direction, it goes horizontal first.
 
-`elbow` forces which leg comes first, and `route: straight` draws a diagonal
-instead.
+`elbow` forces which leg comes first, and `route: straight` draws one
+straight segment between the two ends, diagonal if need be, ignoring port
+directions. Status patterns, flow arrows and tags follow it at any angle.
 
 Lines have three channels. `rate` (numeric, primary) is whatever the line carries,
 such as power in W, water flow in gal/min or throughput in Mbps. With `flow`,
@@ -702,8 +703,10 @@ same as `center`).
 Defaults:
 - On symbols, the name goes `top` and readouts go `bottom`.
 - On lines, labels attach to a point on the path at `along` (0 = first point,
-  1 = last, default 0.5). They go `top` on mostly-horizontal segments and
-  `right` on mostly-vertical ones.
+  1 = last, default 0.5). They go `top` on horizontal segments and `right`
+  on vertical ones; on a slanted segment they take the corner on the open
+  side, clear of the line: `top_right` of a falling line, `top_left` of a
+  rising one (a two-way line's other direction: the opposite corner).
 
 ## Status
 

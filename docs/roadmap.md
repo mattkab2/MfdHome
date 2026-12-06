@@ -13,7 +13,7 @@ history for it.
 | Release | Milestone | Delivers |
 |---|---|---|
 | 0.6 | Alert lifecycle | Severity held on the board (`levels`, `escalate`); `clear:` conditions; `links:` / `requires:` |
-| 0.7 | Page authoring | `route: direct` lines; more built-in symbols |
+| 0.7 | Page authoring | Labels clear of diagonal lines (`route: straight`); more built-in symbols |
 | 0.8 | Live config | Reload the config without restarting |
 | 0.9 | Friend-ready | Complete docs; install and config-repo setup for a new house |
 | 1.0 | Release | Friends install it |
@@ -81,9 +81,10 @@ coloring that depends on time goes through such an alert
 
 ## 0.7 Page authoring
 
-- **`route: direct`**: one straight segment between the two ports, diagonal
-  if need be, ignoring port directions. Check labels, the flow harpoon,
-  hatching and no-data wall dots on diagonals.
+- **Direct lines** already exist as `route: straight` (one segment, diagonal
+  if need be). Checked on diagonals: patterns, harpoons, tags and no-data
+  dots follow any angle; labels centered beside a slanted segment ran into
+  it and now take the open corner.
 - **More built-in symbols** for common house equipment; the list is chosen
   at the start of the milestone (candidates: sump pump, generator, EV
   charger, washer/dryer, garage door opener). Same rules as existing
