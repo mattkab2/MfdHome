@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.0 (unreleased)
+## 0.7.0
 
 - Labels on a slanted line (`route: straight`) take the corner on the open
   side of it instead of centering beside it, where the line ran through
