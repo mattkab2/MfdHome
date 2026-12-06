@@ -511,6 +511,7 @@ class AlertModel(ExprModel):
     short: str | None = None
     hold: Duration | None = Field(default=None, alias="for")
     escalate: Duration | None = None
+    clear: list[TermModel] | None = None  # AND, like 'when'
     life_safety: bool = False
 
     @model_validator(mode="after")

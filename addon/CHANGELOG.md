@@ -11,6 +11,8 @@
   0.5 files load unchanged.
 - **Escalation with time:** `escalate: 30m` makes a caution a warning once
   it has been active that long.
+- **Separate clear condition:** with `clear:`, an active alert stays raised
+  until `clear` holds (raise above 80, clear below 75).
 
 ## 0.5.0
 

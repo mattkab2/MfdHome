@@ -275,3 +275,27 @@ def test_only_a_caution_escalates(tmp_path: Path) -> None:
     msgs = [f"{i.loc}: {i.message}" for i in info.value.issues]
     assert msgs.count("alerts[0].escalate: only a caution escalates (to a warning)") == 1
     assert "alerts[1].escalate: only a caution escalates (to a warning)" in msgs
+
+
+def test_clear_keeps_an_alert_raised_until_it_holds(tmp_path: Path) -> None:
+    body = """\
+    systems: {W: {label: W}}
+    alerts:
+      - {id: hot, severity: caution, system: W, message: HOT, for: 0,
+         when: [{entity: sensor.t, gt: 80}], clear: [{entity: sensor.t, lt: 75}]}
+      - id: tank
+        severity: caution
+        system: W
+        message: TANK
+        each: [{entity: sensor.tank_a, short: A}]
+        when: [{gt: 80}]
+        clear: [{lt: 75}]
+    """
+    alerts = load_levels(tmp_path, body)
+    hot, tank = alerts["hot"], alerts["tank.a"]
+    raised: Board = {"hot": AlertState(Phase.ACTIVE_ACKED, T0)}
+    assert evaluate_alerts([hot], soc("78", "sensor.t")) == {}  # not raised yet: needs 80
+    assert evaluate_alerts([hot], soc("78", "sensor.t"), raised) == {"hot": C}  # stays
+    assert evaluate_alerts([hot], soc("74", "sensor.t"), raised) == {}  # clears
+    tank_raised: Board = {"tank.a": AlertState(Phase.ACTIVE_ACKED, T0)}
+    assert evaluate_alerts([tank], soc("78", "sensor.tank_a"), tank_raised) == {"tank.a": C}

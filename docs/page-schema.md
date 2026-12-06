@@ -857,6 +857,10 @@ alerts:
   doesn't raise and clear over and over. Conditions are checked on every
   change and at least every 30 seconds, so a hold can run up to 30 seconds
   long. The alert's raise time is when the hold ran out.
+- **Clearing:** with `clear:` (an AND list, like `when`), an active alert
+  stays raised until `clear` holds, not merely until its condition stops:
+  `when: [{entity: sensor.t, gt: 80}]` with `clear: [{entity: sensor.t, lt: 75}]`
+  raises above 80 and clears below 75. It combines with `for:` and `levels`.
 - **Life safety:** `life_safety: true` (smoke, CO, gas, a triggered alarm)
   puts an alert first among alerts of its severity, so the banner and the ACK
   key name it before anything else. Severity still comes first.

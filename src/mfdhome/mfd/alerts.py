@@ -100,7 +100,9 @@ def evaluate_alerts(
 ) -> dict[str, Severity]:
     """The level of every alert whose condition currently holds: its severity, or
     with ``levels`` the highest one holding; a warning once an alert with
-    ``escalate`` has been active that long on ``board`` (at ``now``)."""
+    ``escalate`` has been active that long on ``board`` (at ``now``). An alert
+    with ``clear`` that is active on ``board`` stays raised, as it is, until its
+    ``clear`` condition holds."""
     ctx = EvalContext(state)
     out = {}
     for alert in alerts:
@@ -109,8 +111,10 @@ def evaluate_alerts(
             level = max(held, key=lambda s: s.rank) if held else None
         else:
             level = alert.severity if holds(alert.condition, ctx) else None
-        since = board.get(alert.id, INACTIVE).since
-        active = board.get(alert.id, INACTIVE).phase in _ACTIVE
+        current = board.get(alert.id, INACTIVE)
+        since, active = current.since, current.phase in _ACTIVE
+        if level is None and active and alert.clear and not holds(alert.clear, ctx):
+            level = shown(alert, current)
         if level and alert.escalate and now and active and since:
             level = Severity.WARNING if now - since >= alert.escalate else level
         if level is not None:

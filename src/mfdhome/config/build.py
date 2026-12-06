@@ -1033,7 +1033,7 @@ def _filled(items: list[Any], entity: str) -> list[Any]:
 
 
 def _instanced(key: str, value: Any, instance: InstanceModel) -> Any:
-    """An alert's ``any``, ``when`` or ``levels`` for one instance: its entity filled
+    """An alert's ``any``, ``when``, ``clear`` or ``levels`` for one instance: its entity filled
     into items without one, and each level's own label and message ending like the
     instance's."""
     if key == "levels" and isinstance(value, list):
@@ -1047,7 +1047,7 @@ def _instanced(key: str, value: Any, instance: InstanceModel) -> Any:
                     level["message"] = f"{level['message']}: {instance.name or instance.short}"
             out.append(level)
         return out
-    if key in ("any", "when") and instance.entity is not None and isinstance(value, list):
+    if key in ("any", "when", "clear") and instance.entity is not None and isinstance(value, list):
         return _filled(value, instance.entity)
     return value
 
@@ -1085,7 +1085,7 @@ def _expanded(
                 continue
             condition = condition or {k: base[k] for k in _CONDITIONS if k in base}
             condition = {k: _instanced(k, v, instance) for k, v in condition.items()}
-            rest = {k: v for k, v in base.items() if k not in _CONDITIONS}
+            rest = {k: _instanced(k, v, instance) for k, v in base.items() if k not in _CONDITIONS}
             yield (
                 {
                     **rest,
@@ -1144,6 +1144,7 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
             tile,
             levels,
             a.escalate,
+            None if a.clear is None else exprs.conjunction(a.clear, (*loc, "clear"), NO_CHANNELS),
         )
         if a.escalate is not None and severity is not Severity.CAUTION:
             issues.add((*loc, "escalate"), "only a caution escalates (to a warning)")
