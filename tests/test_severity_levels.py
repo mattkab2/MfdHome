@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from mfdhome.conditions import TRUE
-from mfdhome.config import ConfigError
+from mfdhome.config import ConfigError, load_config
+from mfdhome.config.inventory import entity_uses
 from mfdhome.config.load import load_alerts
 from mfdhome.mfd import (
     EMPTY_BOARD,
@@ -27,6 +28,7 @@ from mfdhome.render import render_page
 from mfdhome.render.alerts import AlertView
 from mfdhome.render.log import event_text, log_rows
 from mfdhome.server.history import HistoryStore
+from mfdhome.server.runtime import Runtime
 from mfdhome.server.store import board_from_json, board_to_json
 from mfdhome.themes import LCD, Target
 from tests.support import ha_state
@@ -299,3 +301,47 @@ def test_clear_keeps_an_alert_raised_until_it_holds(tmp_path: Path) -> None:
     assert evaluate_alerts([hot], soc("74", "sensor.t"), raised) == {}  # clears
     tank_raised: Board = {"tank.a": AlertState(Phase.ACTIVE_ACKED, T0)}
     assert evaluate_alerts([tank], soc("78", "sensor.tank_a"), tank_raised) == {"tank.a": C}
+
+
+# --- links ----------------------------------------------------------------------
+
+LINKS = """\
+systems: {NET: {label: NET}}
+links:
+  unifi: {when: [{entity: sensor.gateway, eq: connected}]}
+alerts:
+  - {id: ap, severity: caution, system: NET, message: AP OFFLINE, short: AP, for: 5m,
+     requires: [unifi], when: [{entity: sensor.ap, eq: disconnected}]}
+"""
+
+
+def runtime(tmp_path: Path, body: str = LINKS) -> Runtime:
+    (tmp_path / "alerts.yaml").write_text(textwrap.dedent(body))
+    return Runtime(load_config(tmp_path))
+
+
+def net(gateway: str, ap: str) -> dict:
+    return snapshot_from_ha_states([ha_state("sensor.gateway", gateway), ha_state("sensor.ap", ap)])
+
+
+def test_a_link_down_freezes_its_alerts(tmp_path: Path) -> None:
+    rt = runtime(tmp_path)
+    rt.update(net("connected", "disconnected"), at(0))
+    rt.update(net("disconnected", "disconnected"), at(3))  # the controller goes: frozen
+    rt.update(net("disconnected", "disconnected"), at(10))
+    assert rt.board == {}  # the hold didn't run out while frozen
+    rt.update(net("connected", "disconnected"), at(11))  # back: the hold starts afresh
+    rt.update(net("connected", "disconnected"), at(15))
+    assert rt.board == {}
+    rt.update(net("connected", "disconnected"), at(16))
+    assert rt.board["ap"].phase is Phase.ACTIVE_UNACKED
+    rt.update(net("unavailable", "unavailable"), at(30))  # frozen as it is: no clear
+    assert rt.board["ap"].phase is Phase.ACTIVE_UNACKED
+    assert [e.kind for e in rt.history] == [EventKind.RAISED]
+    assert entity_uses(rt.config)["sensor.gateway"] == ["alerts:links.unifi"]
+
+
+def test_requires_names_a_link(tmp_path: Path) -> None:
+    body = LINKS.replace("requires: [unifi]", "requires: [zwave]")
+    with pytest.raises(ConfigError, match=r"requires\[0\]: unknown link 'zwave'; expected: unifi"):
+        runtime(tmp_path, body)

@@ -1006,11 +1006,13 @@ def _check_panel(loc: Loc, theme: str, panel: str, issues: Issues) -> None:
 
 @dataclass(frozen=True)
 class Alerts:
-    """Systems and alert definitions, in file order."""
+    """Systems, links (name -> the condition holding while it is up) and alert
+    definitions, in file order."""
 
     systems: Mapping[str, System] = field(default_factory=dict)
     alerts: tuple[AlertDef, ...] = ()
     logged: tuple[LoggedEntity, ...] = ()
+    links: Mapping[str, AnyOf] = field(default_factory=dict)
 
     def by_id(self) -> Mapping[str, AlertDef]:
         """Alerts keyed by id."""
@@ -1107,6 +1109,9 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
     """
     systems = {sid: System(sid, s.label) for sid, s in model.systems.items()}
     exprs = _Exprs({}, defs.conditions, issues)
+    links = {
+        name: exprs.expr(link, ("links", name), NO_CHANNELS) for name, link in model.links.items()
+    }
     alerts: list[AlertDef] = []
     seen: set[str] = set()
     for raw, loc, tile in _expanded(model.alerts, issues):
@@ -1145,7 +1150,12 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
             levels,
             a.escalate,
             None if a.clear is None else exprs.conjunction(a.clear, (*loc, "clear"), NO_CHANNELS),
+            tuple(a.requires),
         )
+        for j, link in enumerate(a.requires):
+            if link not in model.links:
+                known = ", ".join(model.links) or "none"
+                issues.add((*loc, "requires", j), f"unknown link {link!r}; expected: {known}")
         if a.escalate is not None and severity is not Severity.CAUTION:
             issues.add((*loc, "escalate"), "only a caution escalates (to a warning)")
         labels = [((*loc, "short" if a.short else "message"), alert.label)]
@@ -1162,4 +1172,4 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
     for i, entry in enumerate(model.log):
         _check_system(entry.system, systems, ("log", i, "system"), issues)
         logged.append(LoggedEntity(entry.entity, entry.label, entry.system))
-    return Alerts(systems, tuple(alerts), tuple(logged))
+    return Alerts(systems, tuple(alerts), tuple(logged), links)

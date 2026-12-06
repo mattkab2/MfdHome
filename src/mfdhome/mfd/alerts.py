@@ -30,6 +30,7 @@ from datetime import datetime
 from enum import StrEnum
 
 from mfdhome.conditions.evaluate import EvalContext, holds
+from mfdhome.conditions.model import AnyOf
 from mfdhome.model.alert import AlertDef, Severity
 from mfdhome.model.state import StateSnapshot
 
@@ -122,6 +123,15 @@ def evaluate_alerts(
     return out
 
 
+def frozen_alerts(
+    alerts: Iterable[AlertDef], links: Mapping[str, AnyOf], state: StateSnapshot
+) -> frozenset[str]:
+    """Ids of alerts that require a link that is down (its condition doesn't hold)."""
+    ctx = EvalContext(state)
+    down = {name for name, condition in links.items() if not holds(condition, ctx)}
+    return frozenset(a.id for a in alerts if down.intersection(a.requires))
+
+
 def _levels(alerts: Iterable[AlertDef], raised: Collection[str] | Levels) -> Levels:
     """``raised`` as levels: ids alone are raised at their alert's severity."""
     if isinstance(raised, Mapping):
@@ -188,17 +198,25 @@ def _step_one(
 
 
 def step(
-    board: Board, alerts: Iterable[AlertDef], raised: Collection[str] | Levels, now: datetime
+    board: Board,
+    alerts: Iterable[AlertDef],
+    raised: Collection[str] | Levels,
+    now: datetime,
+    frozen: Collection[str] = (),
 ) -> Board:
     """Advance every alert given those currently raised (levels, or ids raised at
-    their severity).
+    their severity); ``frozen`` alerts (a link they require is down) stay as they are.
 
     States for alerts no longer defined are dropped.
     """
     levels = _levels(alerts, raised)
     out = {}
     for alert in alerts:
-        new = _step_one(alert, board.get(alert.id, INACTIVE), levels.get(alert.id), now)
+        current = board.get(alert.id, INACTIVE)
+        if alert.id in frozen:
+            new = current
+        else:
+            new = _step_one(alert, current, levels.get(alert.id), now)
         if new.phase is not Phase.INACTIVE:
             out[alert.id] = new
     return out

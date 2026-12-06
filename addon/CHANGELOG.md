@@ -13,6 +13,9 @@
   it has been active that long.
 - **Separate clear condition:** with `clear:`, an active alert stays raised
   until `clear` holds (raise above 80, clear below 75).
+- **Links:** `links:` names what alerts depend on (a controller, a mesh)
+  by a condition; while it fails, alerts that `requires:` it are frozen: no
+  raise, no clear, no log rows, tiles as they were.
 
 ## 0.5.0
 

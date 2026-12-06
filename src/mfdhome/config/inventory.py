@@ -49,6 +49,9 @@ def entity_uses(config: Config) -> dict[str, list[str]]:
         for expr in (alert.condition, alert.clear or AnyOf()):
             for entity_id in _in_expr(expr):
                 uses[entity_id].append(f"alert:{alert.id}")
+    for name, expr in config.alerts.links.items():
+        for entity_id in _in_expr(expr):
+            uses[entity_id].append(f"alerts:links.{name}")
     for name, expr in config.defs.conditions.items():
         for entity_id in _in_expr(expr):
             uses[entity_id].append(f"defs:conditions.{name}")

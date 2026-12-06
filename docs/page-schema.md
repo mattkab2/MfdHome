@@ -923,6 +923,26 @@ reads the alert's `short` (`LEAK`); lit, it becomes a tile per lit instance
 - Status rules may name the alert (`alerts: [leak]`, any instance) or one
   instance (`alerts: [leak.bsm]`).
 
+### Links
+
+A link is something alerts depend on (the UniFi controller, the Z-Wave
+network): a condition that holds while it is up. An alert that `requires` a
+link that is down is frozen: it is neither raised nor cleared, logs nothing,
+and its tile keeps its last look; a `for:` hold in progress starts afresh
+once the link is back. The link going down is an ordinary alert of its own.
+
+```yaml
+links:
+  unifi: {when: [{entity: sensor.gateway_state, eq: connected}]}
+alerts:
+  - id: switch_offline
+    requires: [unifi]
+    ...
+```
+
+Alerts freeze the same way, all of them, while Home Assistant is
+disconnected.
+
 ### Levels
 
 `levels` replaces `severity` and the condition: the alert is raised at the

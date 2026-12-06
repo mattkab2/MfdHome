@@ -512,6 +512,7 @@ class AlertModel(ExprModel):
     hold: Duration | None = Field(default=None, alias="for")
     escalate: Duration | None = None
     clear: list[TermModel] | None = None  # AND, like 'when'
+    requires: list[Ident] = []  # links (see AlertsModel.links)
     life_safety: bool = False
 
     @model_validator(mode="after")
@@ -562,6 +563,7 @@ class AlertsModel(Strict):
     """The alerts file. Alerts are validated one by one so all problems surface."""
 
     systems: dict[Ident, SystemModel] = {}
+    links: dict[Ident, ExprModel] = {}  # what alerts 'require': up while it holds
     alerts: list[dict[str, Any]] = []
     log: list[LoggedModel] = []
 

@@ -19,6 +19,7 @@ from mfdhome.mfd.alerts import (
     acknowledge,
     apply_holds,
     evaluate_alerts,
+    frozen_alerts,
     most_urgent,
     step,
 )
@@ -117,14 +118,17 @@ class Runtime:
         changed = False
         if connected:
             alerts = self.config.alerts.alerts
+            # Alerts behind a link that's down are frozen; their holds start afresh.
+            frozen = frozen_alerts(alerts, self.config.alerts.links, self.state)
+            live = [a for a in alerts if a.id not in frozen]
             raised, self.pending = apply_holds(
-                alerts,
-                evaluate_alerts(alerts, self.state, self.board, now),
+                live,
+                evaluate_alerts(live, self.state, self.board, now),
                 self.board,
                 self.pending,
                 now,
             )
-            changed = self._set_board(step(self.board, alerts, raised, now), now)
+            changed = self._set_board(step(self.board, alerts, raised, now, frozen), now)
             logged, self._logged = state_events(
                 self._logged, self.state, self.config.alerts.logged, now
             )
