@@ -415,14 +415,15 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
 1. **Real-house check (needs the owner):** run `mfdhome dump-states --scrub`
    against the real Home Assistant, add the result as a fixture, map its
    entities onto `docs/entities.md`, and build the real Electrical, Water,
-   HVAC and Security pages against it (in the private config repo). The
-   roadmap that built these pages on synthetic fixtures (`docs/roadmap.md`)
-   is complete.
+   HVAC and Security pages against it (in the private config repo).
 2. **Home Assistant add-on (app):** built and released (image, Supervisor
    mode, add-on wrapper, `mfdhome addon`, docs) and running on the owner's
-   Pi. Latest release `v0.5.0` (see `addon/CHANGELOG.md`); the next
-   unreleased minor collects library changes the hardware plans need.
-   - Follow-on: reloading the config without a restart.
+   Pi. Latest release `v0.5.0` (see `addon/CHANGELOG.md`).
+3. **Roadmap to 1.0** (`docs/roadmap.md`): 0.6 alert lifecycle (severity
+   levels and escalation, `clear:`, `links:`/`requires:`), 0.7 page authoring
+   (`route: direct`, more built-in symbols), 0.8 live config reload, 0.9
+   friend-ready docs. 1.0 = friends can install and test it; config formats
+   may still break. Time of day stays in Home Assistant (Schedule helpers).
 
 ## Future work (not yet scheduled)
 
