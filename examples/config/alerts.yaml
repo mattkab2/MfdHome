@@ -1,10 +1,11 @@
-# Systems (one annunciator tile each) and the alerts grouped under them.
+# Systems and the alerts grouped under them: each alert is a tile, headed by
+# its system's plate (keep each system to about 7 alerts so it fits a column
+# of the alerts panel), in this order.
 # Cautions and warnings latch until acknowledged; advisories clear on their own.
 systems:
   GRID: {label: GRID}
   BATT: {label: BATT}
   WATER: {label: WATER}
-  LEAK: {label: LEAK}
   HVAC: {label: HVAC}
   NET: {label: NET}
   SEC: {label: SEC}
@@ -23,39 +24,66 @@ alerts:
     severity: warning
     system: GRID
     message: GRID POWER LOST
+    short: LOST
     when: [{use: grid_lost}]
   - id: grid_exporting
     severity: advisory
     system: GRID
     message: EXPORTING TO GRID
+    short: EXPORT
     when: [{entity: sensor.grid_power, lt: -1000}]
 
   - id: battery_critical
     severity: warning
     system: BATT
     message: BATTERY CRITICAL
+    short: CRIT
     when: [{entity: sensor.battery_soc, le: 10}]
   - id: battery_low
     severity: caution
     system: BATT
     message: BATTERY LOW
+    short: LOW
     when: [{entity: sensor.battery_soc, le: 25}]
 
+  - id: leak_detected
+    severity: warning
+    system: WATER
+    message: LEAK DETECTED
+    short: LEAK
+    any:
+      - {entity: binary_sensor.leak_kitchen, eq: on}
+      - {entity: binary_sensor.leak_basement, eq: on}
+      - {entity: binary_sensor.leak_water_heater, eq: on}
+  # A dead leak sensor protects nothing: a caution, not just gray.
+  - id: leak_sensor_offline
+    severity: caution
+    system: WATER
+    message: LEAK SENSOR OFFLINE
+    short: SENSOR OFF
+    for: 10m
+    any:
+      - {entity: binary_sensor.leak_kitchen, unavailable: true}
+      - {entity: binary_sensor.leak_basement, unavailable: true}
+      - {entity: binary_sensor.leak_water_heater, unavailable: true}
   - id: water_shutoff_closed
     severity: caution
     system: WATER
     message: MAIN WATER SHUT OFF
+    short: SHUTOFF
     when: [{entity: valve.main_water, eq: closed}]
   - id: water_pressure_low
     severity: caution
     system: WATER
     message: WATER PRESSURE LOW
+    short: PRESS LO
     for: 2m
     when: [{entity: sensor.water_pressure, lt: 30}]
   - id: water_pressure_high
     severity: caution
     system: WATER
     message: WATER PRESSURE HIGH
+    short: PRESS HI
     for: 2m
     when: [{entity: sensor.water_pressure, gt: 80}]
   # Water running for half an hour with irrigation off: a hidden leak, or a
@@ -64,6 +92,7 @@ alerts:
     severity: caution
     system: WATER
     message: CONTINUOUS WATER FLOW
+    short: FLOW
     for: 30m
     when:
       - {entity: sensor.water_flow, gt: 0.1}
@@ -72,49 +101,35 @@ alerts:
     severity: caution
     system: WATER
     message: WATER HEATER NOT HEATING
+    short: HEATER
     for: 1h
     when: [{entity: water_heater.tank, attribute: current_temperature, lt: 100}]
   - id: irrigation_running
     severity: advisory
     system: WATER
     message: IRRIGATION RUNNING
+    short: IRRIG
     when: [{entity: valve.irrigation, eq: open}]
-
-  - id: leak_detected
-    severity: warning
-    system: LEAK
-    message: LEAK DETECTED
-    any:
-      - {entity: binary_sensor.leak_kitchen, eq: on}
-      - {entity: binary_sensor.leak_basement, eq: on}
-      - {entity: binary_sensor.leak_water_heater, eq: on}
-  # A dead leak sensor protects nothing: a caution, not just gray.
-  - id: leak_sensor_offline
-    severity: caution
-    system: LEAK
-    message: LEAK SENSOR OFFLINE
-    for: 10m
-    any:
-      - {entity: binary_sensor.leak_kitchen, unavailable: true}
-      - {entity: binary_sensor.leak_basement, unavailable: true}
-      - {entity: binary_sensor.leak_water_heater, unavailable: true}
 
   - id: gas_detected
     severity: warning
     life_safety: true
     system: GAS
     message: GAS DETECTED
+    short: GAS
     when: [{entity: binary_sensor.gas_leak, eq: on}]
   - id: co_detected
     severity: warning
     life_safety: true
     system: GAS
     message: CARBON MONOXIDE
+    short: CO
     when: [{entity: binary_sensor.co_detector, eq: on}]
   - id: gas_detector_offline
     severity: caution
     system: GAS
     message: GAS DETECTOR OFFLINE
+    short: OFFLINE
     for: 10m
     any:
       - {entity: binary_sensor.gas_leak, unavailable: true}
@@ -124,12 +139,14 @@ alerts:
     severity: caution
     system: HVAC
     message: HVAC FAULT
+    short: FAULT
     when: [{entity: binary_sensor.hvac_fault, eq: on}]
   # A system more than 3 degrees off its setpoint for half an hour.
   - id: main_not_heating
     severity: caution
     system: HVAC
     message: MAIN SYSTEM NOT HEATING
+    short: HEAT MAIN
     for: 30m
     when:
       - entity: climate.main
@@ -140,6 +157,7 @@ alerts:
     severity: caution
     system: HVAC
     message: MAIN SYSTEM NOT COOLING
+    short: COOL MAIN
     for: 30m
     when:
       - entity: climate.main
@@ -150,6 +168,7 @@ alerts:
     severity: caution
     system: HVAC
     message: UPSTAIRS SYSTEM NOT COOLING
+    short: COOL UPST
     for: 30m
     when:
       - entity: climate.upstairs
@@ -161,34 +180,40 @@ alerts:
     severity: warning
     system: HVAC
     message: HOUSE BELOW 50°
+    short: FREEZE
     for: 15m
     when: [{entity: climate.main, attribute: current_temperature, lt: 50}]
   - id: main_thermostat_offline
     severity: caution
     system: HVAC
     message: MAIN THERMOSTAT OFFLINE
+    short: TSTAT MAIN
     for: 10m
     when: [{entity: climate.main, unavailable: true}]
   - id: upstairs_thermostat_offline
     severity: caution
     system: HVAC
     message: UPSTAIRS THERMOSTAT OFFLINE
+    short: TSTAT UPST
     for: 10m
     when: [{entity: climate.upstairs, unavailable: true}]
   - id: furnace_filter_overdue
     severity: advisory
     system: HVAC
     message: REPLACE FURNACE FILTER
+    short: FILTER FURN
     when: [{entity: sensor.furnace_filter_life, lt: 10}]
   - id: upstairs_filter_overdue
     severity: advisory
     system: HVAC
     message: REPLACE UPSTAIRS FILTER
+    short: FILTER UPST
     when: [{entity: sensor.upstairs_filter_life, lt: 10}]
   - id: humidity_out_of_range
     severity: advisory
     system: HVAC
     message: INDOOR HUMIDITY OUT OF RANGE
+    short: HUMIDITY
     for: 1h
     any:
       - {entity: climate.main, attribute: current_humidity, lt: 25}
@@ -198,6 +223,7 @@ alerts:
     severity: warning
     system: NET
     message: INTERNET DOWN
+    short: WAN
     for: 2m
     when: [{entity: binary_sensor.wan_online, eq: off}]
   # The UniFi controller runs on the gateway, so when Home Assistant can't
@@ -208,6 +234,7 @@ alerts:
     severity: warning
     system: NET
     message: GATEWAY UNREACHABLE
+    short: GATEWAY
     for: 2m
     any:
       - {entity: sensor.gateway_state, unavailable: true}
@@ -216,18 +243,21 @@ alerts:
     severity: caution
     system: NET
     message: CORE SWITCH OFFLINE
+    short: SWITCH CORE
     for: 5m
     when: [{entity: sensor.core_switch_state, in: [disconnected, heartbeat_missed]}]
   - id: shop_switch_offline
     severity: caution
     system: NET
     message: SHOP SWITCH OFFLINE
+    short: SWITCH SHOP
     for: 5m
     when: [{entity: sensor.shop_switch_state, in: [disconnected, heartbeat_missed]}]
   - id: ap_house_offline
     severity: caution
     system: NET
     message: HOUSE AP OFFLINE
+    short: AP HOUSE
     for: 5m
     when:
       - {entity: sensor.ap_house_state, in: [disconnected, heartbeat_missed]}
@@ -236,6 +266,7 @@ alerts:
     severity: caution
     system: NET
     message: SHOP AP OFFLINE
+    short: AP SHOP
     for: 5m
     when:
       - {entity: sensor.ap_shop_state, in: [disconnected, heartbeat_missed]}
@@ -244,6 +275,7 @@ alerts:
     severity: advisory
     system: NET
     message: SWITCH UPLINK SLOW
+    short: LINK SLOW
     for: 5m
     any:
       - {entity: sensor.core_switch_port_1_link_speed, lt: 1000}
@@ -253,6 +285,7 @@ alerts:
     severity: caution
     system: NET
     message: LORA RADIO OFFLINE
+    short: LORA
     for: 5m
     any:
       - {entity: sensor.meshcore_a1b2c3_node_status, unavailable: true}
@@ -264,6 +297,7 @@ alerts:
     severity: advisory
     system: NET
     message: MESH REPEATER OFFLINE
+    short: REPEATER
     when:
       - {entity: binary_sensor.meshcore_4d5e6f7a8b_online_yard, eq: off}
       - {entity: sensor.meshcore_a1b2c3_node_status, eq: online}
@@ -273,6 +307,7 @@ alerts:
     life_safety: true
     system: SEC
     message: ALARM TRIGGERED
+    short: ALARM
     when: [{entity: alarm_control_panel.house, eq: triggered}]
   # Armed with a door or window open: arming over an open zone, or a zone
   # that opened without triggering (bypassed).
@@ -280,11 +315,13 @@ alerts:
     severity: caution
     system: SEC
     message: ARMED WITH A ZONE OPEN
+    short: ZONE OPEN
     when: [{use: armed}, {use: zone_open}]
   - id: zone_trouble
     severity: caution
     system: SEC
     message: SECURITY ZONE OFFLINE
+    short: TROUBLE
     for: 10m
     any:
       - {entity: binary_sensor.front_door, unavailable: true}
@@ -300,12 +337,14 @@ alerts:
     severity: caution
     system: SEC
     message: ALARM PANEL OFFLINE
+    short: PANEL
     for: 5m
     when: [{entity: alarm_control_panel.house, unavailable: true}]
   - id: front_door_open
     severity: advisory
     system: SEC
     message: FRONT DOOR LEFT OPEN
+    short: DOOR
     for: 10m
     when: [{entity: binary_sensor.front_door, eq: on}]
 
@@ -314,11 +353,13 @@ alerts:
     life_safety: true
     system: FIRE
     message: SMOKE DETECTED
+    short: SMOKE
     when: [{entity: binary_sensor.hall_smoke, eq: on}]
   - id: smoke_detector_offline
     severity: caution
     system: FIRE
     message: SMOKE DETECTOR OFFLINE
+    short: OFFLINE
     for: 10m
     when: [{entity: binary_sensor.hall_smoke, unavailable: true}]
 
@@ -326,4 +367,5 @@ alerts:
     severity: caution
     system: WX
     message: HIGH WIND
+    short: WIND
     when: [{entity: sensor.wind_speed, gt: 60}]

@@ -1,6 +1,6 @@
 """Page and element definitions, positioned on a logical canvas.
 
-There are ten element kinds:
+There are eleven element kinds:
 
 - ``SymbolElement``: a registered symbol type (battery, breaker, ...) at a point;
 - ``LineElement``: a connection along a polyline, carrying a ``rate`` (a
@@ -12,6 +12,7 @@ There are ten element kinds:
 - ``EnclosureElement``: a frame around top-level elements (a cabinet holding
   its relays), sized to them at load time;
 - ``LogElement``: the alert log (history), paged by the display's keys;
+- ``AlertPanelElement``: every alert as a tile, framed by system;
 - ``RoomElement`` and ``WallElement``: floorplan structure (doors, windows
   and sensors on a floorplan are symbols).
 
@@ -254,6 +255,19 @@ class LogElement:
     systems: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class AlertPanelElement:
+    """Every alert of ``systems`` as a tile, in columns of framed groups headed by a
+    system plate, in a box at ``at`` (top-left) of ``size``. On a display taller
+    than the page, the box reaches down to the bottom strip.
+    """
+
+    id: str
+    at: Point
+    size: tuple[float, float]
+    systems: tuple[str, ...]
+
+
 class Frame(StrEnum):
     """How a group's boundary is drawn. Never dashed or dotted: patterns carry status."""
 
@@ -341,6 +355,7 @@ type Element = (
     | GroupElement
     | EnclosureElement
     | LogElement
+    | AlertPanelElement
     | RoomElement
     | WallElement
 )

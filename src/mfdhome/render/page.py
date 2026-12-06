@@ -20,6 +20,7 @@ from mfdhome.layout.anchors import (
 from mfdhome.layout.path import Point, point_along
 from mfdhome.model.binding import Status
 from mfdhome.model.page import (
+    AlertPanelElement,
     Element,
     EnclosureElement,
     Frame,
@@ -38,6 +39,7 @@ from mfdhome.model.page import (
 )
 from mfdhome.model.state import StateSnapshot
 from mfdhome.render.alerts import NO_ALERTS, SEVERITY_STATUS, AlertView
+from mfdhome.render.annunciator import alert_panel
 from mfdhome.render.controls import Controls, banner_box, soft_keys
 from mfdhome.render.log import alert_log
 from mfdhome.render.resolve import Resolver
@@ -81,12 +83,14 @@ class _Label:
 
 @dataclass(frozen=True)
 class _Ctx:
-    """Everything element rendering needs."""
+    """Everything element rendering needs. ``grow`` is how much taller the canvas is
+    than the page (on a display proportionally taller)."""
 
     state: StateSnapshot
     theme: Theme
     alerts: AlertView
     resolver: Resolver
+    grow: float = 0.0
 
 
 def _text(placement: Placement, content: str, size: float, color: str, theme: Theme) -> str:
@@ -392,6 +396,8 @@ def _render_layers(element: Element, c: _Ctx) -> tuple[str, str]:
             body = _render_node(element, c)
         case LogElement():
             body = alert_log(element, c.alerts, theme)
+        case AlertPanelElement():
+            body = alert_panel(element, c.alerts, c.state, theme, c.grow)
         case RoomElement():
             resolved = c.resolver.element(element)
             status = Status.NORMAL if resolved is None else resolved.status
@@ -477,7 +483,8 @@ def band_tiles(page: Page, height: float, systems: Sequence[str]) -> list[TileEl
 def _has_tiles(elements: Sequence[Element]) -> bool:
     """Whether any of ``elements``, or any item of a group among them, is a tile."""
     return any(
-        isinstance(e, TileElement) or (isinstance(e, GroupElement) and _has_tiles(e.items))
+        isinstance(e, (TileElement, AlertPanelElement))
+        or (isinstance(e, GroupElement) and _has_tiles(e.items))
         for e in elements
     )
 
@@ -544,7 +551,8 @@ def render_page(
     attribute order.
     """
     logger.debug("rendering page %s for target %s", page.id, target.name)
-    c = _Ctx(state, theme, alerts, _resolver(page, state, alerts))
+    height = canvas_height(page, target)
+    c = _Ctx(state, theme, alerts, _resolver(page, state, alerts), height - page.height)
     # Enclosure frames first, beneath the pipes that cross them; nodes last, so
     # junction dots sit on top of the lines that meet there.
     ordered = sorted(
@@ -557,7 +565,6 @@ def render_page(
     underlays = [underlay for underlay, _ in layers if underlay]
     frames = sum(isinstance(e, EnclosureElement) for e in page.elements)
     groups = [group for _, group in layers]
-    height = canvas_height(page, target)
     children = [
         svg.rect(0, 0, page.width, height, {"fill": theme.background}),
         *groups[:frames],

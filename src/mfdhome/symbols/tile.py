@@ -1,4 +1,5 @@
-"""Annunciator tile and banner symbols, and the "as of" stamp beside the banner."""
+"""Annunciator tiles, the system plates heading them, the banner, and the "as of"
+stamp beside the banner."""
 
 from __future__ import annotations
 
@@ -20,6 +21,10 @@ BANNER_HEIGHT = 40.0
 STAMP_WIDTH = 130.0
 #: The longest label a tile holds (at 16 units in a monospace font).
 TILE_CHARS = 11
+#: A system plate is a soft key's size, its corners cut by ``PLATE_CHAMFER``.
+PLATE_WIDTH = 100.0
+PLATE_HEIGHT = 40.0
+PLATE_CHAMFER = 10.0
 CLEARED_MARK = "CLR"
 ATTENTION_CLASS = "attn"
 
@@ -126,6 +131,19 @@ def tile(x: float, y: float, label: str, look: TileLook, theme: Theme) -> str:
             )
         )
     return attention_group(parts, look.attention, theme)
+
+
+def plate(x: float, y: float, label: str, theme: Theme) -> str:
+    """A system plate centered at (x, y): the system's name, in the background color on
+    a chamfered plate. Plates carry no status (their tiles do); they head and group."""
+    left, top = x - PLATE_WIDTH / 2, y - PLATE_HEIGHT / 2
+    right, bottom, c = left + PLATE_WIDTH, top + PLATE_HEIGHT, PLATE_CHAMFER
+    corners = [
+        (left + c, top), (right - c, top), (right, top + c), (right, bottom - c),
+        (right - c, bottom), (left + c, bottom), (left, bottom - c), (left, top + c),
+    ]  # fmt: skip
+    shape = svg.polygon(corners, {"fill": theme.plate_color})
+    return shape + text_at(x, y, label, theme, theme.label_font_size, theme.background)
 
 
 def banner_strip(width: float, height: float) -> Box:

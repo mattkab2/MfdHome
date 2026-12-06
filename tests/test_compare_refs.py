@@ -65,6 +65,7 @@ def test_alert_config(tmp_path: Path) -> None:
                 severity: caution
                 system: HVAC
                 message: UPSTAIRS BELOW SETPOINT
+                short: COLD UPST
                 for: 30m
                 when:
                   - entity: sensor.bedroom_temperature

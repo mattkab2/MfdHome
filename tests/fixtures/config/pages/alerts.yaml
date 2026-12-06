@@ -1,0 +1,8 @@
+# Every alert as a tile, framed by system.
+page: alerts
+title: Alerts
+canvas: {width: 1000, height: 600}
+
+elements:
+  - {id: title, type: text, at: [80, 30], text: ALERTS}
+  - {id: panel, type: alert_panel, at: [30, 54], size: [940, 502]}

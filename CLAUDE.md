@@ -48,7 +48,8 @@ src/mfdhome/
                # palette, stroke weights, tile fill, attention style, fonts
   render/      # Pure render functions: (page, state, theme, target) -> SVG string;
                # resolve.py resolves status/derived channels bottom-up through
-               # groups. log.py builds and draws the alert log. panels.py
+               # groups. log.py builds and draws the alert log; annunciator.py
+               # lays out alert tiles under system plates. panels.py
                # (e-paper panel profiles) and raster.py (SVG ->
                # PNG via resvg, quantized to the panel palette)
   sources/     # State providers: HA websocket client (ha.py), JSON fixtures,
@@ -225,6 +226,15 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   format as status rules but entity references only.
 - **Annunciator tiles have a fixed size** (120 x 48) and are positioned
   manually or with `tile_grid`. Manual placement must always remain possible.
+- **Every alert is a tile** reading its `short` label (at most 11
+  characters, checked at load), grouped under a **system plate**: a
+  soft-key-sized chamfered plate naming the system in the theme's plate
+  color (`#444` on `eink_gray`, fg4 on the LCD), with no status of its own.
+  Dark alerts are shown (what's monitored). The `alert_panel` element (the
+  alerts page) frames each system's tiles in the plate color, plate on the
+  frame's top line, in columns; it grows to the bottom strip on taller
+  displays. When tiles don't fit, dark ones give way first and lit ones are
+  counted on a `+N` tile, never dropped.
 - **Battery power: negative = discharging**, positive = charging.
 - **Whole-home backup topology:** a grid-isolating `transfer_switch` (ATS)
   sits between the main breaker and the backup bus; battery, solar and the load
@@ -290,7 +300,9 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   `gray16`, `spectra6`) by exact nearest color, never dithered, and writes an
   indexed PNG. Panels without intermediate tones render without
   antialiasing. A display's `panel` in `displays.yaml` makes it an e-paper
-  display; its theme may only draw colors the panel shows (checked at load).
+  display; its theme may only draw colors the panel shows (checked at load;
+  on a panel with intermediate grays any gray is fine: it snaps to a
+  neighboring one).
   `eink_color` draws the Gruvbox roles in the Spectra 6 inks (no gray ink:
   unavailable is black dotted; yellow never carries text). All displays
   are landscape.

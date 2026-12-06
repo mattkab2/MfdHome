@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, tzinfo
 
@@ -12,6 +12,7 @@ from mfdhome.mfd.history import AlertEvent
 from mfdhome.model.alert import AlertDef, LoggedEntity, Severity, System
 from mfdhome.model.binding import EntityRef, Status
 from mfdhome.model.state import StateSnapshot
+from mfdhome.symbols.tile import TileLook
 
 #: How each severity is colored.
 SEVERITY_STATUS: Mapping[Severity, Status] = {
@@ -36,6 +37,15 @@ class SystemView:
     cleared: bool = False
     unacknowledged: bool = False
     unavailable: bool = False
+
+
+@dataclass(frozen=True)
+class TileView:
+    """One alert tile as drawn: its label and look, and the alerts it stands for."""
+
+    label: str
+    look: TileLook
+    alerts: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -82,9 +92,25 @@ class AlertView:
         else:
             worst, cleared = None, False
         unacked = any(self.phase(a.id).unacknowledged and a.severity.needs_ack for a in members)
-        refs = {ref for a in members for ref in _entity_refs(a)}
-        unavailable = bool(refs) and all(not read(r, state).available for r in refs)
-        return SystemView(worst, cleared, unacked, unavailable)
+        return SystemView(worst, cleared, unacked, _no_data(members, state))
+
+    def tiles(self, system: str, state: StateSnapshot) -> list[TileView]:
+        """``system``'s alert tiles, in alerts.yaml order: lit in their severity's
+        color while active or latched, otherwise dark (dotted when none of the
+        entities the alert reads has data)."""
+        return [self._tile(alert, state) for alert in self.in_system(system)]
+
+    def _tile(self, alert: AlertDef, state: StateSnapshot) -> TileView:
+        phase = self.phase(alert.id)
+        if phase.lit:
+            look = TileLook(
+                SEVERITY_STATUS[alert.severity],
+                cleared=phase is Phase.CLEARED_UNACKED,
+                attention=phase.unacknowledged and alert.severity.needs_ack,
+            )
+        else:
+            look = TileLook(None, unavailable=_no_data([alert], state))
+        return TileView(alert.label, look, (alert.id,))
 
     def active_status(self, systems: tuple[str, ...], alerts: tuple[str, ...]) -> Status | None:
         """Worst *active* caution/warning among the given systems and alert ids."""
@@ -103,6 +129,12 @@ class AlertView:
         """The banner to show, if a caution/warning is unacknowledged."""
         pending = [a for a in attention_order(self.board, self.alerts) if a.severity.needs_ack]
         return Banner(pending[0], len(pending) - 1) if pending else None
+
+
+def _no_data(alerts: Iterable[AlertDef], state: StateSnapshot) -> bool:
+    """Whether every entity these alerts read has no data (``False`` if they read none)."""
+    refs = {ref for alert in alerts for ref in _entity_refs(alert)}
+    return bool(refs) and all(not read(ref, state).available for ref in refs)
 
 
 def _entity_refs(alert: AlertDef) -> Iterator[EntityRef]:

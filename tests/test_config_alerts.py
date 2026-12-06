@@ -19,6 +19,7 @@ alerts:
     severity: warning
     system: GRID
     message: GRID POWER LOST
+    short: LOST
     when: [{use: grid_lost}]
   - id: battery_low
     severity: caution
@@ -82,9 +83,15 @@ def test_alert_errors(tmp_path: Path) -> None:
           - {id: c, severity: caution, system: GRID, message: C,
              when: [{entity: sensor.x, eq: 1}]}
           - {id: d, severity: severe, system: GRID, message: D, when: []}
+          - {id: e, severity: caution, system: GRID, message: GRID POWER LOST, when: []}
+          - {id: f, severity: caution, system: GRID, message: E, short: TWELVE CHARS,
+             when: []}
         """,
     )
     msgs = errors(path)
+    too_long = "too long for a tile ({} characters, at most 11): give a shorter 'short' label"
+    assert f"10: alerts[4].message: the message is {too_long.format(15)}" in msgs
+    assert f"11: alerts[5].short: 'short' is {too_long.format(12)}" in msgs
     assert "4: alerts[0].when[0].channel: alerts have no channels; use 'entity'" in msgs
     assert "5: alerts[1].id: duplicate alert id 'a'" in msgs
     assert "5: alerts[1].system: unknown system 'HVAC'; expected: GRID" in msgs

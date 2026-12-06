@@ -409,7 +409,8 @@ no-data color instead.
 
 ### Tiles
 
-An annunciator tile shows one system from `alerts.yaml`. Tiles have a fixed
+A system tile shows one system from `alerts.yaml` (the worst of its alerts;
+the alert panel shows them one by one). Tiles have a fixed
 size (120 x 48, labels up to 11 characters) and are centered at `at`:
 
 ```yaml
@@ -471,6 +472,30 @@ The alert history, newest first, in a box (`at` is its top-left corner):
 
 List the log page last in a display's `pages`: the home (alerts) page comes
 first, so PREV from it lands on the log.
+
+### Alert panel
+
+Every alert as a tile, in columns of systems (the alerts page). Each system's
+tiles are framed, with its plate (a soft-key-sized plate naming the system,
+in the theme's plate color) on the frame's top line; systems stack down a
+column while they fit. `at` is the box's top-left corner:
+
+```yaml
+- id: alerts
+  type: alert_panel
+  at: [30, 54]
+  size: [940, 502]             # six columns of 140-wide frames, 20 apart
+  systems: [FIRE, GAS, SEC]    # optional: these, in this order (default: all)
+```
+
+- A tile is dark while its alert is inactive (dotted when nothing the alert
+  reads has data), and lit, cleared (CLR) and cued like a system tile
+  otherwise. Plates carry no status.
+- A group is 46 units tall plus 64 per tile. On a display taller than the
+  page, the box reaches down to the bottom strip.
+- **When tiles don't fit** a column, dark tiles give way first, from the
+  end; lit tiles are never dropped: the last slot counts the rest (`+2`),
+  lit like the worst of them.
 
 ### HVAC
 
@@ -797,8 +822,9 @@ it.
 
 ## Alerts
 
-`alerts.yaml` declares the house's systems (one annunciator tile each) and the
-alerts grouped under them:
+`alerts.yaml` declares the house's systems and the alerts grouped under them.
+Each alert is a tile, headed by its system's plate on the alert panel and in
+the band; tiles keep the order of the file:
 
 ```yaml
 systems:
@@ -809,7 +835,8 @@ alerts:
   - id: grid_lost
     severity: warning          # advisory | caution | warning
     system: GRID
-    message: GRID POWER LOST
+    message: GRID POWER LOST   # the banner and the log
+    short: LOST                # the tile (at most 11 characters; default: message)
     when: [{use: grid_lost}]   # same any/when forms as status rules
   - id: exporting
     severity: advisory
@@ -837,6 +864,10 @@ alerts:
   them, even after the condition clears. Advisories clear on their own.
 - One acknowledgement covers the whole house.
 - `system` must be declared under `systems`.
+- **Tiles:** an alert's tile reads its `short` label, or its message if that
+  fits (11 characters); a longer label is a load error. The system plate
+  names the system, so the label needn't: `LOST` under GRID. Keep a system to
+  about seven alerts so it fits a column of the alert panel.
 - While any caution or warning is unacknowledged, an annunciator banner naming
   the most urgent one shows along the bottom 40 units of whatever page is
   displayed, so keep that strip clear on every page.

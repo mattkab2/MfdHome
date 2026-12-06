@@ -16,6 +16,12 @@
 - Annunciator tiles are 120 × 48 (were 160 × 64), with labels at the text
   size (up to 11 characters); the e-paper attention ring sits 5 units out
   (was 6), so neighbors' rings no longer touch.
+- **Alert panel** (`alert_panel`, the example's status page): every alert as
+  a tile, in columns of systems, each framed under a system plate (a
+  soft-key-sized plate naming the system). Dark tiles show what is
+  monitored. Alerts take a `short` tile label (at most 11 characters; a
+  longer message without one is a load error). The example moves its leak
+  alerts into WATER.
 
 ## 0.4.1
 

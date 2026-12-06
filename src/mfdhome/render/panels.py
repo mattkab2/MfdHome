@@ -43,9 +43,21 @@ class PanelProfile:
         return tuple(hex_rgb(c) for c in self.colors)
 
     def unsupported(self, theme: Theme) -> frozenset[str]:
-        """Colors ``theme`` may draw that this panel cannot show."""
+        """Colors ``theme`` may draw that this panel cannot show.
+
+        On a panel with intermediate grays any gray is fine: it is quantized to
+        the nearest one, a neighboring shade (#444444 is #555555 on 4 grays).
+        """
         own = {c.lower() for c in self.colors}
-        return frozenset(c for c in theme.palette() if c.lower() not in own)
+        grays = sum(_gray(c) for c in own) > 2
+        return frozenset(
+            c for c in theme.palette() if c.lower() not in own and not (grays and _gray(c))
+        )
+
+
+def _gray(color: str) -> bool:
+    r, g, b = hex_rgb(color)
+    return r == g == b
 
 
 def _grays(levels: int) -> tuple[str, ...]:

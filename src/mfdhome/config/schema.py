@@ -368,6 +368,16 @@ class LogModel(Strict):
     systems: list[Ident] = []
 
 
+class AlertPanelModel(Strict):
+    """Every alert as a tile, framed by system; ``at`` is the box's top-left corner."""
+
+    id: Ident
+    type: Literal["alert_panel"]
+    at: Coord
+    size: tuple[Annotated[float, Field(gt=0)], Annotated[float, Field(gt=0)]]
+    systems: list[Ident] = []
+
+
 class TileGridModel(Strict):
     """A grid of tiles; ``at`` is the grid's top-left corner. Expanded at load time."""
 
@@ -486,6 +496,7 @@ class AlertModel(ExprModel):
     severity: Literal["advisory", "caution", "warning"]
     system: Ident
     message: str
+    short: str | None = None
     hold: Duration | None = Field(default=None, alias="for")
     life_safety: bool = False
 

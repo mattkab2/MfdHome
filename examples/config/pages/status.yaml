@@ -1,16 +1,15 @@
-# Status / annunciator page: the home page. One fixed-size tile per system.
-# Keep the bottom 40 units clear for the annunciator banner.
+# Status / alerts page: the home page. Every alert as a tile, in columns of
+# systems framed under their plates; on a taller display the panel reaches
+# down to the bottom strip. Keep the bottom 40 units clear for the banner.
 page: status
 title: Status
 canvas: {width: 1000, height: 600}
 
 elements:
-  - {id: title, type: text, at: [80, 40], text: STATUS}
-  # 4 x 120 tiles + 3 x 24 gaps = 552 wide, centered: (1000 - 552) / 2 = 224
-  - id: annunciator
-    type: tile_grid
-    at: [224, 160]
-    columns: 4
-    gap: 24
-    # Life safety on the top row, then equipment, then information.
-    tiles: [FIRE, GAS, SEC, LEAK, GRID, BATT, WATER, HVAC, NET, WX]
+  - {id: title, type: text, at: [80, 30], text: STATUS}
+  - id: alerts
+    type: alert_panel
+    at: [30, 54]
+    size: [940, 502]
+    # Life safety first. Systems stack down a column while they fit.
+    systems: [FIRE, GAS, SEC, WATER, GRID, BATT, WX, HVAC, NET]
