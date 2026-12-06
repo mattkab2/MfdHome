@@ -1,6 +1,6 @@
 // mfdhome display client: shows the live SVG, patches changed groups, and
 // sends taps back over the WebSocket: key presses (by position) and
-// acknowledgements (the banner or a tile).
+// acknowledgements (the banner, or a tile's alerts, named in its data-ack).
 "use strict";
 
 const body = document.body;
@@ -8,7 +8,6 @@ const screen = document.getElementById("screen");
 const displayId = body.dataset.display;
 const token = new URLSearchParams(location.search).get("token");
 let socket = null;
-let tiles = {}; // tile element id -> system id, for the page being shown
 let previous = []; // serialized top-level children of the last frame received
 let retryMs = 1000;
 const serializer = new XMLSerializer();
@@ -46,7 +45,7 @@ screen.addEventListener("click", (event) => {
   for (let el = event.target; el && el !== screen; el = el.parentElement) {
     if (el.id.startsWith("key-")) return send({ type: "key", key: el.id.slice(4) });
     if (el.id === "banner") return send({ type: "ack", target: "banner" });
-    if (el.id in tiles) return send({ type: "ack", system: tiles[el.id] });
+    if (el.dataset && el.dataset.ack) return send({ type: "ack", alerts: el.dataset.ack.split(" ") });
   }
 });
 
@@ -60,10 +59,7 @@ function connect() {
   };
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
-    if (message.type === "frame") {
-      tiles = message.tiles;
-      patch(message.svg);
-    }
+    if (message.type === "frame") patch(message.svg);
   };
   socket.onclose = () => {
     body.classList.add("offline");

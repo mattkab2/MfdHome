@@ -59,7 +59,7 @@ def fit(tiles: list[TileView], room: int) -> list[TileView]:
 
 
 def _tile(x: float, y: float, view: TileView, theme: Theme) -> str:
-    return tile(x, y, view.label, view.look, theme)
+    return tile(x, y, view.label, view.look, theme, view.alerts)
 
 
 def _system_label(view: AlertView, system: str) -> str:

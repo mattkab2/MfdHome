@@ -29,6 +29,9 @@
 - Once every alert is acknowledged, the banner turns quiet (outlined,
   steady) and names the most urgent caution or warning still active in a
   system the page doesn't show, instead of disappearing.
+- Tapping a tile acknowledges exactly its alerts (a system tile: all of the
+  system's), named in the tile's `data-ack`; frames no longer carry a tile
+  map.
 
 ## 0.4.1
 

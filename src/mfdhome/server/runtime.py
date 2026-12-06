@@ -130,12 +130,8 @@ class Runtime:
         self._prune(now)
         return changed
 
-    def acknowledge(
-        self, by: str, now: datetime, ids: Iterable[str] | None = None, system: str | None = None
-    ) -> bool:
-        """Acknowledge ``ids``, a ``system``'s alerts, or (neither given) everything."""
-        if system is not None:
-            ids = [a.id for a in self.config.alerts.alerts if a.system == system]
+    def acknowledge(self, by: str, now: datetime, ids: Iterable[str] | None = None) -> bool:
+        """Acknowledge ``ids`` (everything if ``None``) on behalf of display ``by``."""
         return self._set_board(acknowledge(self.board, by, now, ids), now, by)
 
     def acknowledge_banner(self, by: str, now: datetime) -> bool:

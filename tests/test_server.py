@@ -64,11 +64,11 @@ async def test_live_frames_ack_and_keys(aiohttp_client: ClientFactory) -> None:
     workshop = await client.ws_connect("/display/workshop/ws")
     hallway = await client.ws_connect("/display/hallway/ws")
     first = await workshop.receive_json()
-    assert first["tiles"]["annunciator.GRID"] == "GRID"
+    assert 'data-ack="grid_lost grid_exporting"' in first["svg"]  # the GRID tile's alerts
     assert 'id="banner"' in first["svg"] and "GRID POWER LOST" in first["svg"]
     await hallway.receive_json()
 
-    await workshop.send_json({"type": "ack", "system": "GRID"})
+    await workshop.send_json({"type": "ack", "alerts": ["grid_lost", "grid_exporting"]})
     after = await workshop.receive_json()
     assert runtime.board["grid_lost"].phase is Phase.ACTIVE_ACKED
     assert runtime.board["grid_lost"].acked_by == "workshop"
@@ -83,7 +83,7 @@ async def test_live_frames_ack_and_keys(aiohttp_client: ClientFactory) -> None:
     await workshop.send_json({"type": "select", "page": "electrical"})  # not a message type
     await workshop.send_json({"type": "key", "key": "4"})  # NEXT
     selected = await workshop.receive_json()  # the only frame: select did nothing
-    assert 'data-page="electrical"' in selected["svg"] and selected["tiles"] == {}
+    assert 'data-page="electrical"' in selected["svg"]
     await hallway.send_json({"type": "key", "key": "4"})  # the mirror has one page
     await workshop.close()
     await hallway.close()
@@ -122,7 +122,8 @@ async def test_keys_and_lock_enforcement(aiohttp_client: ClientFactory) -> None:
     for message in (
         {"type": "key", "key": "2"},  # ALERTS
         {"type": "ack", "target": "banner"},
-        {"type": "ack", "system": "GRID"},
+        {"type": "ack", "alerts": ["grid_lost"]},
+        {"type": "ack", "alerts": "grid_lost"},  # not a list: ignored even unlocked
     ):
         await ws.send_json(message)
     await ws.send_json({"type": "key", "key": "3"})  # unlock

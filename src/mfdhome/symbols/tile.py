@@ -3,6 +3,7 @@ stamp beside the banner."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from mfdhome.layout.anchors import Box
@@ -48,10 +49,19 @@ def tile_box(x: float, y: float) -> Box:
     return Box(x - TILE_WIDTH / 2, y - TILE_HEIGHT / 2, x + TILE_WIDTH / 2, y + TILE_HEIGHT / 2)
 
 
-def attention_group(parts: list[str], attention: bool, theme: Theme) -> str:
-    """Group ``parts``, animated with the theme's attention cue when ``attention`` is set."""
+def attention_group(
+    parts: list[str], attention: bool, theme: Theme, ack: Sequence[str] = ()
+) -> str:
+    """Group ``parts``, animated with the theme's attention cue when ``attention`` is set.
+
+    ``ack`` names the alerts a tap acknowledges (``data-ack``, space-separated).
+    """
     animated = attention and theme.attention.animated
-    return svg.element("g", {"class": ATTENTION_CLASS if animated else None}, parts)
+    attrs: svg.Attrs = {
+        "class": ATTENTION_CLASS if animated else None,
+        "data-ack": " ".join(ack) or None,
+    }
+    return svg.element("g", attrs, parts)
 
 
 def _ring(box: Box, color: str, theme: Theme) -> str:
@@ -110,9 +120,12 @@ def panel(
     return parts, text_color
 
 
-def tile(x: float, y: float, label: str, look: TileLook, theme: Theme) -> str:
+def tile(
+    x: float, y: float, label: str, look: TileLook, theme: Theme, ack: Sequence[str] = ()
+) -> str:
     """Render an annunciator tile centered at (x, y); its label is at the theme's
-    text size, like the soft keys', so up to ``TILE_CHARS`` characters fit."""
+    text size, like the soft keys', so up to ``TILE_CHARS`` characters fit. A tap on
+    it acknowledges the ``ack`` alerts (those it stands for)."""
     box = tile_box(x, y)
     parts, text_color = panel(box, look, theme, opaque=False, ring=True)
     parts.append(text_at(x, y, label, theme, theme.font_size, text_color))
@@ -130,7 +143,7 @@ def tile(x: float, y: float, label: str, look: TileLook, theme: Theme) -> str:
                 [CLEARED_MARK],
             )
         )
-    return attention_group(parts, look.attention, theme)
+    return attention_group(parts, look.attention, theme, ack)
 
 
 def plate(x: float, y: float, label: str, theme: Theme) -> str:

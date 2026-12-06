@@ -91,8 +91,8 @@ mfdhome serve CONFIG --port 8099 --board var/board.json
   for `--history-days` days (default 14). Only changes are recorded, so an
   alert that stays raised adds nothing until it clears.
 - **Acknowledging:** tap the banner to acknowledge the alert it names, or tap
-  an annunciator tile to acknowledge that system's alerts. Acknowledgements
-  count for the whole house.
+  a tile to acknowledge its alert (a system tile: all of that system's).
+  Acknowledgements count for the whole house.
 - **Soft keys:** displays with more than one page get four keys at the
   bottom: PREV and NEXT at the ends, and two that depend on the page (ALERTS
   and LOCK; ACK and LOCK on the alerts page; PG UP and PG DN on log pages).

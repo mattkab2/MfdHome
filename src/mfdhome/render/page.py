@@ -294,7 +294,8 @@ def _render_tile(element: TileElement, c: _Ctx) -> str:
         attention=view.unacknowledged,
         unavailable=view.unavailable,
     )
-    return tile(element.at[0], element.at[1], label, look, theme)
+    ack = [a.id for a in alerts.in_system(element.system)]
+    return tile(element.at[0], element.at[1], label, look, theme, ack)
 
 
 def _frame(box: Box, status: Status, theme: Theme, quiet: str) -> str:
