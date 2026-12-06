@@ -820,6 +820,10 @@ stale_after:                 # house-wide; only in defs.yaml, not page-local def
   default: 15m               # 90, "90s", "15m", "1h"
   entities:
     sensor.wind_speed: 1h
+  groups:                    # one device: stale only once none of it has reported
+    battery:
+      after: 5m
+      entities: [sensor.battery_power, sensor.battery_soc]
 
 thresholds:
   battery_soc: {warning_low: 10, caution_low: 25}
@@ -838,9 +842,15 @@ conditions:
       - {entity: sensor.grid_voltage, lt: 210}
 ```
 
-An entity that Home Assistant hasn't heard from for longer than its
-`stale_after` limit is treated as unavailable (dotted), so the page never shows
-an old value as if it were current. Entities without a limit never go stale.
+An entity not reported for longer than its `stale_after` limit is treated as
+unavailable (dotted), so the page never shows an old value as if it were
+current. Entities without a limit never go stale. The server sees reports of
+an unchanged value only when it (re)connects: after that, Home Assistant
+sends changes only, so a limit on its own really means "unchanged for". A
+value that can hold steady (a battery's charge, a load at 0 W) belongs in a
+group with a reading of the same device that changes on nearly every poll
+(power): the group shares its latest report from an available member. An
+entity has one limit: in `entities` or in one group.
 
 Named conditions use the same `any` and `when` forms as rules. They may `use`
 each other; cycles are errors.

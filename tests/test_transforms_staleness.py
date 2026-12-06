@@ -157,3 +157,46 @@ class TestStaleness:
         path.write_text("stale_after: {default: soon}\n")
         with pytest.raises(ConfigError, match=r"stale_after\.default"):
             load_defs(path)
+
+    def test_group_shares_its_latest_report(self) -> None:
+        # Home Assistant reports only changes: a steady battery level is fresh while
+        # its device's power reading keeps changing.
+        policy = StalePolicy(
+            entities={"sensor.soc": timedelta(minutes=5), "sensor.power": timedelta(minutes=5)},
+            groups=(frozenset({"sensor.soc", "sensor.power", "sensor.gone"}),),
+        )
+
+        def marked(power: str, power_ago: float) -> bool:
+            snap = snapshot_from_ha_states(
+                [item("sensor.soc", "40", minutes_ago=30), item("sensor.power", power, power_ago)]
+            )
+            return mark_stale(snap, policy, NOW)["sensor.soc"].available
+
+        assert marked("0.2", 1)
+        assert not marked("0.2", 6)  # the whole device has gone quiet
+        assert not marked("unavailable", 1)  # an unavailable member vouches for nothing
+
+    def test_load_stale_groups(self, tmp_path: Path) -> None:
+        path = tmp_path / "defs.yaml"
+        path.write_text(
+            textwrap.dedent(
+                """\
+                stale_after:
+                  default: 1h
+                  groups:
+                    franklin: {after: 5m, entities: [sensor.soc, sensor.power]}
+                """
+            )
+        )
+        five = timedelta(minutes=5)
+        assert load_defs(path).stale_after == StalePolicy(
+            timedelta(hours=1),
+            {"sensor.soc": five, "sensor.power": five},
+            (frozenset({"sensor.soc", "sensor.power"}),),
+        )
+        path.write_text(
+            "stale_after:\n  entities: {sensor.soc: 1m}\n"
+            "  groups: {g: {after: 5m, entities: [sensor.soc]}}\n"
+        )
+        with pytest.raises(ConfigError, match=r"sensor\.soc has more than one limit"):
+            load_defs(path)

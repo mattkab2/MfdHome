@@ -15,8 +15,11 @@ UNAVAILABLE_STATES = frozenset({"unavailable", "unknown", "none", ""})
 class EntityState:
     """The state of a single HA entity at snapshot time.
 
-    ``reported`` is when HA last heard from the entity, even if its value did not
-    change; ``None`` when unknown (e.g. hand-written fixtures).
+    ``reported`` is when HA last heard from the entity; ``None`` when unknown
+    (e.g. hand-written fixtures). Only a full fetch of the states includes
+    reports of an unchanged value: change events don't (Home Assistant
+    doesn't send them to websocket clients), nor do integrations that write
+    only changes.
     """
 
     state: str
@@ -69,11 +72,15 @@ class StalePolicy:
     """How long an entity may go unreported before its data counts as stale.
 
     ``default`` applies to every entity (``None``: never stale); ``entities``
-    overrides it per entity id.
+    overrides it per entity id. Each of ``groups`` (one device's entities)
+    shares one report time, its latest available member's: Home Assistant
+    reports only changes, so a member that changes often vouches for steady
+    ones.
     """
 
     default: timedelta | None = None
     entities: Mapping[str, timedelta] = field(default_factory=dict)
+    groups: tuple[frozenset[str], ...] = ()
 
     def limit(self, entity_id: str) -> timedelta | None:
         """The staleness limit for ``entity_id``, or ``None`` for none."""
