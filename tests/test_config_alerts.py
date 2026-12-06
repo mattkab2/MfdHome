@@ -146,10 +146,10 @@ def test_tiles_grid_and_alert_status(tmp_path: Path) -> None:
     page = load_page(path, defs, alerts)
     grid, solo, feed = page.elements
     assert isinstance(grid, GroupElement)  # tile_grid is a frameless, unpadded group
-    assert grid.frame is Frame.NONE and grid.size == (160, 138)
+    assert grid.frame is Frame.NONE and grid.size == (120, 106)
     assert grid.items == (
-        TileElement("ann.GRID", (100, 62), "GRID"),
-        TileElement("ann.BATT", (100, 136), "BATT"),
+        TileElement("ann.GRID", (80, 54), "GRID"),
+        TileElement("ann.BATT", (80, 112), "BATT"),
     )
     assert solo == TileElement("solo", (500, 300), "BATT", "BATTERY SYS")
     assert isinstance(feed, LineElement)

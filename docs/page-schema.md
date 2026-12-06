@@ -410,7 +410,7 @@ no-data color instead.
 ### Tiles
 
 An annunciator tile shows one system from `alerts.yaml`. Tiles have a fixed
-size (160 x 64) and are centered at `at`:
+size (120 x 48, labels up to 11 characters) and are centered at `at`:
 
 ```yaml
 - {id: grid_tile, type: tile, at: [224, 232], system: GRID, label: GRID TIE}   # label optional
@@ -911,7 +911,7 @@ displays:
 proportionally taller (a 4:3 e-paper panel), the canvas grows to the
 display's shape: the page keeps the top, the bottom strip (banner, keys,
 stamp) moves to the display's bottom, and the band between holds a row or
-two of annunciator tiles (up to five per row) for `annunciator`'s systems,
+two of annunciator tiles (up to seven per row) for `annunciator`'s systems,
 in order, so every page shows the house's status at a glance. A page with
 tiles of its own (the status page) leaves the band empty. A display that's
 only slightly taller (less than a tile row's worth), or wider, shows the

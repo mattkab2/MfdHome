@@ -13,6 +13,9 @@
   pipe (which the hollow cut into half-circles, oddly at bends and joints).
 - A junction where every line has no data shows a ring in the no-data color
   instead of a solid dot in the normal one.
+- Annunciator tiles are 120 × 48 (were 160 × 64), with labels at the text
+  size (up to 11 characters); the e-paper attention ring sits 5 units out
+  (was 6), so neighbors' rings no longer touch.
 
 ## 0.4.1
 

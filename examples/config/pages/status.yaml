@@ -6,10 +6,10 @@ canvas: {width: 1000, height: 600}
 
 elements:
   - {id: title, type: text, at: [80, 40], text: STATUS}
-  # 4 x 160 tiles + 3 x 24 gaps = 712 wide, centered: (1000 - 712) / 2 = 144
+  # 4 x 120 tiles + 3 x 24 gaps = 552 wide, centered: (1000 - 552) / 2 = 224
   - id: annunciator
     type: tile_grid
-    at: [144, 160]
+    at: [224, 160]
     columns: 4
     gap: 24
     # Life safety on the top row, then equipment, then information.

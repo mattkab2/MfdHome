@@ -10,12 +10,16 @@ from mfdhome.symbols import svg
 from mfdhome.symbols.style import dotted, font, text_at
 from mfdhome.themes.theme import AttentionKind, Theme, TileFill
 
-TILE_WIDTH = 160.0
-TILE_HEIGHT = 64.0
-RING_OUTSET = 6.0
+TILE_WIDTH = 120.0
+TILE_HEIGHT = 48.0
+#: The e-paper attention ring's distance outside a tile; tiles sit 16 apart, so
+#: neighbors' rings stay 6 apart.
+RING_OUTSET = 5.0
 BANNER_HEIGHT = 40.0
 #: Width of the "as of" stamp at the right end of the banner's space.
 STAMP_WIDTH = 130.0
+#: The longest label a tile holds (at 16 units in a monospace font).
+TILE_CHARS = 11
 CLEARED_MARK = "CLR"
 ATTENTION_CLASS = "attn"
 
@@ -102,10 +106,11 @@ def panel(
 
 
 def tile(x: float, y: float, label: str, look: TileLook, theme: Theme) -> str:
-    """Render an annunciator tile centered at (x, y)."""
+    """Render an annunciator tile centered at (x, y); its label is at the theme's
+    text size, like the soft keys', so up to ``TILE_CHARS`` characters fit."""
     box = tile_box(x, y)
     parts, text_color = panel(box, look, theme, opaque=False, ring=True)
-    parts.append(text_at(x, y, label, theme, theme.label_font_size, text_color))
+    parts.append(text_at(x, y, label, theme, theme.font_size, text_color))
     if look.status is not None and look.cleared:
         parts.append(
             svg.element(

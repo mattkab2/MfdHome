@@ -33,14 +33,15 @@ class TestCanvas:
         assert canvas_height(PAGE, Target("t", 1920, 1080)) == 600  # wider: pillarboxed
         assert canvas_height(PAGE, Target("t", 1000, 600)) == 600
 
-    def test_band_rows_of_five_centered_between_page_and_strip(self) -> None:
+    def test_band_rows_of_seven_centered_between_page_and_strip(self) -> None:
         tiles = band_tiles(PAGE, 750, SYSTEMS)
         assert [t.system for t in tiles] == SYSTEMS  # two rows fit in the 150-unit band
         rows = sorted({t.at[1] for t in tiles})
-        assert rows == [599.0, 671.0]  # centered on 635, rings clear of 560 and 710
-        first_row = [t.at[0] for t in tiles if t.at[1] == 599.0]
-        assert first_row == [132.0, 316.0, 500.0, 684.0, 868.0]  # 160 wide, 24 apart, centered
-        assert len(band_tiles(PAGE, 750, [*SYSTEMS, "X", "Y"])) == 10  # the rest don't fit
+        assert rows == [603.0, 667.0]  # centered on 635, rings clear of 560 and 710
+        first_row = [t.at[0] for t in tiles if t.at[1] == 603.0]
+        assert first_row == [92.0, 228.0, 364.0, 500.0, 636.0, 772.0, 908.0]  # 120 wide, 16 apart
+        extra = [f"X{i}" for i in range(6)]
+        assert len(band_tiles(PAGE, 750, [*SYSTEMS, *extra])) == 14  # the rest don't fit
 
     def test_no_band_on_a_page_with_tiles_or_without_room(self) -> None:
         status = Page("s", "S", 1000, 600, (TileElement("t", (500, 300), "GRID"),))
@@ -66,7 +67,7 @@ class TestCanvas:
         )
         assert 'viewBox="0 0 1000 750"' in svg
         band = svg[svg.index('<g id="annunciator">') : svg.index('<g id="banner">')]
-        assert band.count('width="160" height="64"') >= 9 and ">GRID<" in band
+        assert band.count('width="120" height="48"') >= 9 and ">GRID<" in band
         assert re.search(r'<g id="banner"><g class="attn"><rect x="\d+" y="710"', svg)
 
     def test_displays_choose_their_systems(self, tmp_path: Path) -> None:

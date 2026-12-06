@@ -223,7 +223,7 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   black background; the LCD theme uses Gruvbox `bg0_h`.
 - **Alerts live in `alerts.yaml`** (systems + alerts), using the same condition
   format as status rules but entity references only.
-- **Annunciator tiles have a fixed size** (160 x 64) and are positioned
+- **Annunciator tiles have a fixed size** (120 x 48) and are positioned
   manually or with `tile_grid`. Manual placement must always remain possible.
 - **Battery power: negative = discharging**, positive = charging.
 - **Whole-home backup topology:** a grid-isolating `transfer_switch` (ATS)

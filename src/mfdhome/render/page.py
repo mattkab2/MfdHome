@@ -431,8 +431,8 @@ def _render_node(element: NodeElement, c: _Ctx) -> str:
 #: appears; anything less is letterboxed as before.
 BAND_MIN = TILE_HEIGHT + 16.0
 #: The band's tiles: at most this many to a row, this far apart.
-BAND_COLUMNS = 5
-BAND_GAP = (24.0, 8.0)
+BAND_COLUMNS = 7
+BAND_GAP = (16.0, 16.0)
 
 
 def canvas_height(page: Page, target: Target) -> float:
