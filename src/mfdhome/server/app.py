@@ -12,7 +12,7 @@ import asyncio
 import hmac
 import logging
 from collections import defaultdict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from html import escape
 from importlib.resources import files
@@ -23,7 +23,6 @@ from aiohttp import WSMsgType, web
 
 from mfdhome.config.load import load_config
 from mfdhome.mfd.keys import KEY_SLOTS, Action
-from mfdhome.model.page import Element, GroupElement, TileElement
 from mfdhome.model.state import StateSnapshot
 from mfdhome.server.history import HistoryStore
 from mfdhome.server.images import PanelImages
@@ -58,14 +57,6 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _tiles(elements: tuple[Element, ...]) -> Iterator[tuple[str, str]]:
-    for element in elements:
-        if isinstance(element, TileElement):
-            yield element.id, element.system
-        elif isinstance(element, GroupElement):
-            yield from _tiles(element.items)
-
-
 class Hub:
     """Connected displays: re-renders and pushes frames when something changes."""
 
@@ -77,13 +68,9 @@ class Hub:
         self.images = PanelImages(runtime)
 
     def frame(self, display_id: str) -> dict[str, Any]:
-        """The message a display should show now: its SVG and its tile map."""
-        page = self.runtime.config.pages[self.runtime.selected[display_id]]
-        return {
-            "type": "frame",
-            "svg": self.runtime.render(display_id),
-            "tiles": dict(_tiles(page.elements)),
-        }
+        """The message a display should show now: its SVG (tiles name the alerts a tap
+        acknowledges in ``data-ack``)."""
+        return {"type": "frame", "svg": self.runtime.render(display_id)}
 
     async def push(self, display_ids: list[str] | None = None, force: bool = False) -> None:
         """Send a fresh frame to each connected display whose SVG changed.
@@ -117,10 +104,11 @@ class Hub:
             return
         if kind != "ack" or self.runtime.locked.get(display_id):
             return
+        alerts = message.get("alerts")
         if message.get("target") == "banner":
             changed = self.runtime.acknowledge_banner(display_id, now)
-        elif isinstance(system := message.get("system"), str):
-            changed = self.runtime.acknowledge(display_id, now, system=system)
+        elif isinstance(alerts, list) and all(isinstance(a, str) for a in alerts):
+            changed = self.runtime.acknowledge(display_id, now, ids=alerts)
         else:
             return
         if changed:

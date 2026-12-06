@@ -165,10 +165,17 @@ def _priority(alert: AlertDef, state: AlertState) -> tuple[int, int, int, float]
     return (-alert.severity.rank, 0 if alert.life_safety else 1, cleared, -since)
 
 
-def attention_order(board: Board, alerts: Iterable[AlertDef]) -> list[AlertDef]:
-    """Unacknowledged alerts, most urgent first (advisories included, last)."""
-    pending = [a for a in alerts if board.get(a.id, INACTIVE).phase.unacknowledged]
-    return sorted(pending, key=lambda a: _priority(a, board[a.id]))
+def attention_order(
+    board: Board, alerts: Iterable[AlertDef], acknowledged: bool = False
+) -> list[AlertDef]:
+    """Unacknowledged alerts (with ``acknowledged``: active acknowledged ones instead),
+    most urgent first (advisories included, last)."""
+
+    def wanted(alert: AlertDef) -> bool:
+        phase = board.get(alert.id, INACTIVE).phase
+        return phase is Phase.ACTIVE_ACKED if acknowledged else phase.unacknowledged
+
+    return sorted(filter(wanted, alerts), key=lambda a: _priority(a, board[a.id]))
 
 
 def most_urgent(board: Board, alerts: Iterable[AlertDef]) -> AlertDef | None:

@@ -1,7 +1,9 @@
-"""Annunciator tile and banner symbols, and the "as of" stamp beside the banner."""
+"""Annunciator tiles, the system plates heading them, the banner, and the "as of"
+stamp beside the banner."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from mfdhome.layout.anchors import Box
@@ -10,12 +12,20 @@ from mfdhome.symbols import svg
 from mfdhome.symbols.style import dotted, font, text_at
 from mfdhome.themes.theme import AttentionKind, Theme, TileFill
 
-TILE_WIDTH = 160.0
-TILE_HEIGHT = 64.0
-RING_OUTSET = 6.0
+TILE_WIDTH = 120.0
+TILE_HEIGHT = 48.0
+#: The e-paper attention ring's distance outside a tile; tiles sit 16 apart, so
+#: neighbors' rings stay 6 apart.
+RING_OUTSET = 5.0
 BANNER_HEIGHT = 40.0
 #: Width of the "as of" stamp at the right end of the banner's space.
 STAMP_WIDTH = 130.0
+#: The longest label a tile holds (at 16 units in a monospace font).
+TILE_CHARS = 11
+#: A system plate is a soft key's size, its corners cut by ``PLATE_CHAMFER``.
+PLATE_WIDTH = 100.0
+PLATE_HEIGHT = 40.0
+PLATE_CHAMFER = 10.0
 CLEARED_MARK = "CLR"
 ATTENTION_CLASS = "attn"
 
@@ -39,10 +49,19 @@ def tile_box(x: float, y: float) -> Box:
     return Box(x - TILE_WIDTH / 2, y - TILE_HEIGHT / 2, x + TILE_WIDTH / 2, y + TILE_HEIGHT / 2)
 
 
-def attention_group(parts: list[str], attention: bool, theme: Theme) -> str:
-    """Group ``parts``, animated with the theme's attention cue when ``attention`` is set."""
+def attention_group(
+    parts: list[str], attention: bool, theme: Theme, ack: Sequence[str] = ()
+) -> str:
+    """Group ``parts``, animated with the theme's attention cue when ``attention`` is set.
+
+    ``ack`` names the alerts a tap acknowledges (``data-ack``, space-separated).
+    """
     animated = attention and theme.attention.animated
-    return svg.element("g", {"class": ATTENTION_CLASS if animated else None}, parts)
+    attrs: svg.Attrs = {
+        "class": ATTENTION_CLASS if animated else None,
+        "data-ack": " ".join(ack) or None,
+    }
+    return svg.element("g", attrs, parts)
 
 
 def _ring(box: Box, color: str, theme: Theme) -> str:
@@ -101,11 +120,15 @@ def panel(
     return parts, text_color
 
 
-def tile(x: float, y: float, label: str, look: TileLook, theme: Theme) -> str:
-    """Render an annunciator tile centered at (x, y)."""
+def tile(
+    x: float, y: float, label: str, look: TileLook, theme: Theme, ack: Sequence[str] = ()
+) -> str:
+    """Render an annunciator tile centered at (x, y); its label is at the theme's
+    text size, like the soft keys', so up to ``TILE_CHARS`` characters fit. A tap on
+    it acknowledges the ``ack`` alerts (those it stands for)."""
     box = tile_box(x, y)
     parts, text_color = panel(box, look, theme, opaque=False, ring=True)
-    parts.append(text_at(x, y, label, theme, theme.label_font_size, text_color))
+    parts.append(text_at(x, y, label, theme, theme.font_size, text_color))
     if look.status is not None and look.cleared:
         parts.append(
             svg.element(
@@ -120,7 +143,20 @@ def tile(x: float, y: float, label: str, look: TileLook, theme: Theme) -> str:
                 [CLEARED_MARK],
             )
         )
-    return attention_group(parts, look.attention, theme)
+    return attention_group(parts, look.attention, theme, ack)
+
+
+def plate(x: float, y: float, label: str, theme: Theme) -> str:
+    """A system plate centered at (x, y): the system's name, in the background color on
+    a chamfered plate. Plates carry no status (their tiles do); they head and group."""
+    left, top = x - PLATE_WIDTH / 2, y - PLATE_HEIGHT / 2
+    right, bottom, c = left + PLATE_WIDTH, top + PLATE_HEIGHT, PLATE_CHAMFER
+    corners = [
+        (left + c, top), (right - c, top), (right, top + c), (right, bottom - c),
+        (right - c, bottom), (left + c, bottom), (left, bottom - c), (left, top + c),
+    ]  # fmt: skip
+    shape = svg.polygon(corners, {"fill": theme.plate_color})
+    return shape + text_at(x, y, label, theme, theme.label_font_size, theme.background)
 
 
 def banner_strip(width: float, height: float) -> Box:
@@ -128,13 +164,16 @@ def banner_strip(width: float, height: float) -> Box:
     return Box(0, height - BANNER_HEIGHT, width, height)
 
 
-def banner(box: Box, message: str, others: int, status: Status, theme: Theme) -> str:
+def banner(
+    box: Box, message: str, others: int, status: Status, theme: Theme, quiet: bool = False
+) -> str:
     """Render the annunciator banner filling ``box`` (normally the bottom strip).
 
-    The banner is opaque, so it reads cleanly over page content, and always
-    carries the attention cue (it only appears for unacknowledged alerts).
+    The banner is opaque, so it reads cleanly over page content. It carries the
+    attention cue, unless ``quiet`` (naming an acknowledged alert): then it is
+    outlined, like a cleared tile, and steady.
     """
-    look = TileLook(status, attention=True)
+    look = TileLook(status, cleared=quiet, attention=not quiet)
     # No ring: it would fall off the canvas, and the banner itself is the cue.
     parts, text_color = panel(box, look, theme, opaque=True, ring=False)
     text_attrs = {"dominant-baseline": "middle", **font(theme, theme.label_font_size, text_color)}
@@ -153,7 +192,7 @@ def banner(box: Box, message: str, others: int, status: Status, theme: Theme) ->
                 [f"+{others}"],
             )
         )
-    return attention_group(parts, True, theme)
+    return attention_group(parts, look.attention, theme)
 
 
 #: Size of each line of a two-line stamp, relative to the theme's font size.

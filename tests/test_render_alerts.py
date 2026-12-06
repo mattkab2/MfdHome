@@ -20,7 +20,7 @@ from mfdhome.model import (
     snapshot_from_ha_states,
 )
 from mfdhome.render import render_element, render_page
-from mfdhome.render.alerts import AlertView, SystemView
+from mfdhome.render.alerts import AlertView, Banner, SystemView
 from mfdhome.render.page import attention_css
 from mfdhome.themes import EINK_COLOR, EINK_MONO, LCD, MIRROR, Target, Theme
 from tests.support import ha_state
@@ -96,8 +96,21 @@ class TestSystemView:
 
 
 class TestBanner:
-    def test_only_for_unacknowledged_cautions_and_warnings(self) -> None:
-        assert view(warn=Phase.ACTIVE_ACKED, adv=Phase.ACTIVE_UNACKED).banner() is None
+    def test_only_for_cautions_and_warnings(self) -> None:
+        assert view(adv=Phase.ACTIVE_UNACKED).banner() is None
+
+    def test_quietly_names_an_acknowledged_alert_not_on_the_page(self) -> None:
+        v = view(warn=Phase.ACTIVE_ACKED, other=Phase.ACTIVE_ACKED, adv=Phase.ACTIVE_UNACKED)
+        assert v.banner() == Banner(WARN, 1, quiet=True)  # GRID's warning, and one more
+        assert v.banner(shown=("GRID",)) == Banner(OTHER, quiet=True)
+        assert v.banner(shown=("GRID", "BATT")) is None
+        assert view(warn=Phase.ACTIVE_ACKED, caut=Phase.ACTIVE_UNACKED).banner() == Banner(CAUT)
+
+    def test_quiet_banner_is_outlined_and_steady(self) -> None:
+        v = view(warn=Phase.ACTIVE_ACKED)
+        svg = render_page(Page("p", "P", 400, 300), LIVE, LCD, Target("t", 400, 300), v)
+        assert '<g id="banner"><g><rect x="0" y="260" width="400" height="40" fill="#1d2021"' in svg
+        assert ">WARN<" in svg and 'class="attn"' not in svg
 
     def test_picks_most_urgent_and_counts_others(self) -> None:
         v = AlertView(

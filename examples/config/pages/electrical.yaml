@@ -6,6 +6,7 @@
 page: electrical
 title: Electrical
 canvas: {width: 1000, height: 600}
+annunciator: [GRID, BATT]   # the band on taller displays, most relevant first
 
 elements:
   - {id: title, type: text, at: [80, 40], text: ELEC}

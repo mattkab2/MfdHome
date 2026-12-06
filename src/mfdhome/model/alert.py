@@ -46,7 +46,7 @@ class AlertDef:
     ``hold`` is how long the condition must hold before the alert is raised,
     and stop holding before it clears (zero: immediately). ``life_safety``
     alerts (smoke, CO, gas, a triggered alarm) are named first among alerts
-    of their severity.
+    of their severity. ``short`` is its tile's label (empty: the message).
     """
 
     id: str
@@ -56,6 +56,12 @@ class AlertDef:
     condition: AnyOf
     hold: timedelta = timedelta(0)
     life_safety: bool = False
+    short: str = ""
+
+    @property
+    def label(self) -> str:
+        """What its tile reads."""
+        return self.short or self.message
 
 
 @dataclass(frozen=True)

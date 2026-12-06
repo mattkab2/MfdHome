@@ -23,6 +23,7 @@ from mfdhome.conditions.sugar import StateMap, Thresholds
 from mfdhome.config.errors import Issues, Loc
 from mfdhome.config.schema import (
     AlertModel,
+    AlertPanelModel,
     AlertsModel,
     DefsModel,
     DerivedModel,
@@ -57,6 +58,7 @@ from mfdhome.model.alert import AlertDef, LoggedEntity, Severity, System
 from mfdhome.model.binding import ElementRef, EntityRef, Status
 from mfdhome.model.page import (
     Aggregate,
+    AlertPanelElement,
     DerivedChannel,
     Element,
     EnclosureElement,
@@ -85,6 +87,7 @@ from mfdhome.render.panels import PANELS
 from mfdhome.symbols.format import FORMATS, is_valid_format
 from mfdhome.symbols.geometry import element_box, find_port
 from mfdhome.symbols.registry import LINE_BACK, LINE_CHANNELS, REGISTRY, line_primary
+from mfdhome.symbols.tile import TILE_CHARS
 from mfdhome.themes.builtin import THEMES
 
 
@@ -439,7 +442,7 @@ class _ElementBuilder:
         if spec is None:
             builtin = [
                 *("line", "text", "tile", "tile_grid", "node", "group", "enclosure"),
-                *("alert_log", "room", "wall"),
+                *("alert_log", "alert_panel", "room", "wall"),
             ]
             known = ", ".join([*builtin, *sorted(REGISTRY)])
             self.issues.add((*loc, "type"), f"unknown type {model.type!r}; expected: {known}")
@@ -614,6 +617,12 @@ class _ElementBuilder:
                     for i, system in enumerate(log.systems):
                         self.system(system, (*loc, "systems", i))
                     built = LogElement(log.id, log.at, log.size, tuple(log.systems))
+            case "alert_panel":
+                if (panel := validate(AlertPanelModel, raw, loc, self.issues)) is not None:
+                    for i, system in enumerate(panel.systems):
+                        self.system(system, (*loc, "systems", i))
+                    systems = tuple(panel.systems) or tuple(self.alerts.systems)
+                    built = AlertPanelElement(panel.id, panel.at, panel.size, systems)
             case "room":
                 if (room := validate(RoomModel, raw, loc, self.issues)) is not None:
                     status = self.status(room.status, "", {}, (*loc, "status"))
@@ -637,7 +646,8 @@ def build_page(
 ) -> Page:
     """Build a page, merging page-local ``defs`` over the shared ones (no redefinition).
 
-    ``alerts`` supplies the systems and alert ids that tiles and status may reference.
+    ``alerts`` supplies the systems and alert ids that tiles, the band
+    (``annunciator``) and status may reference.
     """
     defs = shared
     if model.defs is not None:
@@ -659,7 +669,10 @@ def build_page(
             elements.append(element)
     elements = _connect(elements, builder.pending, issues, locs)
     elements = _enclose(elements, builder.paddings, issues, locs)
-    return Page(model.page, model.title, model.canvas.width, model.canvas.height, tuple(elements))
+    for i, system in enumerate(model.annunciator):
+        builder.system(system, ("annunciator", i))
+    size = (model.canvas.width, model.canvas.height)
+    return Page(model.page, model.title, *size, tuple(elements), tuple(model.annunciator))
 
 
 def _enclose(
@@ -906,14 +919,9 @@ def _connect(
 
 
 def build_displays(
-    model: DisplaysModel,
-    page_ids: Collection[str],
-    issues: Issues,
-    systems: Sequence[str] = (),
+    model: DisplaysModel, page_ids: Collection[str], issues: Issues
 ) -> dict[str, Display]:
-    """Build displays; themes, pages and annunciator systems (from ``systems``, in
-    alerts.yaml order, which is also the default annunciator) must exist.
-    ``home`` is always selectable."""
+    """Build displays; their themes and pages must exist. ``home`` is always selectable."""
     out = {}
     for display_id, d in model.displays.items():
         loc: Loc = ("displays", display_id)
@@ -929,9 +937,6 @@ def build_displays(
         if d.panel is not None:
             _check_panel(loc, d.theme, d.panel, issues)
         refresh, average = _timing(d, loc, issues)
-        for i, system in enumerate(d.annunciator or ()):
-            _check_system(system, systems, (*loc, "annunciator", i), issues)
-        annunciator = tuple(systems) if d.annunciator is None else tuple(d.annunciator)
         alerts_page = d.alerts_page or d.home
         pages = (d.home, *(p for p in d.pages if p != d.home))
         if alerts_page not in pages:
@@ -947,7 +952,6 @@ def build_displays(
             d.panel,
             refresh,
             average,
-            annunciator,
         )
     return out
 
@@ -1029,11 +1033,24 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
         _check_system(a.system, systems, (*loc, "system"), issues)
         condition = exprs.expr(a, loc, NO_CHANNELS)
         hold = a.hold or timedelta(0)
-        alerts.append(
-            AlertDef(
-                a.id, Severity(a.severity), a.system, a.message, condition, hold, a.life_safety
-            )
+        alert = AlertDef(
+            a.id,
+            Severity(a.severity),
+            a.system,
+            a.message,
+            condition,
+            hold,
+            a.life_safety,
+            a.short or "",
         )
+        if len(alert.label) > TILE_CHARS:
+            where, what = ("short", "'short'") if a.short else ("message", "the message")
+            issues.add(
+                (*loc, where),
+                f"{what} is too long for a tile ({len(alert.label)} characters, at most"
+                f" {TILE_CHARS}): give a shorter 'short' label",
+            )
+        alerts.append(alert)
     logged = []
     for i, entry in enumerate(model.log):
         _check_system(entry.system, systems, ("log", i, "system"), issues)

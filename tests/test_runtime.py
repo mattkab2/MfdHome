@@ -31,7 +31,6 @@ def states(name: str, minutes_ago: float | None = None) -> StateSnapshot:
 class TestDisplays:
     def test_load(self) -> None:
         displays = load_config(CONFIG).displays
-        every = ("GRID", "BATT", "WATER", "LEAK", "HVAC", "NET", "SEC", "FIRE", "WX")
         assert displays["workshop"] == Display(
             "workshop",
             "lcd",
@@ -40,7 +39,6 @@ class TestDisplays:
             "status",
             ("status", "electrical", "log"),
             "status",
-            annunciator=every,  # the default: every system, in alerts.yaml order
         )
         hallway = displays["hallway"]
         assert hallway.pages == ("electrical",) and not hallway.controls  # fixed, no keys
@@ -179,10 +177,10 @@ class TestRuntime:
         assert not rt.update(states("electrical_islanded"), T0)  # no change, no save
         assert Runtime(load_config(CONFIG), BoardStore(tmp_path / "board.json")).board == rt.board
 
-    def test_acknowledge_by_system_and_all(self, tmp_path: Path) -> None:
+    def test_acknowledge_some_and_all(self, tmp_path: Path) -> None:
         rt = self.runtime(tmp_path)
         rt.update(states("electrical_islanded"), T0)
-        assert rt.acknowledge("workshop", T0, system="GRID")
+        assert rt.acknowledge("workshop", T0, ids=["grid_lost", "grid_exporting"])
         assert rt.board["grid_lost"].phase is Phase.ACTIVE_ACKED
         assert rt.board["battery_low"].phase is Phase.ACTIVE_UNACKED
         assert rt.acknowledge("workshop", T0)

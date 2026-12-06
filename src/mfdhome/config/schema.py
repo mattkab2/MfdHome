@@ -368,6 +368,16 @@ class LogModel(Strict):
     systems: list[Ident] = []
 
 
+class AlertPanelModel(Strict):
+    """Every alert as a tile, framed by system; ``at`` is the box's top-left corner."""
+
+    id: Ident
+    type: Literal["alert_panel"]
+    at: Coord
+    size: tuple[Annotated[float, Field(gt=0)], Annotated[float, Field(gt=0)]]
+    systems: list[Ident] = []
+
+
 class TileGridModel(Strict):
     """A grid of tiles; ``at`` is the grid's top-left corner. Expanded at load time."""
 
@@ -486,6 +496,7 @@ class AlertModel(ExprModel):
     severity: Literal["advisory", "caution", "warning"]
     system: Ident
     message: str
+    short: str | None = None
     hold: Duration | None = Field(default=None, alias="for")
     life_safety: bool = False
 
@@ -518,7 +529,6 @@ class DisplayModel(Strict):
     panel: str | None = None  # e-paper panel profile: served as PNG snapshots
     refresh: Duration | None = None  # how often a panel fetches its image (default 5m)
     average: Duration | None = None  # averaging window (panels: refresh; 0: live)
-    annunciator: list[Ident] | None = None  # tall displays' tile row (default: every system)
 
 
 class DisplaysModel(Strict):
@@ -540,6 +550,7 @@ class PageModel(Strict):
     page: Ident
     title: str
     canvas: CanvasModel
+    annunciator: list[Ident] = []  # systems in the band on taller displays
     defs: DefsModel | None = None
     elements: list[dict[str, Any]] = []
 

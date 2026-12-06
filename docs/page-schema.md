@@ -28,11 +28,15 @@ pages/electrical.yaml:23: elements[3].bind.voltage: unknown channel 'voltage' fo
 page: electrical             # page id, unique across the config
 title: Electrical
 canvas: {width: 1000, height: 600}   # logical units; scaled to each display
+annunciator: [GRID, BATT]    # optional: systems in the band on taller displays
 defs: {...}                  # optional page-local defs (same shape as defs.yaml)
 elements: [...]
 ```
 
 Page-local `defs` may not redefine a name from the shared `defs.yaml`.
+`annunciator` names the systems this page is about, most relevant first: on
+a taller display their alerts fill the band below the page (see "Taller
+displays").
 
 ## Elements
 
@@ -409,8 +413,9 @@ no-data color instead.
 
 ### Tiles
 
-An annunciator tile shows one system from `alerts.yaml`. Tiles have a fixed
-size (160 x 64) and are centered at `at`:
+A system tile shows one system from `alerts.yaml` (the worst of its alerts;
+the alert panel shows them one by one). Tiles have a fixed
+size (120 x 48, labels up to 11 characters) and are centered at `at`:
 
 ```yaml
 - {id: grid_tile, type: tile, at: [224, 232], system: GRID, label: GRID TIE}   # label optional
@@ -471,6 +476,30 @@ The alert history, newest first, in a box (`at` is its top-left corner):
 
 List the log page last in a display's `pages`: the home (alerts) page comes
 first, so PREV from it lands on the log.
+
+### Alert panel
+
+Every alert as a tile, in columns of systems (the alerts page). Each system's
+tiles are framed, with its plate (a soft-key-sized plate naming the system,
+in the theme's plate color) on the frame's top line; systems stack down a
+column while they fit. `at` is the box's top-left corner:
+
+```yaml
+- id: alerts
+  type: alert_panel
+  at: [30, 54]
+  size: [940, 502]             # six columns of 140-wide frames, 20 apart
+  systems: [FIRE, GAS, SEC]    # optional: these, in this order (default: all)
+```
+
+- A tile is dark while its alert is inactive (dotted when nothing the alert
+  reads has data), and lit, cleared (CLR) and cued like a system tile
+  otherwise. Plates carry no status.
+- A group is 46 units tall plus 64 per tile. On a display taller than the
+  page, the box reaches down to the bottom strip.
+- **When tiles don't fit** a column, dark tiles give way first, from the
+  end; lit tiles are never dropped: the last slot counts the rest (`+2`),
+  lit like the worst of them.
 
 ### HVAC
 
@@ -797,8 +826,9 @@ it.
 
 ## Alerts
 
-`alerts.yaml` declares the house's systems (one annunciator tile each) and the
-alerts grouped under them:
+`alerts.yaml` declares the house's systems and the alerts grouped under them.
+Each alert is a tile, headed by its system's plate on the alert panel and in
+the band; tiles keep the order of the file:
 
 ```yaml
 systems:
@@ -809,7 +839,8 @@ alerts:
   - id: grid_lost
     severity: warning          # advisory | caution | warning
     system: GRID
-    message: GRID POWER LOST
+    message: GRID POWER LOST   # the banner and the log
+    short: LOST                # the tile (at most 11 characters; default: message)
     when: [{use: grid_lost}]   # same any/when forms as status rules
   - id: exporting
     severity: advisory
@@ -837,9 +868,17 @@ alerts:
   them, even after the condition clears. Advisories clear on their own.
 - One acknowledgement covers the whole house.
 - `system` must be declared under `systems`.
+- **Tiles:** an alert's tile reads its `short` label, or its message if that
+  fits (11 characters); a longer label is a load error. The system plate
+  names the system, so the label needn't: `LOST` under GRID. Keep a system to
+  about seven alerts so it fits a column of the alert panel.
 - While any caution or warning is unacknowledged, an annunciator banner naming
   the most urgent one shows along the bottom 40 units of whatever page is
-  displayed, so keep that strip clear on every page.
+  displayed, so keep that strip clear on every page. Once everything is
+  acknowledged, the banner turns quiet (outlined, without the attention cue)
+  and names the most urgent caution or warning still active in a system the
+  page doesn't show (in its band or alert panel), so a long outage stays in
+  sight on every page.
 
 ### Logged state changes
 
@@ -904,18 +943,19 @@ displays:
     refresh: 5m                # how often the image is redrawn (panels only; default 5m)
     average: 5m                # averaging window: default 'refresh' on panels, live
                                # elsewhere; 0 for live values, at most 1h
-    annunciator: [GRID, BATT]  # a taller display's tile row; default: every system
 ```
 
 **Taller displays.** Pages are usually drawn on a 5:3 canvas. On a display
 proportionally taller (a 4:3 e-paper panel), the canvas grows to the
 display's shape: the page keeps the top, the bottom strip (banner, keys,
-stamp) moves to the display's bottom, and the band between holds a row or
-two of annunciator tiles (up to five per row) for `annunciator`'s systems,
-in order, so every page shows the house's status at a glance. A page with
-tiles of its own (the status page) leaves the band empty. A display that's
-only slightly taller (less than a tile row's worth), or wider, shows the
-page centered with margins, as before.
+stamp) moves to the display's bottom, and the band between holds the
+alerts of the page's `annunciator` systems, in rows of seven slots (two rows
+on the E1003): each system's plate, then its tiles. Each system gets its own
+row while rows remain for the rest; after that, a short one shares a row if
+it fits whole, and a long one wraps under its own tiles, a line leading from
+its plate. A page without `annunciator` (the alerts page, the log) has no
+band. A display that's only slightly taller (less than a tile row's worth),
+or wider, shows the page centered with margins, as before.
 
 A display with an averaging window shows each measurement averaged over
 the window ending now, instead of its latest reading: a slow display isn't

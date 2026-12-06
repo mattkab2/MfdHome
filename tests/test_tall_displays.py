@@ -10,12 +10,14 @@ import pytest
 from PIL import Image
 from syrupy.assertion import SnapshotAssertion
 
-from mfdhome.config import ConfigError
+from mfdhome.config import ConfigError, load_config
 from mfdhome.config.load import load_displays
-from mfdhome.model import GridLayout, GroupElement, Page, TileElement
+from mfdhome.layout.anchors import Box
+from mfdhome.model import Page
 from mfdhome.render import render_page
+from mfdhome.render.annunciator import band
 from mfdhome.render.controls import Controls
-from mfdhome.render.page import band_tiles, canvas_height
+from mfdhome.render.page import band_box, canvas_height
 from mfdhome.render.panels import GRAY16, PANELS
 from mfdhome.render.raster import rasterize
 from mfdhome.themes import EINK_GRAY, LCD, Target
@@ -23,7 +25,9 @@ from tests.support import board_from, config_page, fixture_state, image_colors, 
 
 PAGE = Page("p", "P", 1000, 600)
 E1003 = Target("e1003", 1872, 1404)  # 4:3
-SYSTEMS = ["GRID", "BATT", "WATER", "LEAK", "HVAC", "NET", "SEC", "FIRE", "WX"]
+EMPTY = board_from("status_clear")
+PLATE = re.compile(r'<polygon points="[\d.]+,[\d.]+ [^"]*"[^>]*/><text x="([\d.]+)" y="([\d.]+)"')
+TILE = re.compile(r'<rect x="([\d.]+)" y="([\d.]+)" width="120" height="48"')
 
 
 class TestCanvas:
@@ -33,58 +37,82 @@ class TestCanvas:
         assert canvas_height(PAGE, Target("t", 1920, 1080)) == 600  # wider: pillarboxed
         assert canvas_height(PAGE, Target("t", 1000, 600)) == 600
 
-    def test_band_rows_of_five_centered_between_page_and_strip(self) -> None:
-        tiles = band_tiles(PAGE, 750, SYSTEMS)
-        assert [t.system for t in tiles] == SYSTEMS  # two rows fit in the 150-unit band
-        rows = sorted({t.at[1] for t in tiles})
-        assert rows == [599.0, 671.0]  # centered on 635, rings clear of 560 and 710
-        first_row = [t.at[0] for t in tiles if t.at[1] == 599.0]
-        assert first_row == [132.0, 316.0, 500.0, 684.0, 868.0]  # 160 wide, 24 apart, centered
-        assert len(band_tiles(PAGE, 750, [*SYSTEMS, "X", "Y"])) == 10  # the rest don't fit
+    def test_band_box_between_page_and_strip(self) -> None:
+        assert band_box(PAGE, 750) == Box(0, 565, 1000, 705)  # rings clear of 560 and 710
 
-    def test_no_band_on_a_page_with_tiles_or_without_room(self) -> None:
-        status = Page("s", "S", 1000, 600, (TileElement("t", (500, 300), "GRID"),))
-        assert band_tiles(status, 750, SYSTEMS) == []
-        assert band_tiles(PAGE, 600, SYSTEMS) == []
 
-    def test_no_band_on_a_page_with_a_tile_grid(self) -> None:
-        tiles = (TileElement("tiles.GRID", (500, 300), "GRID"),)
-        grid = GroupElement("tiles", (400, 250), (200, 100), GridLayout(1), tiles)
-        assert band_tiles(Page("s", "S", 1000, 600, (grid,)), 750, SYSTEMS) == []
+class TestBand:
+    """The band: each of the page's systems, its plate and then its tiles."""
+
+    STATE = fixture_state("status_clear")
+
+    def layout(self, systems: tuple[str, ...]) -> list[tuple[str, float, float]]:
+        drawn, _ = band(Box(0, 565, 1000, 705), systems, view(EMPTY), self.STATE, LCD)
+        plates = [("plate", float(x), float(y)) for x, y in PLATE.findall(drawn)]
+        tiles = [("tile", float(x) + 60, float(y) + 24) for x, y in TILE.findall(drawn)]
+        return plates + tiles
+
+    def test_a_row_each_while_rows_remain(self) -> None:
+        _, shown = band(Box(0, 565, 1000, 705), ("GRID", "BATT"), view(EMPTY), {}, LCD)
+        assert shown == ("GRID", "BATT")
+        assert self.layout(("GRID", "BATT")) == [
+            ("plate", 108.0, 603.0),  # 10 from its first tile
+            ("plate", 108.0, 667.0),
+            ("tile", 228.0, 603.0),  # GRID's two alerts
+            ("tile", 364.0, 603.0),
+            ("tile", 228.0, 667.0),  # BATT's two
+            ("tile", 364.0, 667.0),
+        ]
+
+    def test_short_systems_share_a_row_once_rows_run_out(self) -> None:
+        plates = [p for p in self.layout(("SEC", "FIRE", "WX")) if p[0] == "plate"]
+        assert plates == [("plate", 108.0, 603.0), ("plate", 108.0, 667.0), ("plate", 516.0, 667.0)]
+
+    def test_a_long_system_wraps_under_its_tiles(self) -> None:
+        drawn, _ = band(Box(0, 565, 1000, 705), ("HVAC",), view(EMPTY), self.STATE, LCD)
+        rows = sorted({y for kind, _, y in self.layout(("HVAC",)) if kind == "tile"})
+        assert rows == [603.0, 667.0]
+        assert "<polyline" in drawn  # the lead from the plate to the second row
+
+    def test_a_system_without_alerts_takes_no_row(self) -> None:
+        _, shown = band(Box(0, 565, 1000, 705), ("NOPE", "GRID"), view(EMPTY), {}, LCD)
+        assert shown == ("GRID",)
+        assert self.layout(("NOPE", "GRID"))[0] == ("plate", 108.0, 603.0)  # the first row
+
+    def test_systems_without_room_are_left_out(self) -> None:
+        systems = ("HVAC", "NET", "GRID")
+        _, shown = band(Box(0, 565, 1000, 705), systems, view(EMPTY), self.STATE, LCD)
+        # HVAC's nine tiles wrap onto the second row; NET's one fits beside them.
+        assert shown == ("HVAC", "NET")
 
     def test_rendered_band_and_strip_at_the_bottom(self) -> None:
         board = board_from("electrical_islanded")
-        controls = Controls()
         svg = render_page(
             config_page("electrical"),
             fixture_state("electrical_islanded"),
             LCD,
             E1003,
             view(board),
-            controls,
-            annunciator=SYSTEMS,
+            Controls(),
         )
         assert 'viewBox="0 0 1000 750"' in svg
-        band = svg[svg.index('<g id="annunciator">') : svg.index('<g id="banner">')]
-        assert band.count('width="160" height="64"') >= 9 and ">GRID<" in band
+        drawn = svg[svg.index('<g id="annunciator">') : svg.index('<g id="banner">')]
+        assert ">GRID<" in drawn and ">BATT<" in drawn and ">LOST<" in drawn
         assert re.search(r'<g id="banner"><g class="attn"><rect x="\d+" y="710"', svg)
 
-    def test_displays_choose_their_systems(self, tmp_path: Path) -> None:
-        path = tmp_path / "displays.yaml"
-        path.write_text(
-            "displays:\n"
-            "  panel: {theme: eink_gray, size: [1872, 1404], home: s, panel: gray16,\n"
-            "          annunciator: [NET, GRID]}\n"
-            "  tablet: {theme: lcd, size: [1280, 800], home: s}\n"
+    def test_no_band_without_room_or_systems(self) -> None:
+        tablet = render_page(config_page("electrical"), {}, LCD, Target("t", 1280, 800))
+        assert 'id="annunciator"' not in tablet
+        assert 'id="annunciator"' not in render_page(PAGE, {}, LCD, E1003)
+
+    def test_pages_name_known_systems(self, tmp_path: Path) -> None:
+        (tmp_path / "pages").mkdir()
+        (tmp_path / "alerts.yaml").write_text("systems: {GRID: {label: GRID}}\n")
+        (tmp_path / "pages" / "p.yaml").write_text(
+            "page: p\ntitle: P\ncanvas: {width: 1000, height: 600}\nannunciator: [GRID, FOO]\n"
         )
-        displays = load_displays(path, {"s"}, ("GRID", "BATT", "NET"))
-        assert displays["panel"].annunciator == ("NET", "GRID")
-        assert displays["tablet"].annunciator == ("GRID", "BATT", "NET")  # default: every one
-        path.write_text(
-            "displays:\n  panel: {theme: lcd, size: [1872, 1404], home: s, annunciator: [FOO]}\n"
-        )
-        with pytest.raises(ConfigError, match="unknown system 'FOO'"):
-            load_displays(path, {"s"}, ("GRID",))
+        with pytest.raises(ConfigError, match=r"annunciator\[1\]: unknown system 'FOO'"):
+            load_config(tmp_path)
 
 
 class TestGrayTheme:
@@ -105,7 +133,8 @@ class TestGrayTheme:
 
 
 def test_e1003_snapshot(svg_snapshot: SnapshotAssertion, png_snapshot: SnapshotAssertion) -> None:
-    """The Electrical page on a 10.3-inch 16-gray panel, islanded, with the band."""
+    """The Electrical page on a 10.3-inch 16-gray panel, islanded, with GRID and BATT
+    in the band."""
     board = board_from("electrical_islanded")
     svg = render_page(
         config_page("electrical"),
@@ -115,7 +144,6 @@ def test_e1003_snapshot(svg_snapshot: SnapshotAssertion, png_snapshot: SnapshotA
         view(board),
         Controls(),
         "AVG 5M\nAS OF 14:05",
-        annunciator=SYSTEMS,
     )
     assert svg == svg_snapshot
     png = rasterize(svg, GRAY16, EINK_GRAY.background)

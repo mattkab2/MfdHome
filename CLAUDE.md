@@ -48,7 +48,8 @@ src/mfdhome/
                # palette, stroke weights, tile fill, attention style, fonts
   render/      # Pure render functions: (page, state, theme, target) -> SVG string;
                # resolve.py resolves status/derived channels bottom-up through
-               # groups. log.py builds and draws the alert log. panels.py
+               # groups. log.py builds and draws the alert log; annunciator.py
+               # lays out alert tiles under system plates. panels.py
                # (e-paper panel profiles) and raster.py (SVG ->
                # PNG via resvg, quantized to the panel palette)
   sources/     # State providers: HA websocket client (ha.py), JSON fixtures,
@@ -138,7 +139,10 @@ examples/
   current page (bottom of the canvas; keep the bottom 40 units of pages
   clear), naming the most urgent one: warning before caution, life-safety
   alerts (`life_safety: true`: smoke, CO, gas, a triggered alarm) first within
-  a severity, active before cleared, most recently raised first.
+  a severity, active before cleared, most recently raised first. Once all
+  are acknowledged, the banner is quiet (outlined, no cue) and names the
+  most urgent still-active caution/warning of a system the page doesn't show
+  (not in its band or alert panel).
 - Unacknowledged cue by display type: LCD/LED panels flash (≤ 1 Hz), the mirror
   pulses slowly, e-ink draws a static outline ring.
 - The Status/annunciator page is the default/home page.
@@ -223,8 +227,17 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   black background; the LCD theme uses Gruvbox `bg0_h`.
 - **Alerts live in `alerts.yaml`** (systems + alerts), using the same condition
   format as status rules but entity references only.
-- **Annunciator tiles have a fixed size** (160 x 64) and are positioned
+- **Annunciator tiles have a fixed size** (120 x 48) and are positioned
   manually or with `tile_grid`. Manual placement must always remain possible.
+- **Every alert is a tile** reading its `short` label (at most 11
+  characters, checked at load), grouped under a **system plate**: a
+  soft-key-sized chamfered plate naming the system in the theme's plate
+  color (`#444` on `eink_gray`, fg4 on the LCD), with no status of its own.
+  Dark alerts are shown (what's monitored). The `alert_panel` element (the
+  alerts page) frames each system's tiles in the plate color, plate on the
+  frame's top line, in columns; it grows to the bottom strip on taller
+  displays. When tiles don't fit, dark ones give way first and lit ones are
+  counted on a `+N` tile, never dropped.
 - **Battery power: negative = discharging**, positive = charging.
 - **Whole-home backup topology:** a grid-isolating `transfer_switch` (ATS)
   sits between the main breaker and the backup bus; battery, solar and the load
@@ -290,7 +303,9 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   `gray16`, `spectra6`) by exact nearest color, never dithered, and writes an
   indexed PNG. Panels without intermediate tones render without
   antialiasing. A display's `panel` in `displays.yaml` makes it an e-paper
-  display; its theme may only draw colors the panel shows (checked at load).
+  display; its theme may only draw colors the panel shows (checked at load;
+  on a panel with intermediate grays any gray is fine: it snaps to a
+  neighboring one).
   `eink_color` draws the Gruvbox roles in the Spectra 6 inks (no gray ink:
   unavailable is black dotted; yellow never carries text). All displays
   are landscape.
@@ -314,8 +329,9 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   reaches the panel in about 0.5 s).
 - **Taller displays** (a 4:3 panel for 5:3 pages) grow the canvas: the page
   keeps the top, the bottom strip moves to the display's bottom, and an
-  annunciator band of tiles (`annunciator` in displays.yaml, default every
-  system; none on a page with its own tiles) fills the space between.
+  annunciator band fills the space between: the alerts of the page's own
+  systems (`annunciator:` in the page, most relevant first), a plate and
+  its tiles per row (two rows of seven on the E1003).
   `eink_gray` is `eink_mono` with structure and no data in dark gray and dim
   in light gray, for 4- and 16-gray panels.
 - **Averaging for slow displays:** a display's `average` window (panels:

@@ -20,6 +20,7 @@ from mfdhome.layout.anchors import (
 from mfdhome.layout.path import Point, point_along
 from mfdhome.model.binding import Status
 from mfdhome.model.page import (
+    AlertPanelElement,
     Element,
     EnclosureElement,
     Frame,
@@ -38,6 +39,7 @@ from mfdhome.model.page import (
 )
 from mfdhome.model.state import StateSnapshot
 from mfdhome.render.alerts import NO_ALERTS, SEVERITY_STATUS, AlertView
+from mfdhome.render.annunciator import alert_panel, band
 from mfdhome.render.controls import Controls, banner_box, soft_keys
 from mfdhome.render.log import alert_log
 from mfdhome.render.resolve import Resolver
@@ -54,7 +56,6 @@ from mfdhome.symbols.tile import (
     RING_OUTSET,
     STAMP_WIDTH,
     TILE_HEIGHT,
-    TILE_WIDTH,
     TileLook,
     banner,
     banner_strip,
@@ -81,12 +82,14 @@ class _Label:
 
 @dataclass(frozen=True)
 class _Ctx:
-    """Everything element rendering needs."""
+    """Everything element rendering needs. ``grow`` is how much taller the canvas is
+    than the page (on a display proportionally taller)."""
 
     state: StateSnapshot
     theme: Theme
     alerts: AlertView
     resolver: Resolver
+    grow: float = 0.0
 
 
 def _text(placement: Placement, content: str, size: float, color: str, theme: Theme) -> str:
@@ -291,7 +294,8 @@ def _render_tile(element: TileElement, c: _Ctx) -> str:
         attention=view.unacknowledged,
         unavailable=view.unavailable,
     )
-    return tile(element.at[0], element.at[1], label, look, theme)
+    ack = [a.id for a in alerts.in_system(element.system)]
+    return tile(element.at[0], element.at[1], label, look, theme, ack)
 
 
 def _frame(box: Box, status: Status, theme: Theme, quiet: str) -> str:
@@ -392,6 +396,8 @@ def _render_layers(element: Element, c: _Ctx) -> tuple[str, str]:
             body = _render_node(element, c)
         case LogElement():
             body = alert_log(element, c.alerts, theme)
+        case AlertPanelElement():
+            body = alert_panel(element, c.alerts, c.state, theme, c.grow)
         case RoomElement():
             resolved = c.resolver.element(element)
             status = Status.NORMAL if resolved is None else resolved.status
@@ -428,11 +434,8 @@ def _render_node(element: NodeElement, c: _Ctx) -> str:
 
 
 #: Extra height a display must have over its page before the annunciator band
-#: appears; anything less is letterboxed as before.
+#: appears (a row of tiles); anything less is letterboxed as before.
 BAND_MIN = TILE_HEIGHT + 16.0
-#: The band's tiles: at most this many to a row, this far apart.
-BAND_COLUMNS = 5
-BAND_GAP = (24.0, 8.0)
 
 
 def canvas_height(page: Page, target: Target) -> float:
@@ -443,43 +446,11 @@ def canvas_height(page: Page, target: Target) -> float:
     return wanted if wanted - page.height >= BAND_MIN else page.height
 
 
-def band_tiles(page: Page, height: float, systems: Sequence[str]) -> list[TileElement]:
-    """The annunciator band's tiles below a page drawn on a taller canvas.
-
-    The band runs from the page's own reserved strip to the canvas's bottom
-    strip. Tiles go in rows of ``BAND_COLUMNS``, as many rows as fit, centered;
-    systems that don't fit are left out. A page with tiles of its own (the
-    status page), placed alone or in a group such as a ``tile_grid``, gets
-    none, so they aren't shown twice.
-    """
-    if height <= page.height or _has_tiles(page.elements):
-        return []
-    # Keep an unacknowledged tile's ring clear of the page and the strip.
+def band_box(page: Page, height: float) -> Box:
+    """Where the band goes on a canvas ``height`` tall: from the page's own bottom
+    strip to the canvas's, keeping attention rings clear of both."""
     top = page.height - BANNER_HEIGHT + RING_OUTSET
-    bottom = height - BANNER_HEIGHT - RING_OUTSET
-    gap_x, gap_y = BAND_GAP
-    rows = max(0, int((bottom - top + gap_y) // (TILE_HEIGHT + gap_y)))
-    shown = list(systems)[: rows * BAND_COLUMNS]
-    if not shown:
-        return []
-    used_rows = -(-len(shown) // BAND_COLUMNS)
-    first_y = (top + bottom) / 2 - (used_rows - 1) * (TILE_HEIGHT + gap_y) / 2
-    tiles = []
-    for row in range(used_rows):
-        names = shown[row * BAND_COLUMNS : (row + 1) * BAND_COLUMNS]
-        first_x = page.width / 2 - (len(names) - 1) * (TILE_WIDTH + gap_x) / 2
-        for col, system in enumerate(names):
-            at = (first_x + col * (TILE_WIDTH + gap_x), first_y + row * (TILE_HEIGHT + gap_y))
-            tiles.append(TileElement(f"band-{system}", at, system))
-    return tiles
-
-
-def _has_tiles(elements: Sequence[Element]) -> bool:
-    """Whether any of ``elements``, or any item of a group among them, is a tile."""
-    return any(
-        isinstance(e, TileElement) or (isinstance(e, GroupElement) and _has_tiles(e.items))
-        for e in elements
-    )
+    return Box(0, top, page.width, height - BANNER_HEIGHT - RING_OUTSET)
 
 
 def _resolver(page: Page, state: StateSnapshot, alerts: AlertView) -> Resolver:
@@ -523,28 +494,28 @@ def render_page(
     alerts: AlertView = NO_ALERTS,
     controls: Controls | None = None,
     as_of: str | None = None,
-    annunciator: Sequence[str] = (),
 ) -> str:
     """Render ``page`` with ``state`` for ``target`` as a standalone SVG document.
 
     ``alerts`` supplies alert definitions, the shared board and its history for
     tiles, alert logs, alert-driven element status and the annunciator banner
-    along the bottom of the canvas (while a caution or warning is
-    unacknowledged). ``controls`` adds the soft keys to that strip, with the
-    banner between them. ``as_of`` (a short text such as "AS OF 14:05", or
-    two lines split by a newline, supplied by the caller) is drawn at the
-    right end of the banner's space, which the banner then leaves free.
+    along the bottom of the canvas (see ``AlertView.banner``). ``controls``
+    adds the soft keys to that strip, with the banner between them. ``as_of``
+    (a short text such as "AS OF 14:05", or two lines split by a newline,
+    supplied by the caller) is drawn at the right end of the banner's space,
+    which the banner then leaves free.
 
     On a display proportionally taller than the page (see ``canvas_height``),
     the canvas grows to fill it: the page keeps the top, the bottom strip moves
-    to the display's bottom, and the band between holds the ``annunciator``
-    systems' tiles.
+    to the display's bottom, and the band between holds the page's
+    ``annunciator`` systems: each one's plate and alert tiles.
 
     Output is deterministic: no clock, randomness or I/O, and fixed element and
     attribute order.
     """
     logger.debug("rendering page %s for target %s", page.id, target.name)
-    c = _Ctx(state, theme, alerts, _resolver(page, state, alerts))
+    height = canvas_height(page, target)
+    c = _Ctx(state, theme, alerts, _resolver(page, state, alerts), height - page.height)
     # Enclosure frames first, beneath the pipes that cross them; nodes last, so
     # junction dots sit on top of the lines that meet there.
     ordered = sorted(
@@ -557,7 +528,6 @@ def render_page(
     underlays = [underlay for underlay, _ in layers if underlay]
     frames = sum(isinstance(e, EnclosureElement) for e in page.elements)
     groups = [group for _, group in layers]
-    height = canvas_height(page, target)
     children = [
         svg.rect(0, 0, page.width, height, {"fill": theme.background}),
         *groups[:frames],
@@ -565,27 +535,22 @@ def render_page(
         *([svg.element("g", {"id": "casings"}, underlays)] if underlays else []),
         *groups[frames:],
     ]
-    tiles = band_tiles(page, height, annunciator)
-    if tiles:
-        children.append(
-            svg.element("g", {"id": "annunciator"}, [_render_tile(t, c) for t in tiles])
-        )
+    shown = [s for e in page.elements if isinstance(e, AlertPanelElement) for s in e.systems]
+    if height > page.height and page.annunciator:
+        drawn, in_band = band(band_box(page, height), page.annunciator, alerts, state, theme)
+        children.append(svg.element("g", {"id": "annunciator"}, [drawn]))
+        shown.extend(in_band)
     strip = banner_strip(page.width, height)
     box = strip if controls is None else banner_box(strip)
     if as_of is not None:
         note = Box(box.right - STAMP_WIDTH, box.top, box.right, box.bottom)
         box = Box(box.left, box.top, note.left, box.bottom)
         children.append(svg.element("g", {"id": "as-of"}, [stamp(note, as_of, theme)]))
-    shown = alerts.banner()
-    if shown is not None:
-        status = SEVERITY_STATUS[shown.alert.severity]
-        children.append(
-            svg.element(
-                "g",
-                {"id": "banner"},
-                [banner(box, shown.alert.message, shown.others, status, theme)],
-            )
-        )
+    named = alerts.banner(shown)
+    if named is not None:
+        status = SEVERITY_STATUS[named.alert.severity]
+        drawn = banner(box, named.alert.message, named.others, status, theme, named.quiet)
+        children.append(svg.element("g", {"id": "banner"}, [drawn]))
     if controls is not None:
         children.append(svg.element("g", {"id": "controls"}, [soft_keys(strip, controls, theme)]))
     css = attention_css(theme)

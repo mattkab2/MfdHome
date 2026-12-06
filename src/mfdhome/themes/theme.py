@@ -61,7 +61,9 @@ class Theme:
     ``core_inset`` is the gap between a flowing cased line's walls and its
     solid core.
     ``structure`` draws what doesn't report (floorplan walls and rooms),
-    receding behind status colors; ``None`` uses ``text_color``.
+    receding behind status colors; ``None`` uses ``text_color``. ``plate``
+    fills the system plates heading alert tiles, under text in the background
+    color, and draws their frames; ``None`` uses the structure color.
     ``filled_text`` is the text color on a filled tile per status (default:
     the background); ``faint`` lists statuses too pale for text on the
     background, so text that would be drawn in their color (outlined tiles,
@@ -86,6 +88,7 @@ class Theme:
     status_weight: Mapping[Status, float] = field(default_factory=dict)
     filled_text: Mapping[Status, str] = field(default_factory=dict)
     structure: str | None = None
+    plate: str | None = None
     faint: frozenset[Status] = frozenset()
     casing_width: float = 10.0
     casing_wall: float = 2.0
@@ -114,6 +117,7 @@ class Theme:
                 *self.colors.values(),
                 *self.filled_text.values(),
                 self.structure_color,
+                self.plate_color,
             }
         )
 
@@ -121,3 +125,8 @@ class Theme:
     def structure_color(self) -> str:
         """The color for structure: walls and rooms."""
         return self.structure or self.text_color
+
+    @property
+    def plate_color(self) -> str:
+        """The fill of system plates and the color of their frames."""
+        return self.plate or self.structure_color

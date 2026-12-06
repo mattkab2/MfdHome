@@ -19,6 +19,7 @@ alerts:
     severity: warning
     system: GRID
     message: GRID POWER LOST
+    short: LOST
     when: [{use: grid_lost}]
   - id: battery_low
     severity: caution
@@ -82,9 +83,15 @@ def test_alert_errors(tmp_path: Path) -> None:
           - {id: c, severity: caution, system: GRID, message: C,
              when: [{entity: sensor.x, eq: 1}]}
           - {id: d, severity: severe, system: GRID, message: D, when: []}
+          - {id: e, severity: caution, system: GRID, message: GRID POWER LOST, when: []}
+          - {id: f, severity: caution, system: GRID, message: E, short: TWELVE CHARS,
+             when: []}
         """,
     )
     msgs = errors(path)
+    too_long = "too long for a tile ({} characters, at most 11): give a shorter 'short' label"
+    assert f"10: alerts[4].message: the message is {too_long.format(15)}" in msgs
+    assert f"11: alerts[5].short: 'short' is {too_long.format(12)}" in msgs
     assert "4: alerts[0].when[0].channel: alerts have no channels; use 'entity'" in msgs
     assert "5: alerts[1].id: duplicate alert id 'a'" in msgs
     assert "5: alerts[1].system: unknown system 'HVAC'; expected: GRID" in msgs
@@ -146,10 +153,10 @@ def test_tiles_grid_and_alert_status(tmp_path: Path) -> None:
     page = load_page(path, defs, alerts)
     grid, solo, feed = page.elements
     assert isinstance(grid, GroupElement)  # tile_grid is a frameless, unpadded group
-    assert grid.frame is Frame.NONE and grid.size == (160, 138)
+    assert grid.frame is Frame.NONE and grid.size == (120, 106)
     assert grid.items == (
-        TileElement("ann.GRID", (100, 62), "GRID"),
-        TileElement("ann.BATT", (100, 136), "BATT"),
+        TileElement("ann.GRID", (80, 54), "GRID"),
+        TileElement("ann.BATT", (80, 112), "BATT"),
     )
     assert solo == TileElement("solo", (500, 300), "BATT", "BATTERY SYS")
     assert isinstance(feed, LineElement)

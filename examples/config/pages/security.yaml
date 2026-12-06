@@ -7,6 +7,7 @@
 page: security
 title: Security
 canvas: {width: 1000, height: 600}
+annunciator: [SEC, FIRE, GAS]   # the band on taller displays, most relevant first
 
 elements:
   - {id: title, type: text, at: [80, 40], text: SECURITY}

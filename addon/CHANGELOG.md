@@ -13,6 +13,25 @@
   pipe (which the hollow cut into half-circles, oddly at bends and joints).
 - A junction where every line has no data shows a ring in the no-data color
   instead of a solid dot in the normal one.
+- Annunciator tiles are 120 × 48 (were 160 × 64), with labels at the text
+  size (up to 11 characters); the e-paper attention ring sits 5 units out
+  (was 6), so neighbors' rings no longer touch.
+- **Alert panel** (`alert_panel`, the example's status page): every alert as
+  a tile, in columns of systems, each framed under a system plate (a
+  soft-key-sized plate naming the system). Dark tiles show what is
+  monitored. Alerts take a `short` tile label (at most 11 characters; a
+  longer message without one is a load error). The example moves its leak
+  alerts into WATER.
+- **The band below a page on a taller display shows the page's own
+  systems**, each one's plate and alert tiles, instead of every system's
+  tile: list them in the page as `annunciator: [WATER]`. `annunciator` in
+  `displays.yaml` is gone (remove it: it is now a load error).
+- Once every alert is acknowledged, the banner turns quiet (outlined,
+  steady) and names the most urgent caution or warning still active in a
+  system the page doesn't show, instead of disappearing.
+- Tapping a tile acknowledges exactly its alerts (a system tile: all of the
+  system's), named in the tile's `data-ack`; frames no longer carry a tile
+  map.
 
 ## 0.4.1
 
