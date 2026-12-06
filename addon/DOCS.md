@@ -73,7 +73,8 @@ address if `homeassistant.local` doesn't resolve on a device. Open that URL
 in the display's kiosk browser; `http://homeassistant.local:8099/` lists them
 all. An e-paper panel fetches `/display/<id>.png` (or `.qoi`, quicker for
 ESPHome to decode) and presses keys with
-`POST /display/<id>/key/<1-4>`.
+`POST /display/<id>/key/<1-4>`; the repository's `examples/esphome/` has a
+complete ESPHome config for a Seeed reTerminal E1003.
 
 The port is reached directly, not through Home Assistant's sidebar
 (ingress), because kiosks and ESP32 panels can't log in to Home Assistant.

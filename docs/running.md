@@ -115,7 +115,7 @@ device polls for, as PNG or QOI:
 | Route | What it does |
 |---|---|
 | `GET /display/<id>.png` | The current page, at the display's `size`, in the panel's colors only. |
-| `GET /display/<id>.qoi` | The same image as QOI: about three times larger, but an ESP32 decodes it in half the time (2.7 s instead of 5.8 s for 1872×1404), so a key press shows sooner. Prefer it on ESPHome. |
+| `GET /display/<id>.qoi` | The same image as QOI: about three times larger, but far simpler to decode. The ESPHome example below decodes it straight into the panel's framebuffer in about 0.1 s (1872×1404). Prefer it on ESPHome. |
 | `POST /display/<id>/key/<1-4>` | Presses key 1 to 4 (left to right), like the soft keys: what it does depends on the page shown, and the lock applies. |
 
 Both take `?token=...` when `MFD_DISPLAY_TOKEN` is set.
@@ -169,92 +169,60 @@ mfdhome render CONFIG main_floor --states tests/fixtures/electrical_islanded.jso
 
 ### ESPHome example
 
-A sketch for an ESP32 (with PSRAM: a decoded 800×480 frame doesn't fit
-in plain RAM) driving a mono panel with four buttons. Adjust the display
-platform, pins and image `type` (`BINARY` for mono, `GRAYSCALE` for gray
-panels, a color type for six-color panels) to your hardware, and check option
-names against your ESPHome version's `online_image` and `http_request` docs.
+[`examples/esphome/`](../examples/esphome/) has a complete config for a Seeed
+reTerminal E1003 (10.3", 1872×1404, 16 grays, ESP32-S3 with PSRAM, touch and
+three buttons): `mfd-panel.yaml`, and `mfd_framebuffer.h` to save next to
+it. Its display in `displays.yaml`:
 
 ```yaml
-substitutions:
-  mfd: http://mfd.local:8099/display/main_floor
-  token: "?token=CHANGE_ME"        # or "" without MFD_DISPLAY_TOKEN
-
-http_request:
-  timeout: 10s
-
-globals:
-  - id: offline
-    type: bool
-    initial_value: "false"
-
-image:
-  - platform: online_image
-    id: frame
-    url: ${mfd}.qoi${token}
-    format: QOI
-    type: BINARY
-    update_interval: 30s           # poll; the server sends a new image only when due
-    on_download_finished:
-      - lambda: id(offline) = false;
-      - if:
-          condition:
-            lambda: return !cached;    # 304: same image, no redraw
-          then:
-            - component.update: epaper
-    on_error:
-      - lambda: id(offline) = true;
-      - component.update: epaper
-
-font:
-  - file: "gfonts://Roboto Mono"
-    id: small
-    size: 16
-
-display:
-  - platform: waveshare_epaper     # your panel's driver and model
-    id: epaper
-    model: 7.50inV2
-    cs_pin: GPIO15
-    dc_pin: GPIO27
-    busy_pin: GPIO25
-    reset_pin: GPIO26
-    update_interval: never         # redrawn only when the image changes
-    lambda: |-
-      it.image(0, 0, id(frame));
-      if (id(offline)) {
-        it.filled_rectangle(it.get_width() - 100, 0, 100, 26, COLOR_ON);
-        it.print(it.get_width() - 50, 13, id(small), COLOR_OFF, TextAlign::CENTER, "OFFLINE");
-      }
-
-script:
-  - id: press
-    parameters:
-      key: string
-    then:
-      - http_request.post:
-          url: !lambda 'return "${mfd}/key/" + key + "${token}";'
-          on_response:
-            - component.update: frame  # fetch the new page right away
-
-binary_sensor:
-  - platform: gpio
-    pin: {number: GPIO32, mode: INPUT_PULLUP, inverted: true}
-    name: Key 1                    # PREV
-    on_press: {script.execute: {id: press, key: "1"}}
-  - platform: gpio
-    pin: {number: GPIO33, mode: INPUT_PULLUP, inverted: true}
-    name: Key 2                    # ALERTS / ACK / PG UP
-    on_press: {script.execute: {id: press, key: "2"}}
-  - platform: gpio
-    pin: {number: GPIO34, mode: INPUT, inverted: true}   # needs an external pull-up
-    name: Key 3                    # LOCK / PG DN
-    on_press: {script.execute: {id: press, key: "3"}}
-  - platform: gpio
-    pin: {number: GPIO35, mode: INPUT, inverted: true}   # needs an external pull-up
-    name: Key 4                    # NEXT
-    on_press: {script.execute: {id: press, key: "4"}}
+main_floor:
+  theme: eink_gray
+  size: [1872, 1404]
+  home: status
+  pages: [status, electrical, water, hvac, security, network, log]
+  panel: gray16
 ```
+
+A key press reaches the panel in about half a second:
+
+| Step | Time |
+|---|---|
+| Key drawn black (a fast DU update of just that key) | at once |
+| A 0.1 s pause (so that update starts), `POST` the key, fetch the page (rendered ahead) | ~0.25 s |
+| Read the page (60–140 KB) | 15–55 ms |
+| Decode it into the framebuffer | 80–150 ms |
+| Panel redraw | the panel's own (GC16) |
+
+What makes it fast, each measured on the device:
+
+- **No `online_image`.** Through `online_image` and `it.image`, a 1872×1404
+  page takes about 4.5 s: a decoded copy in memory, then drawn pixel by
+  pixel. `mfd::Framebuffer::draw_qoi` decodes the QOI straight into the
+  it8951 driver's 4-bit framebuffer (honoring its mirror and invert
+  settings), writing runs of one gray a byte at a time, and marks the panel
+  for the next update.
+- **The page is read in one go.** `http_request`'s `capture_response` reads
+  only what has arrived at each pass of the main loop (every 16 ms), about
+  200 KB/s. The fetch script instead calls `mfd::read_body` from
+  `on_response`, which reads the whole body at Wi-Fi speed into a reused
+  PSRAM buffer.
+- **Wi-Fi sized for a page.** `network: enable_high_performance` gives a
+  512 KB TCP window but leaves the Wi-Fi driver's receive buffers at their
+  defaults, and pages over about 64 KB then read 3–9 times slower (frames
+  dropped and resent). The `sdkconfig_options` in the example add the
+  buffers ESPHome itself uses for high-performance Wi-Fi, in PSRAM.
+  `power_save_mode: none` keeps the radio awake (the panel is on USB power).
+- **Polls are cheap.** The device fetches every 30 s with the last ETag in
+  `If-None-Match`; an unchanged page is a `304` and nothing is drawn. After
+  a key press it fetches without the ETag, so the whole page comes back and
+  also clears the black key.
+
+The device draws OFFLINE over the page when a fetch fails, and the battery
+voltage and Wi-Fi signal appear in Home Assistant (an alert on the voltage
+notices the panel running on its battery). Other ESPHome panels can reuse
+`mfd::decode_qoi`, which writes any 4-bit framebuffer laid out the same way;
+`tests/test_esphome_decoder.py` builds it with the host's compiler and
+checks it against the server's own images.
 
 A Raspberry Pi (or any other device) uses the same routes: fetch the PNG
 with `If-None-Match`, draw it when the response is `200`, and `POST` a key on

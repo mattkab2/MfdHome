@@ -1,0 +1,239 @@
+# A Seeed reTerminal E1003 (10.3" e-paper, 1872x1404, 16 grays, ESP32-S3) as
+# an mfdhome e-paper display, for ESPHome 2026.11 or later. Put
+# mfd_framebuffer.h next to this file. The matching displays.yaml entry:
+#
+#   main_floor:
+#     theme: eink_gray
+#     size: [1872, 1404]
+#     panel: gray16
+#     ...
+#
+# A key press reaches the panel in about half a second: the server renders
+# the pages the keys lead to ahead of time, the device reads each page in one
+# go and decodes it straight into the panel's framebuffer, and the Wi-Fi is
+# set up to take a whole page in one burst. See "ESPHome example" in
+# docs/running.md.
+substitutions:
+  name: mfd-panel
+  server: http://homeassistant.local:8099   # the add-on (or 'mfdhome serve'); an IP is more reliable
+  display: main_floor                       # the display id in displays.yaml
+  query: ""                                 # "?token=..." if MFD_DISPLAY_TOKEN / display_token is set
+
+esphome:
+  name: ${name}
+  friendly_name: MFD panel
+  includes:
+    - mfd_framebuffer.h               # decodes pages straight onto the panel
+
+esp32:
+  board: seeed_xiao_esp32s3           # as in Seeed's E1003 cookbook
+  framework:
+    type: esp-idf
+    sdkconfig_options:                # Wi-Fi receive buffers to match the 512 KB TCP window below
+      CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM: "16"    # (ESPHome's own high-performance values,
+      CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM: "512"  # which enable_high_performance leaves out):
+      CONFIG_ESP_WIFI_AMPDU_RX_ENABLED: "y"         # with the defaults, pages over ~64 KB read
+      CONFIG_ESP_WIFI_RX_BA_WIN: "32"               # 3-9 times slower (frames dropped, resent)
+
+psram:
+  mode: octal                         # required: the framebuffer and each download live in PSRAM
+  speed: 80MHz                        # decoding writes the 1.3 MB framebuffer in PSRAM
+  ignore_not_found: false             # always fitted; lets the network below size buffers for PSRAM
+network:
+  enable_high_performance: true       # 512 KB TCP window: the server sends a page in one burst
+
+logger:
+  hardware_uart: UART0
+api:
+  encryption:
+    key: !secret mfd_api_key
+ota:
+  - platform: esphome
+    encryption:                       # reuses the API key
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: none               # on USB power: light sleep slows every download
+  use_psram: true                     # the Wi-Fi and lwIP buffers above go in PSRAM
+  on_connect:
+    - script.execute: {id: fetch, fresh: true}
+
+http_request:
+  timeout: 15s
+  buffer_size_rx: 8192                # read a page in 8 KB pieces, not 512 bytes
+
+globals:
+  - id: offline
+    type: bool
+    initial_value: "false"
+  - id: etag                          # the ETag of the page on the panel ("": none yet)
+    type: std::string
+  - id: pressed                       # the key to highlight (1-4); 0: draw the page
+    type: int
+    initial_value: "0"
+
+spi:
+  id: epaper_spi_bus
+  clk_pin: GPIO7
+  mosi_pin: GPIO9
+  miso_pin: GPIO8
+
+interval:
+  - interval: 30s                     # poll; the server sends a new image only when due
+    then:
+      - script.execute: {id: fetch, fresh: false}
+
+font:
+  - file: "gfonts://Roboto Mono"
+    id: small
+    size: 28
+
+display:
+  - platform: it8951
+    id: epaper
+    spi_id: epaper_spi_bus
+    model: seeed-reterminal-e1003
+    update_mode: GC16                 # 16 grays; GC16 and DU are the modes verified on Seeed panels
+    grayscale: true                   # the server already quantizes to the panel's 16 grays
+    full_update_every: 30             # a full clean-up refresh every 30 redraws
+    update_interval: never            # redrawn only when a new image arrives
+    auto_clear_enabled: false         # lets a tap redraw just its key (an area update)
+    transform:                        # ESPHome wants both mirror keys
+      mirror_x: true
+      mirror_y: false
+    lambda: |-
+      if (id(pressed) > 0) {
+        // Tap feedback: only the pressed key's zone is drawn, so only it is refreshed.
+        static const int KEY_X[] = {0, 187, 1498, 1685};
+        it.filled_rectangle(KEY_X[id(pressed) - 1], 1329, 187, 75, Color::BLACK);
+        return;
+      }
+      // The page itself is already in the framebuffer: the fetch script decodes it there.
+      if (id(offline)) {
+        it.filled_rectangle(it.get_width() - 220, 0, 220, 52, Color::BLACK);
+        it.print(it.get_width() - 110, 26, id(small), Color::WHITE, TextAlign::CENTER, "OFFLINE");
+      }
+
+script:
+  - id: fetch                         # fetch the page and draw it if it changed
+    mode: queued                      # a press during a poll fetches again right after it
+    max_runs: 2
+    parameters:
+      fresh: bool                     # download even if unchanged (after a key press)
+    then:
+      - http_request.get:
+          url: ${server}/display/${display}.qoi${query}
+          request_headers:
+            If-None-Match: !lambda 'return fresh ? "" : id(etag).c_str();'
+          collect_headers: [etag]
+          on_response:                # after the headers: the lambda reads the page itself
+            then:
+              - lambda: |-
+                  if (response->status_code == 304)
+                    return;                   // unchanged
+                  uint32_t t0 = millis();
+                  size_t size = 0;
+                  const uint8_t *data = response->status_code == 200 ? mfd::read_body(*response, size) : nullptr;
+                  uint32_t t1 = millis();
+                  if (data != nullptr && mfd::Framebuffer::draw_qoi(*id(epaper), data, size)) {
+                    ESP_LOGD("draw", "page read in %u ms, decoded in %u ms (%u bytes, %d dBm)", (unsigned) (t1 - t0),
+                             (unsigned) (millis() - t1), (unsigned) size, wifi::global_wifi_component->wifi_rssi());
+                    id(etag) = response->get_response_header("etag");
+                    id(offline) = false;
+                    id(epaper)->update();
+                    return;
+                  }
+                  ESP_LOGW("fetch", "HTTP %d, %u bytes: not drawn", response->status_code, (unsigned) size);
+                  id(etag).clear();           // download the whole page next time
+                  if (!id(offline)) {         // draw OFFLINE once, not at every poll
+                    id(offline) = true;
+                    id(epaper)->update();
+                  }
+          on_error:
+            then:
+              - lambda: |-
+                  id(etag).clear();
+                  if (!id(offline)) {
+                    id(offline) = true;
+                    id(epaper)->update();
+                  }
+
+  - id: press
+    mode: queued
+    parameters:
+      key: string
+    then:
+      - lambda: id(pressed) = atoi(key.c_str());
+      - it8951.update:                # fill the key black at once: a fast, flash-free DU update
+          id: epaper
+          mode: DU
+      - lambda: id(pressed) = 0;
+      - delay: 100ms                  # the driver sends it in the background: let it start
+                                      # before reading and decoding the page hold up the loop
+      - http_request.post:
+          url: !lambda 'return "${server}/display/${display}/key/" + key + "${query}";'
+      - script.execute:               # the new page, downloaded whole: it also clears the key
+          id: fetch
+          fresh: true
+
+binary_sensor:
+  - platform: gpio                    # left white: key 1, PREV
+    id: button_left
+    pin: {number: GPIO5, mode: INPUT_PULLUP, inverted: true}
+    on_press: {script.execute: {id: press, key: "1"}}
+  - platform: gpio                    # green: key 2, ALERTS / ACK / PG UP
+    id: button_green
+    pin: {number: GPIO3, mode: INPUT_PULLUP, inverted: true, ignore_strapping_warning: true}
+    on_press: {script.execute: {id: press, key: "2"}}
+  - platform: gpio                    # right white: key 4, NEXT
+    id: button_right
+    pin: {number: GPIO4, mode: INPUT_PULLUP, inverted: true}
+    on_press: {script.execute: {id: press, key: "4"}}
+
+# Battery voltage: GPIO40 connects the battery's 1:2 divider to GPIO1 (GPIO21
+# on the other E10xx models). On USB power the charger holds it at 4.1-4.2 V,
+# so an alert on it notices the panel running on its battery.
+switch:
+  - platform: gpio
+    id: battery_enable
+    pin: GPIO40
+    restore_mode: ALWAYS_ON
+    internal: true
+
+sensor:
+  - platform: adc
+    id: battery_voltage
+    name: Battery voltage
+    pin: GPIO1
+    attenuation: 12db
+    update_interval: 60s
+    accuracy_decimals: 2
+    filters:
+      - multiply: 2.0                 # undo the divider
+      - sliding_window_moving_average: {window_size: 5, send_every: 1}
+  - platform: wifi_signal
+    name: Wi-Fi signal
+    update_interval: 60s
+
+i2c:
+  scl: GPIO20
+  sda: GPIO19
+
+touchscreen:
+  - platform: gt911
+    display: epaper
+    interrupt_pin: GPIO2
+    reset_pin: GPIO48
+    transform:                        # touch isn't mirrored, unlike the image
+      mirror_x: false
+      mirror_y: false
+    on_touch:
+      - lambda: |-
+          // The soft keys: the bottom 75 px (40 of 750 units), two keys at each end.
+          if (touch.y < 1329) return;
+          std::string key;
+          if (touch.x < 187) key = "1";
+          else if (touch.x < 374) key = "2";
+          else if (touch.x >= 1685) key = "4";
+          else if (touch.x >= 1498) key = "3";
+          if (!key.empty()) id(press)->execute(key);

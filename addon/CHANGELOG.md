@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+- An ESPHome example for the Seeed reTerminal E1003 (`examples/esphome/`):
+  it decodes each page straight into the panel's framebuffer and reads it
+  in one go, so a key press reaches the panel in about half a second (over
+  6 s through `online_image`). The example config's `main_floor` display is
+  now that panel (`gray16`, 1872×1404). See "ESPHome example" in
+  `docs/running.md`.
+
 ## 0.4.1
 
 - After each new image, an e-paper display's next pages (the ones PREV,
