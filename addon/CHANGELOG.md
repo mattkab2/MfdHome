@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.1 (unreleased)
+## 0.4.1
 
 - After each new image, an e-paper display's next pages (the ones PREV,
   NEXT and ALERTS would open) are rendered in the background, so the image
