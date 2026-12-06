@@ -1,0 +1,94 @@
+[
+ {
+  "entity_id": "sensor.generator_status",
+  "state": "running",
+  "attributes": {}
+ },
+ {
+  "entity_id": "sensor.generator_power",
+  "state": "7400",
+  "attributes": {
+   "unit_of_measurement": "W",
+   "state_class": "measurement"
+  }
+ },
+ {
+  "entity_id": "sensor.generator_fuel",
+  "state": "62",
+  "attributes": {
+   "unit_of_measurement": "%",
+   "state_class": "measurement"
+  }
+ },
+ {
+  "entity_id": "sensor.ev_charger_status",
+  "state": "charging",
+  "attributes": {}
+ },
+ {
+  "entity_id": "sensor.ev_power",
+  "state": "7200",
+  "attributes": {
+   "unit_of_measurement": "W",
+   "state_class": "measurement"
+  }
+ },
+ {
+  "entity_id": "sensor.ev2_charger_status",
+  "state": "SuspendedEV",
+  "attributes": {}
+ },
+ {
+  "entity_id": "climate.main",
+  "state": "heat",
+  "attributes": {
+   "hvac_action": "heating"
+  }
+ },
+ {
+  "entity_id": "sensor.humidifier_action",
+  "state": "humidifying",
+  "attributes": {}
+ },
+ {
+  "entity_id": "sensor.indoor_humidity",
+  "state": "34",
+  "attributes": {
+   "unit_of_measurement": "%",
+   "state_class": "measurement"
+  }
+ },
+ {
+  "entity_id": "number.humidifier_setpoint",
+  "state": "40",
+  "attributes": {
+   "unit_of_measurement": "%"
+  }
+ },
+ {
+  "entity_id": "sensor.washer_status",
+  "state": "running",
+  "attributes": {}
+ },
+ {
+  "entity_id": "sensor.washer_power",
+  "state": "480",
+  "attributes": {
+   "unit_of_measurement": "W",
+   "state_class": "measurement"
+  }
+ },
+ {
+  "entity_id": "sensor.dryer_power",
+  "state": "3",
+  "attributes": {
+   "unit_of_measurement": "W",
+   "state_class": "measurement"
+  }
+ },
+ {
+  "entity_id": "sensor.dishwasher_status",
+  "state": "error",
+  "attributes": {}
+ }
+]

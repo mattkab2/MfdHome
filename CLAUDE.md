@@ -35,7 +35,8 @@ src/mfdhome/
                # (valve, fittings, vessels, water_heater, outlet), hvac
                # (air handler/furnace, condenser, damper, thermostat), network
                # (router, switch, access point, host, radio), sensor
-               # (sensor, gauge),
+               # (sensor, gauge), equipment (generator, EV charger,
+               # humidifier, appliance),
                # floorplan (rooms, walls, stairs, openings, alarm panel), line,
                # tile.
                # registry.py declares each type's channels, box, ports and

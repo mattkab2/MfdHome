@@ -86,6 +86,10 @@ Any registered symbol type, centered at `at`:
 | `furnace` | `action` | none | `coil`: true adds an AC coil; `heating`: actions that light the burner, default `[heating, on]`; `cooling`: actions that chill the coil, default `[cooling]`; `blowing`: actions that run the blower, default `[heating, cooling, fan, on]` |
 | `air_handler` | `action` | none | as for `furnace` (no burner); `coil` defaults to true |
 | `condenser` | `action`, `power` (numeric) | none | `running`: actions that run the compressor, default `[cooling, on]` |
+| `humidifier` | `action`, `humidity` (numeric), `setpoint` (numeric) | none | `humidifying`: actions that fill the drop, default `[humidifying, on]`; ports `water` (bottom), `duct` (left) |
+| `generator` | `state`, `power` (numeric), `fuel` (numeric) | none | `running`: default `[on, running, exercising]`; port `out` (right, or bottom when vertical) |
+| `ev_charger` | `state`, `power` (numeric) | none | `plugged`: states with a car plugged in (cable drawn), default `[on, connected, plugged, plugged_in, preparing, suspended_ev, suspendedev, suspended_evse, suspendedevse, finishing, charging]`; `charging`: states that fill the plug, default `[charging]`; port `in` (top) |
+| `appliance` | `state`, `power` (numeric) | none | `code`: up to 3 characters (`WSH`, `DRY`, `DW`); `running`: default `[on, running]`; or `threshold`: running while `state` reads above it (bind `state` to a power sensor) |
 | `damper` | `state`, `position` (numeric) | `state` | as for `ball_valve` (`open`, `moving`, `actuated`) |
 | `thermostat` | `temperature` (numeric), `setpoint` (numeric), `action` | `temperature` | `format`: for both temperatures, default `{:.0f}°` |
 | `opening` | `state` | none | `kind`: `door` (default), `window` or `overhead`; `length` (default 36); `swing`: `up`/`left` or `down`/`right`; `hinge`: `start` or `end`; `angle`: degrees, for a diagonal wall; `open`: states that mean open, default `[on, open]` |
@@ -372,7 +376,8 @@ An endpoint `element.port` attaches the line to an element:
   follow the symbol's orientation.
 - Other types add the named ports described with them above: `in`/`out`
   on meters, valves, fittings, tanks and pumps, and ports on combiners, load
-  panels, outlets, water heaters, HVAC cabinets and condensers, and routers.
+  panels, outlets, water heaters, HVAC cabinets, condensers and
+  humidifiers, generators, EV chargers, and routers.
 - Nodes take no port: `to: bus`.
 - Items inside a group can't be connected to; use the group's ports.
 
@@ -534,6 +539,26 @@ FAN, ...), in the active color while equipment runs:
 Room temperatures fit in a group of gauges whose format carries the room
 (`format: "BD1 {:.0f}°"`), so a floor reads as one framed panel that takes
 its coldest room's caution. Ducts are lines tagged `SA` and `RA`.
+
+### Equipment
+
+One inner glyph each, filled while working: `generator` (circle with a sine
+wave), `ev_charger` (upright box with a plug; a cable down from it while
+plugged in), `humidifier` (box with a drop; sits beside the furnace, `duct`
+facing it, a `CW` line from `water`), `appliance` (box with a control strip
+and a code; the whole box fills). An appliance on a smart plug with no state
+of its own runs on a power threshold:
+
+```yaml
+- id: dryer
+  type: appliance
+  at: [260, 420]
+  params: {code: DRY, threshold: 10}       # W; not with `running`
+  bind: {state: sensor.dryer_power, power: sensor.dryer_power}
+  readouts: [{value: power, format: power}]
+```
+
+Faults come from `status` as on any symbol (`map: {error: caution}`).
 
 ### Floorplans
 
