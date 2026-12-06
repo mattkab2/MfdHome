@@ -14,7 +14,7 @@ from mfdhome.layout.route import Port
 from mfdhome.model.binding import Status
 from mfdhome.model.page import Orientation
 from mfdhome.symbols import svg
-from mfdhome.symbols.style import stroke, text_at
+from mfdhome.symbols.style import glyph, stroke, text_at
 from mfdhome.themes.theme import Theme
 
 TANK_WIDTH = 40.0
@@ -88,6 +88,5 @@ def pump(
     else:
         points = ((x - t, y - t), (x - t, y + t), (x + t, y))
     return svg.circle(x, y, PUMP_RADIUS, {"fill": "none", **outline}) + svg.polygon(
-        points,
-        {"fill": theme.color(status) if running else "none", "stroke-linejoin": "round", **outline},
+        points, glyph(running, status, theme)
     )

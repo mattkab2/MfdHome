@@ -7,7 +7,7 @@ from mfdhome.layout.path import Point
 from mfdhome.layout.route import Port
 from mfdhome.model.binding import Status
 from mfdhome.symbols import svg
-from mfdhome.symbols.style import stroke
+from mfdhome.symbols.style import glyph, stroke
 from mfdhome.themes.theme import Theme
 
 WIDTH = 44.0
@@ -70,15 +70,7 @@ def water_heater(x: float, y: float, heating: bool | None, status: Status, theme
     return "".join(
         [
             svg.rect(box.left, box.top, WIDTH, HEIGHT, {"rx": CORNER, "fill": "none", **outline}),
-            svg.element(
-                "path",
-                {
-                    "d": flame_path(x, base),
-                    "fill": theme.color(status) if heating else "none",
-                    "stroke-linejoin": "round",
-                    **outline,
-                },
-            ),
+            svg.element("path", {"d": flame_path(x, base), **glyph(heating, status, theme)}),
             svg.line(x - BURNER_HALF_WIDTH, burner, x + BURNER_HALF_WIDTH, burner, outline),
         ]
     )
