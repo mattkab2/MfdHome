@@ -94,10 +94,12 @@ def band(
     row, column = -1, columns
     for n, system in enumerate(systems):
         views = view.tiles(system, state)
+        if not views:
+            continue
         spare_rows = len(systems) - n <= rows - row - 1
         if column + 1 + len(views) > columns or spare_rows:
             row, column = row + 1, 0
-        if row >= rows or not views:
+        if row >= rows:
             continue
         views = fit(views, columns - column - 1 + (rows - row - 1) * (columns - 1))
         x, y = at(row, column)

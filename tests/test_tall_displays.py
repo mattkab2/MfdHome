@@ -74,6 +74,11 @@ class TestBand:
         assert rows == [603.0, 667.0]
         assert "<polyline" in drawn  # the lead from the plate to the second row
 
+    def test_a_system_without_alerts_takes_no_row(self) -> None:
+        _, shown = band(Box(0, 565, 1000, 705), ("NOPE", "GRID"), view(EMPTY), {}, LCD)
+        assert shown == ("GRID",)
+        assert self.layout(("NOPE", "GRID"))[0] == ("plate", 108.0, 603.0)  # the first row
+
     def test_systems_without_room_are_left_out(self) -> None:
         systems = ("HVAC", "NET", "GRID")
         _, shown = band(Box(0, 565, 1000, 705), systems, view(EMPTY), self.STATE, LCD)
