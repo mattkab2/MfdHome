@@ -1,40 +1,111 @@
-# Roadmap: Water, HVAC and Security pages
+# Roadmap: 1.0
 
-Bring water and HVAC pages to parity with the Electrical page, fold natural gas
-into both, and add a floorplan page for a home security system. Built against
-synthetic fixtures (modelled on Home Assistant integration conventions) until
-the real-house check maps them to real entities.
+**1.0 means friends can install and test it**: people who know the owner and
+talk to them regularly, experienced with Home Assistant and software. Config
+formats may still break after 1.0 (with a changelog note). Docs are complete,
+terse and information-dense, written for that audience.
+
+The previous roadmap (water, HVAC and security pages) is complete; see git
+history for it.
 
 ## Milestones
 
-| | Milestone | Delivers |
+| Release | Milestone | Delivers |
 |---|---|---|
-| M0 | Offline development | `serve --states` / `--scenario` (a scripted timeline of state changes), synthetic fixtures, entity conventions doc |
-| M1 | Shared building blocks | sensor badge symbol, entity-vs-entity comparisons in conditions, line service tags, severity guide |
-| M2 | Water page | smart shutoff, PRV, check valve, backflow preventer, filter/softener, expansion tank, recirculation pump; gas meter and gas lines; example page and scenarios |
-| M4 | Floorplan page | rooms, walls, openings (doors/windows on contact sensors), point sensors, alarm panel badge |
-| M3 | HVAC page | furnace, blower, filter, zone damper, thermostat element (current/setpoint/action); ducts; room temperatures |
-| M5 | Security alerts and log | arming-aware status, zone trouble, logged non-alert events (arm/disarm) |
-| M6 | Integration | new systems on the annunciator, life-safety priority, docs |
+| 0.6 | Alert lifecycle | Severity held on the board (`levels`, `escalate`); `clear:` conditions; `links:` / `requires:` |
+| 0.7 | Page authoring | `route: direct` lines; more built-in symbols |
+| 0.8 | Live config | Reload the config without restarting |
+| 0.9 | Friend-ready | Complete docs; install and config-repo setup for a new house |
+| 1.0 | Release | Friends install it |
+| later | | User-defined glyphs (low priority) |
 
-Order: M0, M1, then M2 and M4 (independent), M3, M5, M6.
+Order: as listed. 0.6 touches the alert state machine three ways, so it is
+designed once, severity first.
 
-**Status: complete.** Every milestone is in, built and tested against
-synthetic fixtures; what remains is queued in CLAUDE.md ("Milestone queue").
+## 0.6 Alert lifecycle
 
-## Settled decisions
+### Severity that changes (`levels`, `escalate`)
 
-- **Media are told apart by service tags** on lines (`CW`, `HW`, `GAS`, `SA`,
-  `RA`), the P&ID way; color and pattern stay reserved for status.
-- **Floorplans are coordinates in page YAML** (rooms, walls, openings), not an
-  imported drawing, so the theme controls every color and weight. A real
-  floorplan lives only in the private config repo.
-- **Life-safety alerts** (smoke, CO, gas, a triggered alarm) sort first in the
-  banner. Preemption stays out.
-- **Non-alert events** (arm/disarm) can be logged alongside alerts.
-- **Displays never control anything**: acknowledging is not disarming or
-  silencing.
+An alert's severity moves from its definition to its state on the board;
+everything that reads severity (color, latching, banner and ACK order, `+N`,
+log) reads the state's.
 
-## Severity guide
+```yaml
+- id: battery
+  system: BATT
+  message: BATTERY
+  short: SOC
+  levels:                               # ranges on one value
+    - {severity: caution, short: LOW, when: [{entity: sensor.soc, le: 25}]}
+    - {severity: warning, short: CRIT, when: [{entity: sensor.soc, le: 10}]}
+  escalate: {after: 30m, to: warning}   # or: raise the severity with time
+```
 
-See "Choosing a severity" in `docs/page-schema.md`.
+- Rising to a higher severity needs a new acknowledgement and logs an
+  ESCALATED row.
+- While unacknowledged, the highest severity reached stays shown (like a
+  latch), even if the value falls back.
+- Advisories never escalate (neither by `levels` nor by `escalate`).
+- `each` instances may take `levels` / `escalate`.
+
+### Separate clear threshold (`clear:`)
+
+Optional condition: once raised, an alert clears only when `clear` holds
+(`gt: 80` raises, `clear: [{entity: ..., lt: 75}]` clears). Without it, an
+alert clears when its condition stops holding, as now. Combines with `for:`.
+
+### Dependencies (`links:`, `requires:`)
+
+```yaml
+links:
+  zwave: {when: [{entity: sensor.zwave_status, eq: ready}]}
+  unifi: {when: [{entity: sensor.kadath_state, eq: connected}]}
+alerts:
+  - id: switch_offline
+    requires: [unifi]
+```
+
+- While a required link is down, the alert is frozen: no raise, no clear,
+  no log rows (as alerts are while Home Assistant is disconnected). Its
+  conditions must hold afresh once the link is back.
+- Frozen tiles keep their last known look.
+- A link going down is an ordinary alert, written like any other.
+- Replaces hand-written "the upstream device is up" conditions.
+
+### Not in the library: time of day
+
+Schedules come from Home Assistant: a Schedule helper
+(`{entity: schedule.night, eq: "on"}`) in an alert's condition. Element
+coloring that depends on time goes through such an alert
+(`status: {alerts: [...]}`). Documented in 0.9; no library change.
+
+## 0.7 Page authoring
+
+- **`route: direct`**: one straight segment between the two ports, diagonal
+  if need be, ignoring port directions. Check labels, the flow harpoon,
+  hatching and no-data wall dots on diagonals.
+- **More built-in symbols** for common house equipment; the list is chosen
+  at the start of the milestone (candidates: sump pump, generator, EV
+  charger, washer/dryer, garage door opener). Same rules as existing
+  symbols: fixed shapes, registry channels and ports, status by theme.
+
+## 0.8 Live config
+
+Reload the config (and the house repo, under the add-on) without restarting:
+the board and history carry over; alerts no longer defined drop, as now.
+
+## 0.9 Friend-ready
+
+- Complete docs, terse: install (add-on repository, standalone image), a new
+  house's config repo and deploy key, the config reference
+  (`page-schema.md`), running and the e-paper example.
+- A starting point for a new house (a minimal config to copy).
+- Time-of-day via Schedule helpers (see 0.6).
+
+## Later
+
+- **User-defined glyphs**: a `glyphs:` library of simple shapes (rect,
+  circle, line, path, text) in a unit box, with ports, a `state` channel and
+  a state map; the renderer applies theme weights, colors and patterns.
+  Glyphs don't contain other glyphs.
+- CLAUDE.md "Future work" items stay unscheduled.
