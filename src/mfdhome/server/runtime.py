@@ -118,7 +118,11 @@ class Runtime:
         if connected:
             alerts = self.config.alerts.alerts
             raised, self.pending = apply_holds(
-                alerts, evaluate_alerts(alerts, self.state), self.board, self.pending, now
+                alerts,
+                evaluate_alerts(alerts, self.state, self.board, now),
+                self.board,
+                self.pending,
+                now,
             )
             changed = self._set_board(step(self.board, alerts, raised, now), now)
             logged, self._logged = state_events(

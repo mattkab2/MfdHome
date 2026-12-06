@@ -244,3 +244,34 @@ def test_level_errors(tmp_path: Path) -> None:
     assert any(m.startswith("alerts[2].levels[0].severity: Input should be") for m in msgs)
     assert any(m.startswith("alerts[3].levels[0].short: tile label 'TWELVE CHARS'") for m in msgs)
     assert any("give 'severity' (or 'levels')" in m for m in msgs)
+
+
+def test_a_caution_escalates_after_its_time(tmp_path: Path) -> None:
+    body = """\
+    systems: {F: {label: F}}
+    alerts:
+      - {id: warm, severity: caution, system: F, message: FREEZER WARM, short: WARM,
+         escalate: 30m, when: [{entity: sensor.freezer, gt: 10}]}
+    """
+    warm = load_levels(tmp_path, body)["warm"]
+    hot = soc("15", "sensor.freezer")
+    board: Board = {"warm": AlertState(Phase.ACTIVE_ACKED, T0)}
+    assert evaluate_alerts([warm], hot, board, at(29)) == {"warm": C}
+    assert evaluate_alerts([warm], hot, board, at(30)) == {"warm": W}  # asks for an ACK again
+    assert evaluate_alerts([warm], soc("5", "sensor.freezer"), board, at(30)) == {}
+    later = step(board, [warm], evaluate_alerts([warm], hot, board, at(30)), at(30))
+    assert later["warm"] == AlertState(Phase.ACTIVE_UNACKED, T0, severity=W)
+
+
+def test_only_a_caution_escalates(tmp_path: Path) -> None:
+    body = """\
+    systems: {F: {label: F}}
+    alerts:
+      - {id: a, severity: warning, system: F, message: A, escalate: 5m, when: []}
+      - {id: b, severity: advisory, system: F, message: B, escalate: 5m, when: []}
+    """
+    with pytest.raises(ConfigError) as info:
+        load_levels(tmp_path, body)
+    msgs = [f"{i.loc}: {i.message}" for i in info.value.issues]
+    assert msgs.count("alerts[0].escalate: only a caution escalates (to a warning)") == 1
+    assert "alerts[1].escalate: only a caution escalates (to a warning)" in msgs

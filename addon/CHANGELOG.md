@@ -9,6 +9,8 @@
   follows its level down. `for:` holds escalations too. The board and
   history record an alert's severity where it differs from its definition's;
   0.5 files load unchanged.
+- **Escalation with time:** `escalate: 30m` makes a caution a warning once
+  it has been active that long.
 
 ## 0.5.0
 

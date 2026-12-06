@@ -945,6 +945,9 @@ and `short`.
 | Its level falls, acknowledged | It follows its level down, silently |
 | It clears, unacknowledged | It latches at the highest severity reached |
 
+A caution can also escalate with time: `escalate: 30m` makes it a warning
+once it has been active that long (from when it was raised).
+
 `for:` holds every change, escalation included: a reading hovering at a
 level's limit doesn't escalate over and over. Parameterized alerts take
 `levels` too (instances fill the levels' conditions, and level labels end

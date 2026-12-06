@@ -510,6 +510,7 @@ class AlertModel(ExprModel):
     message: str
     short: str | None = None
     hold: Duration | None = Field(default=None, alias="for")
+    escalate: Duration | None = None
     life_safety: bool = False
 
     @model_validator(mode="after")

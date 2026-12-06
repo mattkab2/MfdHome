@@ -72,6 +72,7 @@ class AlertDef:
     of its own, sharing ``tile`` with the alert's other instances. An alert
     with ``levels`` is raised at the highest one whose condition holds; then
     ``severity`` is its lowest and ``condition`` holds when any level's does.
+    A caution with ``escalate`` becomes a warning once active that long.
     """
 
     id: str
@@ -84,6 +85,7 @@ class AlertDef:
     short: str = ""
     tile: AlertTile | None = None
     levels: tuple[Level, ...] = ()
+    escalate: timedelta | None = None
 
     @property
     def label(self) -> str:

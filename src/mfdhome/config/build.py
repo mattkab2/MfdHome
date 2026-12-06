@@ -1143,7 +1143,10 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
             a.short or "",
             tile,
             levels,
+            a.escalate,
         )
+        if a.escalate is not None and severity is not Severity.CAUTION:
+            issues.add((*loc, "escalate"), "only a caution escalates (to a warning)")
         labels = [((*loc, "short" if a.short else "message"), alert.label)]
         labels += [((*loc, "levels", j, "short"), lv.short) for j, lv in enumerate(levels)]
         for where, label in labels:

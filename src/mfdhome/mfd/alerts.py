@@ -71,6 +71,7 @@ class AlertState:
 
 
 INACTIVE = AlertState()
+_ACTIVE = (Phase.ACTIVE_UNACKED, Phase.ACTIVE_ACKED)
 
 #: alert id -> state. Missing ids are INACTIVE.
 type Board = Mapping[str, AlertState]
@@ -91,18 +92,29 @@ def _stored(alert: AlertDef, level: Severity) -> Severity | None:
     return None if level is alert.severity else level
 
 
-def evaluate_alerts(alerts: Iterable[AlertDef], state: StateSnapshot) -> dict[str, Severity]:
+def evaluate_alerts(
+    alerts: Iterable[AlertDef],
+    state: StateSnapshot,
+    board: Board = EMPTY_BOARD,
+    now: datetime | None = None,
+) -> dict[str, Severity]:
     """The level of every alert whose condition currently holds: its severity, or
-    with ``levels`` the highest one holding."""
+    with ``levels`` the highest one holding; a warning once an alert with
+    ``escalate`` has been active that long on ``board`` (at ``now``)."""
     ctx = EvalContext(state)
     out = {}
     for alert in alerts:
         if alert.levels:
             held = [lv.severity for lv in alert.levels if holds(lv.condition, ctx)]
-            if held:
-                out[alert.id] = max(held, key=lambda s: s.rank)
-        elif holds(alert.condition, ctx):
-            out[alert.id] = alert.severity
+            level = max(held, key=lambda s: s.rank) if held else None
+        else:
+            level = alert.severity if holds(alert.condition, ctx) else None
+        since = board.get(alert.id, INACTIVE).since
+        active = board.get(alert.id, INACTIVE).phase in _ACTIVE
+        if level and alert.escalate and now and active and since:
+            level = Severity.WARNING if now - since >= alert.escalate else level
+        if level is not None:
+            out[alert.id] = level
     return out
 
 
@@ -115,8 +127,6 @@ def _levels(alerts: Iterable[AlertDef], raised: Collection[str] | Levels) -> Lev
 
 #: alert id -> when its condition started disagreeing with the board (pending a hold).
 type Pending = Mapping[str, datetime]
-
-_ACTIVE = (Phase.ACTIVE_UNACKED, Phase.ACTIVE_ACKED)
 
 
 def apply_holds(
