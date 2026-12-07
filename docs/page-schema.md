@@ -85,10 +85,10 @@ Any registered symbol type, centered at `at`:
 | `outlet` | `state` | none | `label`: up to 5 characters, default `OUT`; `outdoor`: true doubles the back edge; `inlets`: 1 (default) or 2 for hot and cold; `facing`: `right` (default) or `left` |
 | `sensor` | `state` | none | `code`: up to 3 characters drawn inside (`W`, `S`, `CO`, ...); `active`: states that mean tripped, default `[on]` |
 | `gauge` | `value` (numeric) | `value` | `format`: a named format or format string, default `number`; `unit`: replaces the entity's unit |
-| `furnace` | `action` | none | `coil`: true adds an AC coil; `heating`: actions that light the burner, default `[heating, on]`; `cooling`: actions that chill the coil, default `[cooling]`; `blowing`: actions that run the blower, default `[heating, cooling, fan, on]` |
-| `air_handler` | `action` | none | as for `furnace` (no burner); `coil` defaults to true |
-| `condenser` | `action`, `power` (numeric) | none | `running`: actions that run the compressor, default `[cooling, on]` |
-| `humidifier` | `action`, `humidity` (numeric), `setpoint` (numeric) | none | `humidifying`: actions that fill the drop, default `[humidifying, on]`; ports `water` (bottom), `duct` (left) |
+| `furnace` | `action` | none | `coil`: true adds an AC coil; `heating`: actions that light the burner, default `[heating, on]`; `cooling`: actions that chill the coil, default `[cooling]`; `blowing`: actions that run the blower, default `[heating, cooling, fan, on]`; `mirror`: true swaps the sides (return on the right, refrigerant and gas on the left) |
+| `air_handler` | `action` | none | as for `furnace` (no burner); `coil` defaults to true; `mirror` likewise |
+| `condenser` | `action`, `power` (numeric) | none | `running`: actions that run the compressor, default `[cooling, on]`; `mirror`: true puts the `refrigerant` port on the right |
+| `humidifier` | `action`, `humidity` (numeric), `setpoint` (numeric) | none | `humidifying`: actions that fill the drop, default `[humidifying, on]`; ports `water` (bottom), `duct` (left; right with `mirror: true`) |
 | `generator` | `state`, `power` (numeric), `fuel` (numeric) | none | `running`: default `[on, running, exercising]`; port `out` (right, or bottom when vertical) |
 | `ev_charger` | `state`, `power` (numeric) | none | `plugged`: states with a car plugged in (cable drawn), default `[on, connected, plugged, plugged_in, preparing, suspended_ev, suspendedev, suspended_evse, suspendedevse, finishing, charging]`; `charging`: states that fill the plug, default `[charging]`; port `in` (top) |
 | `appliance` | `state`, `power` (numeric) | none | `code`: up to 3 characters (`WSH`, `DRY`, `DW`); `running`: default `[on, running]`; or `threshold`: running while `state` reads above it (bind `state` to a power sensor) |
@@ -517,10 +517,12 @@ and a coil only with `coil: true`. Bind `action` to the thermostat's
 `hvac_action` attribute: the coil is filled while cooling, the fan while the
 blower runs and the flame while heating. Ports: `supply` (top), `return`
 (left, at the blower), `refrigerant` (right, at the coil) and `gas` (right,
-at the burner), each only where the cabinet has that section. A `condenser`
-is the outdoor AC unit, its fan seen from above, filled while the compressor
-runs; its `refrigerant` port faces the air handler (a plain line tagged
-`REF`). Bind `power` to the condenser's measured draw (a smart circuit, say)
+at the burner), each only where the cabinet has that section; `mirror: true`
+swaps left and right, for a system on the left of a page with its condenser
+and gas outside it. A `condenser` is the outdoor AC unit, its fan seen from
+above, filled while the compressor runs; its `refrigerant` port (left, or
+right with `mirror: true`) faces the air handler (a plain line tagged
+`REF`). The glyphs are symmetric: mirroring moves only the ports. Bind `power` to the condenser's measured draw (a smart circuit, say)
 to show it as a readout. A `damper` is a blade on a
 pivot in a duct: along the flow when open, across it when closed, diagonal
 while moving; `actuated: true` marks a motorized zone damper. A `thermostat`

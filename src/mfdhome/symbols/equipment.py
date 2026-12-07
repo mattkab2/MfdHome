@@ -123,7 +123,7 @@ def humidifier_box(x: float, y: float) -> Box:
 
 def humidifier_ports(x: float, y: float) -> dict[str, Port]:
     """Its water supply (``water``) underneath and the duct it feeds (``duct``) on the
-    left, toward the furnace."""
+    left, toward the furnace (the right, mirrored)."""
     half = HUMIDIFIER_SIZE / 2
     return {
         "water": Port((x, y + half), (0.0, 1.0)),

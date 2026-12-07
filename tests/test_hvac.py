@@ -86,6 +86,27 @@ class TestCabinets:
             "refrigerant": Port((132, 80), right),
         }
 
+    def test_mirror_swaps_the_sides(self) -> None:
+        def port(type_name: str, name: str, **params: object) -> Port:
+            spec = get_symbol(type_name)
+            return find_port(
+                SymbolElement("c", type_name, (100, 100), params=spec.params(params)), name
+            )
+
+        up, left, right = (0.0, -1.0), (-1.0, 0.0), (1.0, 0.0)
+        assert port("furnace", "supply", coil=True, mirror=True) == Port((100, 46), up)
+        assert port("furnace", "return", coil=True, mirror=True) == Port((132, 94), right)
+        assert port("furnace", "refrigerant", coil=True, mirror=True) == Port((68, 62), left)
+        assert port("furnace", "gas", mirror=True) == Port((68, 120), left)
+        assert port("air_handler", "return", mirror=True) == Port((132, 112), right)
+        assert port("condenser", "refrigerant", mirror=True) == Port((132, 100), right)
+        assert port("humidifier", "duct", mirror=True) == Port((120, 100), right)
+        assert port("humidifier", "water", mirror=True) == Port((100, 120), (0.0, 1.0))
+        # the glyph itself is symmetric: mirroring draws the same
+        assert cabinet("furnace", "heating", {"mirror": True}) == cabinet("furnace", "heating")
+        with pytest.raises(ValueError, match="'mirror' must be true or false"):
+            get_symbol("condenser").params({"mirror": "yes"})
+
     def test_condenser_fan_while_the_compressor_runs(self) -> None:
         assert filled(cabinet("condenser", "cooling"), "circle")
         assert not filled(cabinet("condenser", "heating"), "circle")

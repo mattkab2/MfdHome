@@ -230,6 +230,45 @@ def _state_list_params(name: str, default: frozenset[str]) -> ParamsValidator:
     return _state_lists(**{name: default})
 
 
+def _mirrorable(validate: ParamsValidator) -> ParamsValidator:
+    """``validate`` plus ``mirror``: true flips the symbol left to right. Its glyph is
+    symmetric, so only its ports move (see ``_mirrored``)."""
+
+    def wrapped(raw: Mapping[str, object]) -> Mapping[str, object]:
+        mirror = raw.get("mirror", False)
+        if not isinstance(mirror, bool):
+            raise ValueError("'mirror' must be true or false")
+        return {**validate({k: v for k, v in raw.items() if k != "mirror"}), "mirror": mirror}
+
+    return wrapped
+
+
+def _flipped(port: PortFn) -> PortFn:
+    """``port`` reflected across the vertical line through the symbol's center."""
+
+    def flipped(at: Point, orientation: Orientation) -> Port:
+        p = port(at, orientation)
+        x, y = p.point
+        direction = None if p.direction is None else (0.0 - p.direction[0], p.direction[1])
+        return Port((2 * at[0] - x, y), direction)
+
+    return flipped
+
+
+def _mirrored(
+    ports: Callable[[Mapping[str, object]], Mapping[str, PortFn]],
+) -> Callable[[Mapping[str, object]], Mapping[str, PortFn]]:
+    """Ports for a mirrorable symbol: ``ports(params)``, flipped when ``mirror``."""
+
+    def for_params(params: Mapping[str, object]) -> Mapping[str, PortFn]:
+        named = ports(params)
+        if params.get("mirror") is not True:
+            return named
+        return {name: _flipped(port) for name, port in named.items()}
+
+    return for_params
+
+
 def _in_states(
     inp: SymbolInput, param: str, default: frozenset[str], channel: str = "state"
 ) -> bool | None:
@@ -745,8 +784,8 @@ def _cabinet_spec(type_name: str, burner: bool, coil: bool) -> SymbolSpec:
         primary="action",
         box=lambda at, _orientation: default.box(*at),
         draw=_draw_cabinet,
-        params=validate,
-        ports_for=_cabinet_ports,
+        params=_mirrorable(validate),
+        ports_for=_mirrored(_cabinet_ports),
         box_for=lambda at, _orientation, params: _cabinet(params).box(*at),
     )
 
@@ -998,8 +1037,8 @@ REGISTRY: Mapping[str, SymbolSpec] = {
             inp.status,
             theme,
         ),
-        params=_state_list_params("humidifying", DEFAULT_HUMIDIFYING_ACTIONS),
-        ports=_named_ports(lambda at: humidifier_ports(*at)),
+        params=_mirrorable(_state_list_params("humidifying", DEFAULT_HUMIDIFYING_ACTIONS)),
+        ports_for=_mirrored(lambda _params: _named_ports(lambda at: humidifier_ports(*at))),
     ),
     "appliance": SymbolSpec(
         type="appliance",
@@ -1072,8 +1111,10 @@ REGISTRY: Mapping[str, SymbolSpec] = {
         numeric=frozenset({"power"}),
         box=lambda at, _orientation: condenser_box(*at),
         draw=_draw_condenser,
-        params=_state_list_params("running", DEFAULT_COMPRESSOR_ACTIONS),
-        ports={"refrigerant": lambda at, _orientation: condenser_port(*at)},
+        params=_mirrorable(_state_list_params("running", DEFAULT_COMPRESSOR_ACTIONS)),
+        ports_for=_mirrored(
+            lambda _params: {"refrigerant": lambda at, _orientation: condenser_port(*at)}
+        ),
     ),
     "damper": SymbolSpec(
         type="damper",
