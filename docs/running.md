@@ -114,6 +114,31 @@ mfdhome serve CONFIG --port 8099 --board var/board.json
   panels get a new image at their next poll. A config that doesn't load is
   logged and the previous one stays in service.
 
+## Standalone image
+
+For Home Assistant in plain Docker, or another host. Build it from this
+repository (the add-on builds `addon/Dockerfile` instead):
+
+```bash
+podman build -t mfdhome .           # or docker
+podman run -p 8099:8099 -e TZ=America/New_York \
+    -e HA_URL=http://192.168.1.10:8123 -e HA_TOKEN=... \
+    -v ./house/config:/config:ro -v mfdhome-data:/data mfdhome
+```
+
+| Mount / variable | Use |
+|---|---|
+| `/config` | The house config (`defs.yaml`, `alerts.yaml`, `displays.yaml`, `pages/`), reloaded when it changes |
+| `/data` | `board.json` and `history.jsonl` |
+| `TZ` | Time zone of the e-paper stamp and the log (default UTC) |
+| `HA_URL`, `HA_TOKEN` | Home Assistant; give an address, since `homeassistant.local` (mDNS) usually doesn't resolve in a container |
+| `MFD_DISPLAY_TOKEN` | Optional display token |
+
+The image runs `mfdhome addon`: a `/data/options.json` with the add-on's
+options (`config_repo`, `deploy_key`, `config_poll`, ...) makes it clone and
+pull the config repository into `/config/house` as the add-on does (mount
+`/config` writable then).
+
 ## E-paper displays
 
 A display with a `panel` in `displays.yaml` is served as an image that the
