@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.0 (unreleased)
+## 0.8.0
 
 - **Live config reload:** the server reloads the config once its files
   change, without a restart: alerts, acknowledgements, history, holds,
