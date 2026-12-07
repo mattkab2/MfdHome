@@ -626,6 +626,7 @@ their own: they connect through the group, which has ports like a symbol.
   at: [348, 30]                      # top-left of the group's box
   layout: {grid: {columns: 6, gap: 8, padding: 12}}
   frame: outline                     # or none
+  over_lines: true                   # drawn above every line (default)
   name: {text: SOLAR, anchor: left}
   channels:                          # derived from the items
     power: {sum: power}              # sum | min | max of an item channel
@@ -651,7 +652,9 @@ their own: they connect through the group, which has ports like a symbol.
   channels can raise it, for example "caution when 2 or more panels are
   offline".
 - **Frame:** dim when the group is normal, in the status color otherwise, and
-  dotted when unavailable.
+  dotted when unavailable. It's drawn above every line (`over_lines: false`
+  puts it beneath them), so a line crossing a frame passes under it: route a
+  line through the gap between two items to carry it past a group.
 
 ### Enclosures
 
@@ -666,6 +669,7 @@ connections, which cross the frame.
   contains: [grid_relay, ac_main, ac_aux]   # top-level symbols, groups, tiles or nodes
   padding: 12                               # frame to the members' boxes (default 12)
   name: GATEWAY                             # above the frame by default
+  over_lines: false                         # pipes cross over the frame (default)
 ```
 
 - The frame is sized at load time to its members' boxes plus `padding`.
@@ -674,7 +678,8 @@ connections, which cross the frame.
   floorplan walls, so it shows on paper too); otherwise it's drawn like a
   group's frame, in the status color.
 - It has no channels or ports: lines connect to the members inside it. Pipes
-  are drawn over the frame where they cross it.
+  are drawn over the frame where they cross it; `over_lines: true` draws the
+  frame over them instead, like a group's.
 
 ## Names and readouts
 

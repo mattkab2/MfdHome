@@ -561,6 +561,7 @@ class _ElementBuilder:
             channels=derived,
             status=self.status(model.status, "", bound, (*loc, "status")),
             readouts=self.readouts(model.readouts, bound, (*loc, "readouts")),
+            over_lines=model.over_lines,
         )
 
     def derived(
@@ -615,7 +616,9 @@ class _ElementBuilder:
                 if (enc := validate(EnclosureModel, raw, loc, self.issues)) is not None:
                     self.paddings[enc.id] = enc.padding
                     name = self.name(enc.name, (*loc, "name"))
-                    built = EnclosureElement(enc.id, tuple(enc.contains), name=name)
+                    built = EnclosureElement(
+                        enc.id, tuple(enc.contains), name=name, over_lines=enc.over_lines
+                    )
             case "alert_log":
                 if (log := validate(LogModel, raw, loc, self.issues)) is not None:
                     for i, system in enumerate(log.systems):

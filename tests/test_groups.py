@@ -277,3 +277,17 @@ def test_frameless_group_draws_no_frame(tmp_path: Path) -> None:
     assert isinstance(array, GroupElement)
     bare = render_element(replace(array, frame=Frame.NONE), {}, LCD)
     assert bare.startswith('<g id="array"><g id="array.p1">')
+
+
+def test_frame_draws_over_lines_unless_told_otherwise(tmp_path: Path) -> None:
+    from mfdhome.render import render_page
+    from mfdhome.themes import Target
+
+    crossing = ARRAY + "- {id: duct, type: line, from: [50, 80], to: [400, 80]}\n"
+
+    def order(elements: str) -> bool:
+        svg = render_page(load_page(page(tmp_path, elements)), {}, LCD, Target("t", 1000, 600))
+        return svg.index('<g id="duct">') < svg.index('<g id="array">')
+
+    assert order(crossing)  # the line passes under the frame
+    assert not order(crossing.replace("  type: group\n", "  type: group\n  over_lines: false\n"))
