@@ -22,7 +22,8 @@ never reaches a display's browser.
 
 Keep your house's config (`defs.yaml`, `alerts.yaml`, `displays.yaml`,
 `pages/`) in its own private repository. Point the commands at it with a path
-argument or `MFD_CONFIG`. `examples/config/` is a complete starting point.
+argument or `MFD_CONFIG`. Start one from `examples/starter/`:
+[new-house.md](new-house.md).
 
 ## Commands
 
