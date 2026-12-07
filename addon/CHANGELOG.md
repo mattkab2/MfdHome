@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.10.0
+
+- **Mirrored HVAC symbols:** `furnace`, `air_handler`, `condenser` and
+  `humidifier` take `mirror: true`, swapping their sides (return air on the
+  right, refrigerant and gas on the left), so a system on the left of a
+  page keeps its condenser and gas outside it.
+- **Humidifier:** air ports `in` (left) and `out` (right) replace `duct`
+  (use `in` where `duct` was), so it sits inline in a duct, upstream of a
+  filter say; a `panel` channel takes its water panel's remaining life (%)
+  for a readout, like a filter's.
+- **Frames over lines:** group frames now draw above every line, so a line
+  crossing a frame passes under it (a duct between a floor's gauges).
+  Enclosure frames stay beneath the pipes entering the cabinet.
+  `over_lines` switches either. Pages look the same unless a line crosses
+  a group's frame.
+
 ## 0.9.0
 
 - **Docs for a new house:** `docs/new-house.md` walks from install (a
