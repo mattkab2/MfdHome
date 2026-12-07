@@ -57,11 +57,16 @@ read-only **deploy key**:
 | `config_path` | The folder holding the config inside the repository. Leave it empty if the files are at the top of the repository. |
 | `deploy_key` | The private key, for a private repository. |
 | `display_token` | Optional. Every display URL then needs `?token=<value>`. |
+| `config_poll` | How often to pull the branch while running (`90s`, `5m`, `1h`; default `5m`; `0`: only at start). |
 
-**Updating:** push your config changes, then restart the add-on. Each start
-fetches the branch again and discards any edits made on the device. If the
-fetch fails (GitHub down, say), the add-on serves the last copy it has and
-logs a warning. It won't start only when there's no copy at all.
+**Updating:** push your config changes. The add-on pulls the branch every
+`config_poll` and reloads the config once its files change: displays keep
+their page, alerts, acknowledgements and history; browsers reload the page.
+A config that doesn't load is logged (with its errors) and the add-on keeps
+serving the previous one. Pulls discard edits made on the device. A failed
+pull (no network, GitHub down) keeps the current copy, logs one warning per
+outage and retries at the next poll. A restart pulls too; the add-on won't
+start only when there's no copy at all, or when the config doesn't load.
 
 Before pushing, check the config on your computer with `mfdhome check`.
 

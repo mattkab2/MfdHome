@@ -106,6 +106,12 @@ mfdhome serve CONFIG --port 8099 --board var/board.json
   own connection to the server is down. Alerts are frozen while Home
   Assistant is unreachable, so a network blip doesn't raise or clear
   anything; the history records the connection being lost and restored.
+- **Config reload:** the server checks the config's files every 30 s and
+  reloads once they've changed and held still for a check. The board,
+  history, holds, averaging samples and each display's page and lock carry
+  over (for what's still defined); browsers reload the page, and e-paper
+  panels get a new image at their next poll. A config that doesn't load is
+  logged and the previous one stays in service.
 
 ## E-paper displays
 

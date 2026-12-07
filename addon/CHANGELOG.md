@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0 (unreleased)
+
+- **Live config reload:** the server reloads the config once its files
+  change, without a restart: alerts, acknowledgements, history, holds,
+  averages and each display's page and lock carry over; browsers reload
+  the page and e-paper panels redraw at their next poll. A config that
+  doesn't load is logged and the previous one keeps serving.
+- **Add-on:** pulls the config repository every `config_poll` (new option,
+  default `5m`; `0`: only at start). A failed pull keeps the current copy,
+  warns once per outage and retries; git and ssh time out instead of
+  hanging.
+
 ## 0.7.1
 
 - **Stale groups:** `stale_after` `groups` make one device's entities stale
