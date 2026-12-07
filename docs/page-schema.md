@@ -1051,6 +1051,27 @@ system, with no severity mark, kept as long as alert history. The first
 state seen after starting only sets a baseline, so restarts log nothing, and
 nothing is compared while Home Assistant is disconnected.
 
+### Time of day
+
+mfdhome reads no clock for conditions: schedules come from Home Assistant. A
+Schedule helper (on during its blocks) or a Times of the Day binary sensor
+goes in the condition like any entity:
+
+```yaml
+- id: garage_open_at_night
+  severity: caution
+  system: SEC
+  message: GARAGE OPEN AT NIGHT
+  short: GARAGE
+  for: 10m
+  when:
+    - {entity: cover.garage_door, eq: open}
+    - {entity: schedule.night, eq: "on"}
+```
+
+An element colored by time does it through such an alert:
+`status: {alerts: [garage_open_at_night]}`.
+
 ### Choosing a severity
 
 A **warning** is a hazard to people or property happening now. A **caution**
