@@ -100,11 +100,12 @@ logged and the old one keeps serving; a failed pull warns once per outage.
 
 ## 0.9 Friend-ready
 
-- Complete docs, terse: install (add-on repository, standalone image), a new
-  house's config repo and deploy key, the config reference
-  (`page-schema.md`), running and the e-paper example.
-- A starting point for a new house (a minimal config to copy).
-- Time-of-day via Schedule helpers (see 0.6).
+- `docs/new-house.md`: install from a release tag, copy `examples/starter/`
+  (minimal, runs offline), dump and bind entities, check, deploy.
+- Standalone image documented in `running.md`; time of day via Schedule
+  helpers in `page-schema.md`; releasing in `docs/releasing.md`.
+- Docs checked against the code; `tests/test_docs.py` keeps every config
+  key, symbol and channel in the reference.
 
 ## Later
 

@@ -1,8 +1,8 @@
 # Entity conventions
 
 The example config and the synthetic fixtures follow how Home Assistant
-integrations usually expose each kind of equipment. When the real house is
-connected, map its entities onto these shapes (`mfdhome check CONFIG --ha`
+integrations usually expose each kind of equipment. Map your house's
+entities onto these shapes (`mfdhome check CONFIG --ha`
 lists anything missing); the pages and alerts shouldn't need redesigning.
 
 Bindings can read an attribute (`{entity: ..., attribute: ...}`), fix a sign or

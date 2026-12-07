@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.0 (unreleased)
+
+- **Docs for a new house:** `docs/new-house.md` walks from install (a
+  release tag via pipx) through the starter config, your entities, offline
+  checks and deployment. `examples/starter/` is a minimal config to copy,
+  with states to run it without Home Assistant.
+- The standalone image (mounts, variables, pulling a repository via
+  `options.json`) is documented in `running.md`; time of day through
+  Schedule helpers in `page-schema.md`; releasing in `docs/releasing.md`.
+- Docs corrected against the code (anchor names, element types, stale
+  limits on steady values). The example house groups its battery's stale
+  limits instead of a house-wide default.
+
 ## 0.8.0
 
 - **Live config reload:** the server reloads the config once its files

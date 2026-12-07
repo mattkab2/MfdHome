@@ -35,53 +35,19 @@ no Home Assistant needed.
 
 ## Documentation
 
-- [docs/running.md](docs/running.md): the commands, connecting to Home Assistant, and serving displays
-- [docs/page-schema.md](docs/page-schema.md): the page, alert and display file formats
-- [docs/entities.md](docs/entities.md): the Home Assistant entities the examples expect
-- [addon/DOCS.md](addon/DOCS.md): installing as a Home Assistant add-on; the [Dockerfile](Dockerfile) header covers running the image on its own
+| Doc | For |
+|---|---|
+| [docs/new-house.md](docs/new-house.md) | Starting your house's config: the starter, your entities, checking offline, deploying |
+| [addon/DOCS.md](addon/DOCS.md) | Installing the Home Assistant add-on: repository, deploy key, options |
+| [docs/page-schema.md](docs/page-schema.md) | The config reference: pages, symbols, lines, status, alerts, displays |
+| [docs/running.md](docs/running.md) | Commands, serving displays, the standalone image, e-paper panels (ESPHome example) |
+| [docs/entities.md](docs/entities.md) | Entity conventions the examples follow (signs, units) |
+| [addon/CHANGELOG.md](addon/CHANGELOG.md) | What changed per release, including config format changes |
+| [docs/releasing.md](docs/releasing.md) | Maintainers: cutting a release |
 
-Keep your own house's configuration in a separate repository; `examples/` is a
-generic starting point.
-
-## Releasing and updating the add-on
-
-The add-on never runs `develop` or `main` directly. Home Assistant sees the
-version in `addon/config.yaml` on `main`, and the Supervisor builds the release
-tagged `v<version>` on the device. Library work collects on `develop` (pull
-requests only) until a release.
-
-1. **Bump.** On a `release/<version>` branch off `develop`, set the version in
-   four places: `pyproject.toml`, `addon/config.yaml`, `BUILD_VERSION` in
-   `addon/Dockerfile`, and the heading in `addon/CHANGELOG.md` (drop
-   "unreleased"). Run `poetry run pytest`, `poetry run ruff check .` and
-   `poetry run mypy src`.
-2. **Merge.** Open a pull request from the release branch into `main` and merge
-   it with a merge commit. Open a second one into `develop`, so both branches
-   carry the bump.
-3. **Tag the merge commit on `main`,** straight away, because the Supervisor
-   clones the tag as soon as an update is started:
-
-   ```bash
-   git fetch origin
-   git tag -a v<version> -m "mfdhome <version>" origin/main
-   git push origin v<version>
-   ```
-
-4. **Update in Home Assistant.** Go to **Settings → Apps → App store**, open
-   the **⋮** menu and choose **Check for updates**. Then open **MFD Home** and
-   choose **Update**. The image rebuilds on the device, which takes a few
-   minutes on a Raspberry Pi 5. The add-on then restarts and pulls the house
-   config again.
-5. **Check it.** Read the add-on's **Log** tab, then open
-   `http://homeassistant.local:8099/`.
-
-If a release changes the config format (the changelog says so), the old add-on
-rejects the new format and the new one rejects the old. So update the add-on
-first, then push the config changes and restart the add-on. The displays are
-blank between the two steps.
-
-Merge only releases into `main`. Anything else merged there reaches the
-device at the next release without having gone through `develop`.
+Keep your own house's configuration in a separate repository:
+`examples/starter/` is the minimal one to copy, `examples/config/` a full
+example house.
 
 ## License
 

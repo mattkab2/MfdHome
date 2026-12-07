@@ -20,7 +20,8 @@ line and location, for example:
 pages/electrical.yaml:23: elements[3].bind.voltage: unknown channel 'voltage' for breaker; expected: state
 ```
 
-`examples/config/` is a complete working example.
+`examples/starter/` is a minimal config to copy ([new-house.md](new-house.md));
+`examples/config/` a complete example house.
 
 ## Page
 
@@ -40,8 +41,9 @@ displays").
 
 ## Elements
 
-Every element has an `id` (unique on the page) and a `type`. The kinds are
-symbols, lines, nodes, text, annunciator tiles and groups.
+Every element has an `id` (unique on the page) and a `type`: a symbol type
+(below), `line`, `node`, `text`, `tile`, `tile_grid`, `group`, `enclosure`,
+`alert_log`, `alert_panel`, or a floorplan `room` or `wall`.
 
 ### Symbols
 
@@ -208,7 +210,7 @@ A binding can correct an entity's numbers as they're read:
 ```yaml
 bind:
   rate: {entity: sensor.grid_power, scale: -1}           # inverter reports export as positive
-  level: {entity: sensor.battery_kw, scale: 1000, unit: W}  # kW sensor shown in W
+  power: {entity: sensor.battery_kw, scale: 1000, unit: W}  # kW sensor shown in W
 ```
 
 `scale` multiplies numeric values; non-numeric states pass through unchanged.
@@ -730,7 +732,7 @@ Defaults:
 - On lines, labels attach to a point on the path at `along` (0 = first point,
   1 = last, default 0.5). They go `top` on horizontal segments and `right`
   on vertical ones; on a slanted segment they take the corner on the open
-  side, clear of the line: `top_right` of a falling line, `top_left` of a
+  side, clear of the line: `top-right` of a falling line, `top-left` of a
   rising one (a two-way line's other direction: the opposite corner).
 
 ## Status
@@ -817,7 +819,7 @@ averaging:                   # house-wide; see "Displays"
   entities: {sensor.battery_soc: false}
 
 stale_after:                 # house-wide; only in defs.yaml, not page-local defs
-  default: 15m               # 90, "90s", "15m", "1h"
+  default: 15m               # every entity (90, "90s", "15m", "1h"); see below before using
   entities:
     sensor.wind_speed: 1h
   groups:                    # one device: stale only once none of it has reported
@@ -844,7 +846,8 @@ conditions:
 
 An entity not reported for longer than its `stale_after` limit is treated as
 unavailable (dotted), so the page never shows an old value as if it were
-current. Entities without a limit never go stale. The server sees reports of
+current. Entities without a limit never go stale, so a `default` suits only a
+house whose every entity changes often. The server sees reports of
 an unchanged value only when it (re)connects: after that, Home Assistant
 sends changes only, so a limit on its own really means "unchanged for". A
 value that can hold steady (a battery's charge, a load at 0 W) belongs in a
@@ -1051,6 +1054,27 @@ system, with no severity mark, kept as long as alert history. The first
 state seen after starting only sets a baseline, so restarts log nothing, and
 nothing is compared while Home Assistant is disconnected.
 
+### Time of day
+
+mfdhome reads no clock for conditions: schedules come from Home Assistant. A
+Schedule helper (on during its blocks) or a Times of the Day binary sensor
+goes in the condition like any entity:
+
+```yaml
+- id: garage_open_at_night
+  severity: caution
+  system: SEC
+  message: GARAGE OPEN AT NIGHT
+  short: GARAGE
+  for: 10m
+  when:
+    - {entity: cover.garage_door, eq: open}
+    - {entity: schedule.night, eq: "on"}
+```
+
+An element colored by time does it through such an alert:
+`status: {alerts: [garage_open_at_night]}`.
+
 ### Choosing a severity
 
 A **warning** is a hazard to people or property happening now. A **caution**
@@ -1110,7 +1134,7 @@ row while rows remain for the rest; after that, a short one shares a row if
 it fits whole, and a long one wraps under its own tiles, a line leading from
 its plate. A page without `annunciator` (the alerts page, the log) has no
 band. A display that's only slightly taller (less than a tile row's worth),
-or wider, shows the page centered with margins, as before.
+or wider, shows the page centered with margins.
 
 A display with an averaging window shows each measurement averaged over
 the window ending now, instead of its latest reading: a slow display isn't
@@ -1162,9 +1186,10 @@ can be acknowledged by tapping the banner or a tile.
 
 ### E-paper panels
 
-A display with a `panel` is an e-paper device that fetches PNG snapshots
-instead of a live page (see `docs/running.md`). The PNG is the display's
-`size` and uses only the panel's colors, without dithering:
+A display with a `panel` is an e-paper device that fetches PNG or QOI
+snapshots instead of a live page (see [running.md](running.md#e-paper-displays)).
+The image is the display's `size` and uses only the panel's colors, without
+dithering:
 
 | Panel | Colors | Theme |
 |---|---|---|

@@ -1,0 +1,9 @@
+# The home page: every alert as a tile under its system's plate. Pages are
+# drawn on a 1000 x 600 canvas; keep the bottom 40 units clear (banner, keys).
+page: status
+title: Status
+canvas: {width: 1000, height: 600}
+
+elements:
+  - {id: title, type: text, at: [80, 30], text: STATUS}
+  - {id: alerts, type: alert_panel, at: [30, 54], size: [940, 502], systems: [GRID, BATT]}

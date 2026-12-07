@@ -2,8 +2,11 @@
 
 ## Setup
 
+From a release (what a house config needs), or from a clone (development):
+
 ```bash
-poetry install
+pipx install "git+https://github.com/mattkab2/MfdHome@v<version>"
+poetry install && poetry run mfdhome ...
 ```
 
 Home Assistant access comes from `HA_URL` and `HA_TOKEN` (a long-lived access
@@ -22,7 +25,8 @@ never reaches a display's browser.
 
 Keep your house's config (`defs.yaml`, `alerts.yaml`, `displays.yaml`,
 `pages/`) in its own private repository. Point the commands at it with a path
-argument or `MFD_CONFIG`. `examples/config/` is a complete starting point.
+argument or `MFD_CONFIG`. Start one from `examples/starter/`:
+[new-house.md](new-house.md).
 
 ## Commands
 
@@ -101,7 +105,8 @@ mfdhome serve CONFIG --port 8099 --board var/board.json
   again. A display with one page (like the mirror) has no keys.
 - **Live behavior:** displays update within a fraction of a second of a
   change in Home Assistant. Data that stops arriving goes dotted after its
-  `stale_after` limit. If Home Assistant is unreachable, everything shows as
+  `stale_after` limit (steady values need a stale group: see Defs in
+  page-schema.md). If Home Assistant is unreachable, everything shows as
   unavailable until it reconnects, and the display shows "OFFLINE" while its
   own connection to the server is down. Alerts are frozen while Home
   Assistant is unreachable, so a network blip doesn't raise or clear
@@ -112,6 +117,31 @@ mfdhome serve CONFIG --port 8099 --board var/board.json
   over (for what's still defined); browsers reload the page, and e-paper
   panels get a new image at their next poll. A config that doesn't load is
   logged and the previous one stays in service.
+
+## Standalone image
+
+For Home Assistant in plain Docker, or another host. Build it from this
+repository (the add-on builds `addon/Dockerfile` instead):
+
+```bash
+podman build -t mfdhome .           # or docker
+podman run -p 8099:8099 -e TZ=America/New_York \
+    -e HA_URL=http://192.168.1.10:8123 -e HA_TOKEN=... \
+    -v ./house/config:/config:ro -v mfdhome-data:/data mfdhome
+```
+
+| Mount / variable | Use |
+|---|---|
+| `/config` | The house config (`defs.yaml`, `alerts.yaml`, `displays.yaml`, `pages/`), reloaded when it changes |
+| `/data` | `board.json` and `history.jsonl` |
+| `TZ` | Time zone of the e-paper stamp and the log (default UTC) |
+| `HA_URL`, `HA_TOKEN` | Home Assistant; give an address, since `homeassistant.local` (mDNS) usually doesn't resolve in a container |
+| `MFD_DISPLAY_TOKEN` | Optional display token |
+
+The image runs `mfdhome addon`: a `/data/options.json` with the add-on's
+options (`config_repo`, `deploy_key`, `config_poll`, ...) makes it clone and
+pull the config repository into `/config/house` as the add-on does (mount
+`/config` writable then).
 
 ## E-paper displays
 

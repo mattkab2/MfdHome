@@ -1,0 +1,39 @@
+[
+ {
+  "entity_id": "sensor.grid_power",
+  "state": "1450",
+  "attributes": {
+   "state_class": "measurement",
+   "unit_of_measurement": "W"
+  }
+ },
+ {
+  "entity_id": "binary_sensor.grid_connected",
+  "state": "on",
+  "attributes": {}
+ },
+ {
+  "entity_id": "sensor.battery_power",
+  "state": "-300",
+  "attributes": {
+   "state_class": "measurement",
+   "unit_of_measurement": "W"
+  }
+ },
+ {
+  "entity_id": "sensor.battery_soc",
+  "state": "62",
+  "attributes": {
+   "unit_of_measurement": "%",
+   "state_class": "measurement"
+  }
+ },
+ {
+  "entity_id": "sensor.load_power",
+  "state": "1750",
+  "attributes": {
+   "state_class": "measurement",
+   "unit_of_measurement": "W"
+  }
+ }
+]
