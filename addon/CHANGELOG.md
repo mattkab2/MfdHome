@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.0 (unreleased)
+## 0.9.0
 
 - **Docs for a new house:** `docs/new-house.md` walks from install (a
   release tag via pipx) through the starter config, your entities, offline
