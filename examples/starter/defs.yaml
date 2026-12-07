@@ -1,0 +1,19 @@
+# Shared definitions, usable from every page and alerts.yaml.
+thresholds:
+  battery_soc: {warning_low: 10, caution_low: 25}
+
+conditions:
+  grid_lost:
+    any:
+      - {entity: sensor.grid_power, unavailable: true}
+      - {entity: binary_sensor.grid_connected, eq: "off"}
+
+# Data counts as missing (dotted) once not reported for this long. Home
+# Assistant sends changes only, so a value that holds steady (a full battery)
+# would go stale on its own: group it with a reading of the same device that
+# changes on nearly every poll.
+stale_after:
+  groups:
+    battery:
+      after: 5m
+      entities: [sensor.battery_power, sensor.battery_soc, sensor.load_power]

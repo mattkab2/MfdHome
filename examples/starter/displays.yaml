@@ -1,0 +1,18 @@
+# Displays: each shows one page at a time, picked with its soft keys from
+# 'pages' (home first). A display without 'pages' stays on its home page.
+displays:
+  tablet:                       # http://<server>:8099/display/tablet
+    theme: lcd                  # lcd, mirror, eink_mono, eink_gray, eink_color
+    size: [1280, 800]           # the display's pixels; pages are scaled to fit
+    home: status
+    pages: [status, power, log] # the log last: it sits just before home
+
+  # An e-paper panel polls /display/panel.png (or .qoi) and presses keys with
+  # POST /display/panel/key/<1-4>; see docs/running.md.
+  # panel:
+  #   theme: eink_gray
+  #   size: [1872, 1404]
+  #   home: status
+  #   pages: [status, power, log]
+  #   panel: gray16
+  #   refresh: 5m

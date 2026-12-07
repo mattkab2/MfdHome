@@ -1,0 +1,30 @@
+# Systems (a plate on the alert panel each) and their alerts (a tile each).
+# Cautions and warnings latch until acknowledged; advisories clear on their own.
+systems:
+  GRID: {label: GRID}
+  BATT: {label: BATT}
+
+alerts:
+  - id: grid_lost
+    severity: warning
+    system: GRID
+    message: GRID POWER LOST      # the banner and the log
+    short: LOST                   # the tile: at most 11 characters
+    when: [{use: grid_lost}]
+    for: 30s                      # must hold this long to raise (and to clear)
+
+  - id: battery
+    system: BATT
+    message: BATTERY LOW
+    short: LOW
+    levels:                       # one alert, two severities
+      - {severity: caution, when: [{entity: sensor.battery_soc, le: 25}]}
+      - {severity: warning, message: BATTERY CRITICAL, short: CRIT,
+         when: [{entity: sensor.battery_soc, le: 10}]}
+
+  - id: exporting
+    severity: advisory
+    system: GRID
+    message: EXPORTING TO GRID
+    short: EXPORT
+    when: [{entity: sensor.grid_power, lt: -1000}]
