@@ -2,8 +2,11 @@
 
 ## Setup
 
+From a release (what a house config needs), or from a clone (development):
+
 ```bash
-poetry install
+pipx install "git+https://github.com/mattkab2/MfdHome@v<version>"
+poetry install && poetry run mfdhome ...
 ```
 
 Home Assistant access comes from `HA_URL` and `HA_TOKEN` (a long-lived access
@@ -102,7 +105,8 @@ mfdhome serve CONFIG --port 8099 --board var/board.json
   again. A display with one page (like the mirror) has no keys.
 - **Live behavior:** displays update within a fraction of a second of a
   change in Home Assistant. Data that stops arriving goes dotted after its
-  `stale_after` limit. If Home Assistant is unreachable, everything shows as
+  `stale_after` limit (steady values need a stale group: see Defs in
+  page-schema.md). If Home Assistant is unreachable, everything shows as
   unavailable until it reconnects, and the display shows "OFFLINE" while its
   own connection to the server is down. Alerts are frozen while Home
   Assistant is unreachable, so a network blip doesn't raise or clear

@@ -2,8 +2,8 @@
 
 Serves your house's status pages to the displays around the house: tablets
 and mirrors in a kiosk browser, and e-paper panels that fetch an image. The pages
-come from your own config, which the add-on pulls from a git repository each
-time it starts.
+come from your own config, which the add-on pulls from a git repository when
+it starts and every few minutes after.
 
 ## Install
 
@@ -19,7 +19,8 @@ The add-on connects to Home Assistant by itself; it needs no access token.
 ## Your house config
 
 Keep your config (`defs.yaml`, `alerts.yaml`, `displays.yaml`, `pages/`) in a
-git repository of its own. If the repository is private, give the add-on a
+git repository of its own; start one from the starter config with
+[docs/new-house.md](https://github.com/mattkab2/MfdHome/blob/main/docs/new-house.md). If the repository is private, give the add-on a
 read-only **deploy key**:
 
 1. On any computer, make a key pair with no passphrase:

@@ -26,9 +26,14 @@ conditions:
       - {entity: binary_sensor.bed_1_window, eq: "on"}
       - {entity: binary_sensor.bed_2_window, eq: "on"}
 
-# Treat data as missing when HA has not heard from an entity for this long.
+# Treat data as missing once an entity hasn't been reported for this long.
+# Home Assistant sends changes only, so a steady value (a full battery's
+# charge) shares a group with a reading of its device that changes often.
 stale_after:
-  default: 15m
+  groups:
+    battery:
+      after: 5m
+      entities: [sensor.battery_power, sensor.battery_soc]
   # MeshCore repeater entities update only when the repeater is polled (every
   # 30 minutes here); the Online sensor itself says when it has gone quiet.
   entities:
