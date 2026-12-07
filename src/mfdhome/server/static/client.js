@@ -60,6 +60,7 @@ function connect() {
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
     if (message.type === "frame") patch(message.svg);
+    else if (message.type === "reload") location.reload(); // the config changed
   };
   socket.onclose = () => {
     body.classList.add("offline");

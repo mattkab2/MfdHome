@@ -26,6 +26,7 @@ options:
   config_path: config
   deploy_key: []
   display_token: ""
+  config_poll: 5m
 schema:
   config_repo: str?
   config_branch: str
@@ -33,3 +34,4 @@ schema:
   deploy_key:
     - str
   display_token: password?
+  config_poll: str?

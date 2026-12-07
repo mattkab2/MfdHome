@@ -1,7 +1,9 @@
 """The display server: an HTML shell per display and a WebSocket of live frames,
 plus PNG and QOI snapshots and key presses for e-paper displays.
 
-Browsers only ever receive rendered SVG: the HA token stays in this process.
+The config is reloaded when its files change (``watch_config``); browsers then
+reload their page. Browsers only ever receive rendered SVG: the HA token stays
+in this process.
 An optional shared display token (``MFD_DISPLAY_TOKEN``) gates every route.
 Run it on the local network only.
 """
@@ -11,17 +13,19 @@ from __future__ import annotations
 import asyncio
 import hmac
 import logging
+import time
 from collections import defaultdict
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from html import escape
 from importlib.resources import files
+from pathlib import Path
 from typing import Any
 
 import aiohttp
 from aiohttp import WSMsgType, web
 
-from mfdhome.config.load import load_config
+from mfdhome.config import ConfigError, load_config
 from mfdhome.mfd.keys import KEY_SLOTS, Action
 from mfdhome.model.state import StateSnapshot
 from mfdhome.server.history import HistoryStore
@@ -87,6 +91,14 @@ class Hub:
             self.last[display_id] = frame["svg"]
             for ws in list(sockets):
                 await ws.send_json(frame)
+
+    async def reload(self) -> None:
+        """Have every connected browser reload its page (after a config reload: its
+        size, theme or the display itself may have changed)."""
+        self.last.clear()
+        for sockets in list(self.sockets.values()):
+            for ws in list(sockets):
+                await ws.send_json({"type": "reload"})
 
     async def handle(self, display_id: str, message: dict[str, Any]) -> None:
         """Apply a message from a display: a key or an acknowledgement.
@@ -242,6 +254,60 @@ async def refresh_loop(
         await hub.push()
 
 
+def fingerprint(config_dir: Path) -> frozenset[tuple[str, int, int]]:
+    """The config's files (outside hidden folders such as ``.git``) by path,
+    modification time and size."""
+    return frozenset(
+        (str(path.relative_to(config_dir)), stat.st_mtime_ns, stat.st_size)
+        for path in config_dir.rglob("*")
+        if not any(part.startswith(".") for part in path.relative_to(config_dir).parts)
+        and path.is_file()
+        and (stat := path.stat())
+    )
+
+
+async def watch_config(
+    hub: Hub,
+    config_dir: Path,
+    changed: asyncio.Event,
+    every: float = 30.0,
+    pull: Callable[[], None] | None = None,
+    pull_every: float = 0.0,
+) -> None:
+    """Reload the config once its files have changed and then held still for one
+    check (every ``every`` seconds), so a half-saved edit isn't loaded. ``pull``
+    (the add-on's git update) runs first, every ``pull_every`` seconds.
+
+    A config that doesn't load is logged and the server keeps the one it has,
+    until the files change again. Nothing here stops the server.
+    """
+    loaded = await asyncio.to_thread(fingerprint, config_dir)
+    candidate: frozenset[tuple[str, int, int]] | None = None
+    pulled = time.monotonic()
+    while True:
+        await asyncio.sleep(every)
+        try:
+            if pull is not None and pull_every > 0 and time.monotonic() - pulled >= pull_every:
+                pulled = time.monotonic()
+                await asyncio.to_thread(pull)
+            seen = await asyncio.to_thread(fingerprint, config_dir)
+            if seen == loaded or seen != candidate:
+                candidate = None if seen == loaded else seen
+                continue
+            loaded, candidate = seen, None
+            config = await asyncio.to_thread(load_config, config_dir)
+        except ConfigError as exc:
+            logger.error("config not reloaded; still serving the previous one:\n%s", exc)
+            continue
+        except Exception:
+            logger.exception("config watch failed; still serving the previous config")
+            continue
+        hub.runtime.reload(config)
+        logger.info("config reloaded from %s", config_dir)
+        await hub.reload()
+        changed.set()  # the new stale policy, averaging and alerts apply at once
+
+
 async def serve(
     config_dir: str,
     ha_url: str | None = None,
@@ -254,11 +320,15 @@ async def serve(
     history_path: str = "var/history.jsonl",
     history_days: int = HISTORY_DAYS,
     display_token: str | None = None,
+    pull: Callable[[], None] | None = None,
+    pull_every: float = 0.0,
 ) -> None:
-    """Run everything: state source, runtime, refresh loop and web server.
+    """Run everything: state source, runtime, refresh loop, config watch and web
+    server.
 
     States come from ``source`` if given (a states file or scenario, for
-    developing without Home Assistant), otherwise from Home Assistant.
+    developing without Home Assistant), otherwise from Home Assistant. ``pull``
+    updates the config's repository, every ``pull_every`` seconds.
     """
     runtime = Runtime(
         load_config(config_dir),
@@ -290,6 +360,9 @@ async def serve(
                     lambda: states.snapshot,
                     changed,
                     connected=lambda: states.connected,
+                ),
+                watch_config(
+                    app["hub"], Path(config_dir), changed, pull=pull, pull_every=pull_every
                 ),
             )
         finally:

@@ -92,8 +92,11 @@ coloring that depends on time goes through such an alert
 
 ## 0.8 Live config
 
-Reload the config (and the house repo, under the add-on) without restarting:
-the board and history carry over; alerts no longer defined drop, as now.
+Reload the config without restarting, when its files change and hold still
+for one 30 s check; the add-on pulls the house repo every `config_poll`
+(default 5m). Board, history, holds, averaging samples, pages and locks
+carry over; alerts no longer defined drop, as on a restart. A bad config is
+logged and the old one keeps serving; a failed pull warns once per outage.
 
 ## 0.9 Friend-ready
 

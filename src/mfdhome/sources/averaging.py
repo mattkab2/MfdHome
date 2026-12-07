@@ -54,6 +54,12 @@ class Samples:
             while len(series) > 1 and series[1][0] <= cutoff:
                 series.popleft()
 
+    def take(self, other: Samples) -> None:
+        """Take ``other``'s values for the entities this records (after a reload)."""
+        for entity_id, series in other._series.items():
+            if self.entities is None or entity_id in self.entities:
+                self._series[entity_id] = deque(series)
+
     def mean(self, entity_id: str, start: datetime, end: datetime) -> float | None:
         """The time-weighted mean from ``start`` to ``end``, over the stretches that had
         a number; ``None`` if none did (or nothing was recorded)."""

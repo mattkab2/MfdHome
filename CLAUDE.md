@@ -384,12 +384,19 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   `addon/Dockerfile` on the device from the release tagged `v<version>`
   (bump `addon/config.yaml` and tag together), on HA's Python 3.14 Alpine
   base. `mfdhome addon` clones or resets the config repo into
-  `/config/house` with a read-only deploy key on every start (a failed
-  update serves the last copy), and keeps the board and history in `/data`
+  `/config/house` with a read-only deploy key on start and every
+  `config_poll` (a failed pull serves the last copy, warning once per
+  outage), and keeps the board and history in `/data`
   (in HA backups). It connects through the Supervisor (`SUPERVISOR_TOKEN`,
   `ws://supervisor/core/websocket`); explicit `HA_URL`/`HA_TOKEN` win. The
   command runs under `with-contenv`: the base image's s6 init hides the
   container's environment otherwise.
+- **Live config reload:** the server reloads the config when its files
+  change and hold still for one 30 s check (add-on: after a pull). Board,
+  history, holds, samples, pages and locks carry over for what's still
+  defined; browsers get a `reload` message; the config version is part of
+  `Runtime.signature`. A config that fails to load is only logged; the old
+  one keeps serving (startup still fails on a bad config).
 - **Offline development:** `serve --states FILE` and `serve --scenario FILE`
   run everything without Home Assistant; synthetic fixtures follow
   `docs/entities.md` until the real-house check.

@@ -12,7 +12,7 @@ import json
 import logging
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -185,8 +185,11 @@ def cmd_render(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_serve(args: argparse.Namespace) -> int:
-    """``mfdhome serve``: run the live display server (from HA, a states file or a scenario)."""
+def cmd_serve(
+    args: argparse.Namespace, pull: Callable[[], None] | None = None, pull_every: float = 0.0
+) -> int:
+    """``mfdhome serve``: run the live display server (from HA, a states file or a
+    scenario). ``pull`` updates the config's repository every ``pull_every`` seconds."""
     config = args.config or os.environ.get("MFD_CONFIG")
     if not config:
         raise SystemExit("give a config directory (argument or MFD_CONFIG)")
@@ -214,6 +217,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
             history_path=args.history,
             history_days=args.history_days,
             display_token=os.environ.get("MFD_DISPLAY_TOKEN") or None,
+            pull=pull,
+            pull_every=pull_every,
         )
     )
     return 0
@@ -224,10 +229,11 @@ def cmd_addon(args: argparse.Namespace) -> int:
     house config from git, then serve with the board and history in its data."""
     options = read_options(Path(args.options))
     data = Path(args.data)
-    config = sync_config(options, Path(args.config_dir), data)
+    config, pull = sync_config(options, Path(args.config_dir), data)
     if options.display_token:
         os.environ["MFD_DISPLAY_TOKEN"] = options.display_token
-    return cmd_serve(parser().parse_args(serve_args(config, data)))
+    every = options.config_poll.total_seconds()
+    return cmd_serve(parser().parse_args(serve_args(config, data)), pull, every)
 
 
 def parser() -> argparse.ArgumentParser:

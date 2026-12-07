@@ -45,6 +45,18 @@ logger = logging.getLogger(__name__)
 HISTORY_DAYS = 14
 
 
+def _samples(config: Config, previous: Samples | None = None) -> Samples | None:
+    """Recent values for the displays that show averages (only the entities in use),
+    keeping ``previous``'s for those still in use."""
+    windows = [d.average for d in config.displays.values() if d.average is not None]
+    if not windows:
+        return None
+    samples = Samples(max(windows), entity_uses(config))
+    if previous is not None:
+        samples.take(previous)
+    return samples
+
+
 class Runtime:
     """Holds the current state, the shared alert board, its history, each display's
     page, and recent samples for displays that show averages.
@@ -76,12 +88,32 @@ class Runtime:
         self._logged: dict[str, str] = {}  # last states of logged entities
         self.state: StateSnapshot = {}
         self.updated_at: datetime | None = None
-        windows = [d.average for d in config.displays.values() if d.average is not None]
-        # Recent values, for displays that show averages (only the entities in use).
-        self.samples = Samples(max(windows), entity_uses(config)) if windows else None
+        self.samples = _samples(config)
         self.selected = {d.id: d.home for d in config.displays.values()}
         self.locked = dict.fromkeys(config.displays, False)
         self.log_page = dict.fromkeys(config.displays, 0)  # 0: newest; reset on page change
+        self.version = 0  # counts config reloads
+
+    def reload(self, config: Config) -> None:
+        """Serve ``config`` from now on, keeping what still applies.
+
+        The board, history, states and connection carry over, as do holds in
+        progress and averaging samples for the alerts and entities still in use,
+        and each display's page and lock while it still offers that page. Alerts
+        no longer defined leave the board at the next update, as after a restart;
+        the new stale and averaging policies apply from then on too.
+        """
+        known = config.alerts.by_id()
+        self.pending = {k: v for k, v in self.pending.items() if k in known}
+        self.samples = _samples(config, self.samples)
+        self.config = config
+        self.selected = {
+            d.id: page if (page := self.selected.get(d.id)) and d.can_show(page) else d.home
+            for d in config.displays.values()
+        }
+        self.locked = {d: self.locked.get(d, False) for d in config.displays}
+        self.log_page = dict.fromkeys(config.displays, 0)
+        self.version += 1
 
     @property
     def displays(self) -> dict[str, Display]:
@@ -298,12 +330,14 @@ class Runtime:
         )
 
     def signature(self, display_id: str, page: str | None = None) -> tuple[object, ...]:
-        """What a display's image depends on besides measurements: the page, its lock
-        and log page, the alert board and the history (alerts, acknowledgements,
-        connection events). E-paper images are redrawn as soon as it changes.
+        """What a display's image depends on besides measurements: the config, the
+        page, its lock and log page, the alert board and the history (alerts,
+        acknowledgements, connection events). E-paper images are redrawn as soon as
+        it changes.
         ``page``: the signature it will have once a key opens that page."""
         page_id = page or self.selected[display_id]
         return (
+            self.version,
             page_id,
             self.locked[display_id],
             self._log_page(display_id, page_id),

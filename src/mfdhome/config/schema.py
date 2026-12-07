@@ -455,6 +455,19 @@ def _duration(value: Any) -> Any:
     return value
 
 
+def parse_duration(value: object) -> timedelta | None:
+    """A duration written as in the config (``90``, ``"90s"``, ``"15m"``, ``"1h"``, or
+    a ``timedelta``); ``None`` if it isn't one or is negative."""
+    if isinstance(value, timedelta):
+        return value if value >= timedelta(0) else None
+    seconds = _duration(value)
+    if isinstance(seconds, str) and seconds.replace(".", "", 1).isdigit():
+        seconds = float(seconds)  # a bare number of seconds, as text
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or seconds < 0:
+        return None
+    return timedelta(seconds=seconds)
+
+
 def _not_negative(value: timedelta) -> timedelta:
     if value < timedelta(0):
         raise ValueError("must not be negative")

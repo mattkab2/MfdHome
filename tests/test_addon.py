@@ -4,6 +4,7 @@ import json
 import logging
 import stat
 import subprocess
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -70,22 +71,53 @@ class TestOptions:
         assert read_options(path).deploy_key == "one\nstring"
         assert read_options(path).config_path == ""  # the repository's root
 
+    def test_config_poll(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+        path = tmp_path / "options.json"
+        assert AddonOptions().config_poll == timedelta(minutes=5)
+        for written, poll in (("10m", timedelta(minutes=10)), ("0", timedelta(0))):
+            path.write_text(json.dumps({"config_poll": written}))
+            assert read_options(path).config_poll == poll
+        path.write_text(json.dumps({"config_poll": "often"}))
+        with caplog.at_level(logging.WARNING):
+            assert read_options(path).config_poll == timedelta(minutes=5)
+        assert "not a duration" in caplog.text
+
 
 class TestSync:
     def test_without_a_repository_the_config_folder_is_served(self, tmp_path: Path) -> None:
         config, data = dirs(tmp_path)
-        assert sync_config(AddonOptions(), config, data) == config
+        assert sync_config(AddonOptions(), config, data) == (config, None)
 
     def test_clones_then_follows_the_branch(self, tmp_path: Path, house: Path) -> None:
         config, data = dirs(tmp_path)
         options = AddonOptions(config_repo=str(house))
-        served = sync_config(options, config, data)
+        served, _pull = sync_config(options, config, data)
         assert served == config / "house" / "config"
         assert (served / "defs.yaml").read_text() == "# v1\n"
         (house / "config" / "defs.yaml").write_text("# v2\n")
         git("commit", "-q", "-am", "v2", cwd=house)
         (served / "defs.yaml").write_text("# edited by hand\n")  # the checkout is managed
-        assert (sync_config(options, config, data) / "defs.yaml").read_text() == "# v2\n"
+        assert (sync_config(options, config, data)[0] / "defs.yaml").read_text() == "# v2\n"
+
+    def test_pulls_while_serving_survive_failures(
+        self, tmp_path: Path, house: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        config, data = dirs(tmp_path)
+        served, pull = sync_config(AddonOptions(config_repo=str(house)), config, data)
+        assert pull is not None
+        (house / "config" / "defs.yaml").write_text("# v2\n")
+        git("commit", "-q", "-am", "v2", cwd=house)
+        pull()
+        assert (served / "defs.yaml").read_text() == "# v2\n"
+        hidden = house.rename(tmp_path / "away.git")  # the host is unreachable
+        with caplog.at_level(logging.INFO):
+            pull()
+            pull()
+            hidden.rename(house)
+            pull()
+        assert caplog.text.count("could not pull the config") == 1  # once per outage
+        assert "reachable again" in caplog.text
+        assert (served / "defs.yaml").read_text() == "# v2\n"
 
     def test_a_failed_update_keeps_the_last_copy(
         self, tmp_path: Path, house: Path, caplog: pytest.LogCaptureFixture
@@ -95,7 +127,7 @@ class TestSync:
         sync_config(options, config, data)
         gone = AddonOptions(config_repo=str(house), config_branch="no-such-branch")
         with caplog.at_level(logging.WARNING):
-            served = sync_config(gone, config, data)
+            served, _pull = sync_config(gone, config, data)
         assert (served / "defs.yaml").read_text() == "# v1\n"
         assert "serving the last copy" in caplog.text
 
@@ -130,7 +162,7 @@ def test_addon_command_serves_the_synced_config(
 ) -> None:
     config, data = dirs(tmp_path)
     (tmp_path / "options.json").write_text(
-        json.dumps({"config_repo": str(house), "display_token": "s3cret"})
+        json.dumps({"config_repo": str(house), "display_token": "s3cret", "config_poll": "1m"})
     )
     calls: list[tuple[str, dict[str, object]]] = []
 
@@ -149,3 +181,4 @@ def test_addon_command_serves_the_synced_config(
     assert served == str(config / "house" / "config")
     assert kwargs["board_path"] == str(data / "board.json")
     assert kwargs["port"] == 8099 and kwargs["display_token"] == "s3cret"
+    assert callable(kwargs["pull"]) and kwargs["pull_every"] == 60
