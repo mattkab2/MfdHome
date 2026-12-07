@@ -80,6 +80,8 @@ addon/         # The Home Assistant add-on (manifest, Dockerfile building the
                # root makes this repo its add-on repository. The root Dockerfile
                # (and docker/install.sh, shared) builds a standalone image.
 examples/
+  starter/     # Minimal config a new house copies (docs/new-house.md), with
+               # states.json to run it offline; tests keep it fully bound
   config/      # Example config: defs, alerts, displays, pages (status,
                # electrical, water, hvac, security, network, log). Do not
                # hardcode house specifics in src/
@@ -444,7 +446,10 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
 3. **Roadmap to 1.0** (`docs/roadmap.md`): 0.6 alert lifecycle (severity
    levels and escalation, `clear:`, `links:`/`requires:`), 0.7 page authoring
    (labels clear of diagonals, more built-in symbols), 0.8 live config reload, 0.9
-   friend-ready docs. 1.0 = friends can install and test it; config formats
+   friend-ready docs (new-house guide, starter config, standalone image,
+   time of day, docs/releasing.md; tests/test_docs.py fails when a schema
+   key, symbol or channel is missing from page-schema.md). 1.0 = friends
+   can install and test it; config formats
    may still break. Time of day stays in Home Assistant (Schedule helpers).
 
 ## Future work (not yet scheduled)
