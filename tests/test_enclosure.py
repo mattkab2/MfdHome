@@ -100,3 +100,8 @@ def test_lines_attach_to_members_not_the_enclosure(tmp_path: Path) -> None:
     assert errors(path) == [
         "elements[4].to: enclosure 'gateway' has no ports; connect to the elements inside it"
     ]
+
+
+def test_frame_is_not_filled_so_members_drawn_before_it_show(tmp_path: Path) -> None:
+    over = CABINET.replace("name: GATEWAY}", "name: GATEWAY, over_lines: true}")
+    assert 'fill="none"' in frame(render(load_page(page(tmp_path, over)), "on", "on"))

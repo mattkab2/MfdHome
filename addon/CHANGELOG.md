@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.1 (unreleased)
+
+- **Group frames mask the lines beneath them:** a group's frame is filled
+  with the background, so a line passing under it (a return duct behind a
+  floor) is hidden inside it, in every status. Enclosure frames stay
+  unfilled.
+
 ## 0.10.0
 
 - **Mirrored HVAC symbols:** `furnace`, `air_handler`, `condenser` and

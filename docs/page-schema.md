@@ -655,7 +655,8 @@ their own: they connect through the group, which has ports like a symbol.
   offline".
 - **Frame:** dim when the group is normal, in the status color otherwise, and
   dotted when unavailable. It's drawn above every line (`over_lines: false`
-  puts it beneath them), so a line crossing a frame passes under it: route a
+  puts it beneath them) and filled with the background, so a line crossing a
+  frame passes out of sight under it, whatever the group's status: route a
   line through the gap between two items to carry it past a group.
 
 ### Enclosures
@@ -681,7 +682,8 @@ connections, which cross the frame.
   group's frame, in the status color.
 - It has no channels or ports: lines connect to the members inside it. Pipes
   are drawn over the frame where they cross it; `over_lines: true` draws the
-  frame over them instead, like a group's.
+  frame over them instead, like a group's, but unfilled (its members show
+  through), so the pipes stay visible inside it.
 
 ## Names and readouts
 
