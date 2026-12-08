@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0 (unreleased)
+
+- **Resilient startup:** a config that doesn't load at startup no longer
+  stops the server (under the add-on, a crash loop the watchdog gave up
+  on). It's logged and every display shows a CONFIG ERROR page listing the
+  problems until a config loads, by an edit or a pull; alerts are frozen
+  meanwhile. A failed first clone is retried by the pulls. The server exits
+  only for a port in use or bad arguments; `check` and `render` still fail.
+
 ## 0.10.1
 
 - **Group frames mask the lines beneath them:** a group's frame is filled

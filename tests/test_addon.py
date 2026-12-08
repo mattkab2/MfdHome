@@ -131,11 +131,20 @@ class TestSync:
         assert (served / "defs.yaml").read_text() == "# v1\n"
         assert "serving the last copy" in caplog.text
 
-    def test_a_failed_first_clone_is_fatal(self, tmp_path: Path) -> None:
+    def test_a_failed_first_clone_is_retried_by_the_pulls(
+        self, tmp_path: Path, house: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
         config, data = dirs(tmp_path)
-        missing = AddonOptions(config_repo=str(tmp_path / "nowhere.git"))
-        with pytest.raises(SystemExit, match="could not clone"):
-            sync_config(missing, config, data)
+        later = tmp_path / "later.git"  # not there yet
+        with caplog.at_level(logging.INFO):
+            served, pull = sync_config(AddonOptions(config_repo=str(later)), config, data)
+            assert not served.exists() and pull is not None
+            pull()  # failing the same way: not logged again
+            house.rename(later)
+            pull()
+        assert caplog.text.count("could not clone") == 1
+        assert "could not pull" not in caplog.text and "reachable again" in caplog.text
+        assert (served / "defs.yaml").read_text() == "# v1\n"
 
 
 def test_deploy_key_is_private_and_never_on_a_command_line(tmp_path: Path) -> None:

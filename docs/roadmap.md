@@ -111,9 +111,9 @@ logged and the old one keeps serving; a failed pull warns once per outage.
 
 ## 0.11 Resilient startup
 
-Today a config that fails to load at startup exits the server. Under the
-add-on that becomes a crash loop: the Supervisor's watchdog gives up and
-leaves the add-on in `error`, so it never pulls the fix and needs a manual
+Until 0.11 a config that failed to load at startup exited the server.
+Under the add-on that became a crash loop: the Supervisor's watchdog gives up and
+left the add-on in `error`, so it never pulled the fix and needed a manual
 start. Seen when 0.10.0 removed the humidifier's `duct` port while the
 house config still used it.
 
@@ -123,7 +123,7 @@ house config still used it.
 - The config watch and the add-on's `config_poll` pulls keep running; the
   first config that loads replaces the error page, as a live reload does.
 - Exit only for what a config can't fix: bad command-line arguments, a port
-  in use.
+  in use. A failed first clone in the add-on is retried by the pulls.
 - `mfdhome check` and `render` still fail on a bad config.
 
 ## Later

@@ -130,7 +130,9 @@ class Runtime:
         While Home Assistant is disconnected (``connected`` false) the board is
         frozen: every entity reads as unavailable, and stepping would raise or
         clear alerts across the house for a mere network blip. Losing and
-        regaining the connection are recorded in the history instead.
+        regaining the connection are recorded in the history instead. The board
+        is frozen under a stand-in config too (``config.problem``), which has no
+        alerts.
         """
         self.state = mark_stale(raw, self.config.defs.stale_after, now)
         self.updated_at = now
@@ -148,7 +150,7 @@ class Runtime:
         self.connected = connected
         self._was_connected = self._was_connected or connected
         changed = False
-        if connected:
+        if connected and self.config.problem is None:
             alerts = self.config.alerts.alerts
             # Alerts behind a link that's down are frozen; their holds start afresh.
             frozen = frozen_alerts(alerts, self.config.alerts.links, self.state)
@@ -166,7 +168,9 @@ class Runtime:
             )
             self.record(logged)
         else:
-            self.pending = {}  # after reconnecting, conditions must hold afresh
+            # After reconnecting (or loading the config), conditions must hold afresh.
+            # A stand-in config defines no alerts: the board waits for the real one.
+            self.pending = {}
         self._prune(now)
         return changed
 

@@ -404,7 +404,12 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   history, holds, samples, pages and locks carry over for what's still
   defined; browsers get a `reload` message; the config version is part of
   `Runtime.signature`. A config that fails to load is only logged; the old
-  one keeps serving (startup still fails on a bad config).
+  one keeps serving. **At startup** (0.11) a bad config (or a failed first
+  clone) doesn't stop the server either: a stand-in config
+  (`stand_in_config`, `Config.problem`) shows a CONFIG ERROR page on each
+  display in `displays.yaml` until a config loads, with the board frozen.
+  The server exits only for a port in use or bad arguments; `check` and
+  `render` still fail.
 - **Offline development:** `serve --states FILE` and `serve --scenario FILE`
   run everything without Home Assistant; synthetic fixtures follow
   `docs/entities.md` until the real-house check.

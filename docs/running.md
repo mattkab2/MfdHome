@@ -117,6 +117,15 @@ mfdhome serve CONFIG --port 8099 --board var/board.json
   over (for what's still defined); browsers reload the page, and e-paper
   panels get a new image at their next poll. A config that doesn't load is
   logged and the previous one stays in service.
+- **A bad config at startup** doesn't stop the server: it's logged, and
+  every display in `displays.yaml` shows a CONFIG ERROR page listing the
+  problems (file, line, message; also on `/`) until a config loads, by an
+  edit or a pull. Alerts are frozen meanwhile; the board waits for the real
+  config. Without a `displays.yaml` that loads by itself (or before the
+  add-on's first clone succeeds) there are no displays to show it on: see
+  the log or `/`. The server exits only when it can't start: a port in use,
+  no Home Assistant credentials. `mfdhome check` and `render` still fail on
+  a bad config.
 
 ## Standalone image
 

@@ -122,7 +122,7 @@ class ConfigRepo:
         self.options = options
         self.checkout = config_dir / CHECKOUT
         self.env = git_environment(options, data_dir)
-        self._failing = False
+        self.failing = False
 
     @property
     def config(self) -> Path:
@@ -148,13 +148,13 @@ class ConfigRepo:
         try:
             moved = self.update()
         except GIT_ERRORS as exc:
-            if not self._failing:
+            if not self.failing:
                 logger.warning("could not pull the config (%s); retrying", _reason(exc))
-            self._failing = True
+            self.failing = True
             return
-        if self._failing:
+        if self.failing:
             logger.info("config repository reachable again")
-        self._failing = False
+        self.failing = False
         if moved:
             logger.info("config repository updated (%s)", self.options.config_branch)
 
@@ -166,9 +166,10 @@ def sync_config(
     and what pulls it again (``None`` without a repository).
 
     Without ``config_repo`` it's ``config_dir`` itself. Otherwise the branch is
-    cloned (or fetched and reset) into ``config_dir/house``. If that fails but an
-    earlier checkout exists, the earlier one is used, with a warning; with no
-    checkout at all it's fatal.
+    cloned (or fetched and reset) into ``config_dir/house``. If that fails, an
+    earlier checkout is used, with a warning; with no checkout at all, the error
+    is logged and the server starts without a config (showing why) while the
+    pulls keep trying.
     """
     if not options.config_repo:
         logger.info("serving the config in %s", config_dir)
@@ -178,9 +179,11 @@ def sync_config(
         repo.update()
         logger.info("config updated from %s (%s)", options.config_repo, options.config_branch)
     except GIT_ERRORS as exc:
-        if not (repo.checkout / ".git").is_dir():
-            raise SystemExit(f"could not clone {options.config_repo}: {_reason(exc)}") from exc
-        logger.warning("could not update the config (%s); serving the last copy", _reason(exc))
+        repo.failing = True  # a pull that fails the same way isn't logged again
+        if (repo.checkout / ".git").is_dir():
+            logger.warning("could not update the config (%s); serving the last copy", _reason(exc))
+        else:
+            logger.error("could not clone %s (%s); retrying", options.config_repo, _reason(exc))
     return repo.config, repo.pull
 
 
