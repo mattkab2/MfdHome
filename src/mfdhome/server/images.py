@@ -17,6 +17,9 @@ NEXT, ALERTS) are rendered ahead in the background, so the fetch after a key
 press finds its image ready. A page rendered ahead is used only while nothing
 but measurements has changed since and its ``refresh`` hasn't passed; its
 stamp shows when it was rendered.
+
+Each image keeps its touch zones (:func:`mfdhome.render.zones.touch_map`), so a
+touch reported by the panel is placed on the image it was showing.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from itertools import pairwise
 from mfdhome.mfd.display import Display
 from mfdhome.render.panels import PANELS, PanelProfile
 from mfdhome.render.raster import encode_png, encode_qoi, panel_image
+from mfdhome.render.zones import TouchMap
 from mfdhome.server.runtime import Runtime
 from mfdhome.themes.builtin import THEMES
 
@@ -58,13 +62,14 @@ class Image:
 class _Ahead:
     """A page rendered ahead at ``at`` for a display whose signature will be
     ``signature`` once it shows the page: its SVG without the stamp (``content``),
-    with it, and the image."""
+    with it, the image and its touch zones."""
 
     at: datetime
     signature: tuple[object, ...]
     content: str
     svg: str
     image: Image
+    touch: TouchMap
 
 
 def window_text(window: timedelta) -> str:
@@ -91,6 +96,7 @@ class PanelImages:
         self._content: dict[str, str] = {}
         self._changed_at: dict[str, datetime] = {}
         self._image: dict[str, tuple[str, Image]] = {}
+        self._touch: dict[str, TouchMap] = {}
         self._rendered: dict[str, tuple[datetime, tuple[object, ...]]] = {}
         self._fetches: dict[str, deque[datetime]] = {}
         self._drifting: set[str] = set()
@@ -133,6 +139,7 @@ class PanelImages:
             self._content[display_id] = ahead.content
             self._changed_at[display_id] = ahead.at
             self._image[display_id] = (ahead.svg, ahead.image)
+            self._touch[display_id] = ahead.touch
             image = ahead.image
         else:
             image = await self._render(display_id, signature, now)
@@ -147,6 +154,7 @@ class PanelImages:
         self.observe(display_id, now)
         stamp = stamp_text(self._changed_at[display_id], display.average)
         svg = self.runtime.render(display_id, stamp, now=now)
+        self._touch[display_id] = self.runtime.touch_map(display_id, stamp, now=now)
         if cached is not None and cached[0] == svg:
             return cached[1]
         image = await _rasterize(svg, display)
@@ -187,11 +195,16 @@ class PanelImages:
             content = self.runtime.render(display_id, now=now, page=page)
             stamp = stamp_text(now, display.average)
             svg = self.runtime.render(display_id, stamp, now=now, page=page)
+            touch = self.runtime.touch_map(display_id, stamp, now=now, page=page)
             image = await _rasterize(svg, display)
         except Exception:
             logger.exception("could not render page %s ahead for display %s", page, display_id)
             return
-        self._ahead[display_id][page] = _Ahead(now, signature, content, svg, image)
+        self._ahead[display_id][page] = _Ahead(now, signature, content, svg, image, touch)
+
+    def touch(self, display_id: str) -> TouchMap | None:
+        """The touch zones of the display's last image (``None`` before its first)."""
+        return self._touch.get(display_id)
 
     async def ready(self, display_id: str) -> list[str]:
         """Wait for the pages being rendered ahead for a display; the ones ready,

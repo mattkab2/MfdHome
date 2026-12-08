@@ -15,6 +15,11 @@
   go on two lines (its `short` over the instance's) for every instance when
   any instance's label is over 8 characters. Shorten labels before updating:
   `mfdhome check` names each one.
+- **Touch acknowledgement on e-paper panels:** `POST
+  /display/<id>/touch/<x>/<y>` (panel pixels) acknowledges the alert tile
+  (alerts page, band, system tiles) or banner under the touch on the image
+  last served, like a tap in a browser. The ESPHome example sends touches
+  above the keys and on the banner; update your panel's config to match.
 
 ## 0.10.1
 

@@ -1,0 +1,108 @@
+"""Where a tap acknowledges on a rendered page, for displays that report touches by
+position (an e-paper panel's touchscreen): its tiles and its banner.
+
+Zones come from the same layout as the drawing (``band_layout``,
+``alert_panel_layout``, ``banner_area``), so they match the image they were
+computed with. A browser needs none of this: its tiles carry ``data-ack``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+
+from mfdhome.layout.anchors import Box
+from mfdhome.model.page import AlertPanelElement, Element, GroupElement, Page, TileElement
+from mfdhome.model.state import StateSnapshot
+from mfdhome.render.alerts import AlertView
+from mfdhome.render.annunciator import SystemPlacement, alert_panel_layout, band_layout
+from mfdhome.render.page import band_box, banner_area, canvas_height
+from mfdhome.symbols.tile import RING_OUTSET, tile_box
+from mfdhome.themes.target import Target
+
+
+@dataclass(frozen=True)
+class TouchZone:
+    """A box on the canvas that acknowledges ``alerts`` when touched, or, for the
+    ``banner``, the alert it names."""
+
+    box: Box
+    alerts: tuple[str, ...] = ()
+    banner: bool = False
+
+
+@dataclass(frozen=True)
+class TouchMap:
+    """A rendered page's touch zones on its ``width`` x ``height`` canvas, drawn on a
+    display ``width_px`` x ``height_px`` (centered, keeping its proportions)."""
+
+    zones: tuple[TouchZone, ...]
+    width: float
+    height: float
+    width_px: int
+    height_px: int
+
+    def at(self, x_px: float, y_px: float) -> TouchZone | None:
+        """The zone under display pixel (``x_px``, ``y_px``), if any."""
+        scale = min(self.width_px / self.width, self.height_px / self.height)
+        x = (x_px - (self.width_px - self.width * scale) / 2) / scale
+        y = (y_px - (self.height_px - self.height * scale) / 2) / scale
+        return next(
+            (
+                z
+                for z in self.zones
+                if z.box.left <= x <= z.box.right and z.box.top <= y <= z.box.bottom
+            ),
+            None,
+        )
+
+
+def _tile_zone(x: float, y: float, alerts: tuple[str, ...]) -> TouchZone:
+    """A tile's zone: the tile out to its attention ring."""
+    box = tile_box(x, y)
+    pad = RING_OUTSET
+    return TouchZone(Box(box.left - pad, box.top - pad, box.right + pad, box.bottom + pad), alerts)
+
+
+def _walk(elements: Sequence[Element]) -> Iterator[Element]:
+    for element in elements:
+        yield element
+        if isinstance(element, GroupElement):
+            yield from _walk(element.items)
+
+
+def _placed(placements: list[SystemPlacement]) -> Iterator[TouchZone]:
+    for placement in placements:
+        for t in placement.tiles:
+            yield _tile_zone(t.x, t.y, t.view.alerts)
+
+
+def touch_map(
+    page: Page,
+    state: StateSnapshot,
+    alerts: AlertView,
+    target: Target,
+    keys: bool = False,
+    stamped: bool = False,
+) -> TouchMap:
+    """Where a tap acknowledges on ``page`` as :func:`render_page` draws it for
+    ``target`` (with soft ``keys``, with an "as of" stamp if ``stamped``): system
+    tiles (their system's alerts), the alert panel's and the band's tiles (the
+    alerts each stands for) and the banner, if one shows."""
+    height = canvas_height(page, target)
+    zones: list[TouchZone] = []
+    shown: list[str] = []
+    for element in _walk(page.elements):
+        if isinstance(element, TileElement):
+            ids = tuple(a.id for a in alerts.in_system(element.system))
+            zones.append(_tile_zone(*element.at, ids))
+        elif isinstance(element, AlertPanelElement):
+            shown.extend(element.systems)
+            zones.extend(_placed(alert_panel_layout(element, alerts, state, height - page.height)))
+    if height > page.height and page.annunciator:
+        placements = band_layout(band_box(page, height), page.annunciator, alerts, state)
+        shown.extend(p.system for p in placements)
+        zones.extend(_placed(placements))
+    if alerts.banner(shown) is not None:
+        zones.append(TouchZone(banner_area(page.width, height, keys, stamped), banner=True))
+    return TouchMap(tuple(zones), page.width, height, target.width_px, target.height_px)

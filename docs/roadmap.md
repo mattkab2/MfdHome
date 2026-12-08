@@ -17,7 +17,7 @@ history for it.
 | 0.8 | Live config | Reload the config without restarting |
 | 0.9 | Friend-ready | Complete docs; install and config-repo setup for a new house |
 | 0.10 | House pages | `mirror` for HVAC symbols; group frames over lines (`over_lines`); humidifier air ports and water panel; 0.10.1: frames mask the lines beneath, `radon` readout |
-| 0.11 | Resilient startup | A config that fails at startup doesn't stop the server; 96-wide tiles (labels of 8 characters, nine band slots) |
+| 0.11 | Resilient startup | A config that fails at startup doesn't stop the server; 96-wide tiles (labels of 8 characters, nine band slots); touch acknowledgement on e-paper |
 | 1.0 | Release | Friends install it |
 | later | | User-defined glyphs (low priority) |
 

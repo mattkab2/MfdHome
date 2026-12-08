@@ -1,5 +1,5 @@
 """The display server: an HTML shell per display and a WebSocket of live frames,
-plus PNG and QOI snapshots and key presses for e-paper displays.
+plus PNG and QOI snapshots, key presses and touches for e-paper displays.
 
 The config is reloaded when its files change (``watch_config``); browsers then
 reload their page. A config that doesn't load at startup doesn't stop the
@@ -216,6 +216,22 @@ def create_app(
         await hub.handle(display_id, {"type": "key", "key": name})
         return web.Response(status=204)
 
+    async def touch(request: web.Request) -> web.Response:
+        """A touch on a panel at display pixel (x, y): acknowledges what it lands on in
+        the image last served (a tile's alerts, the banner's), like a tap in a
+        browser. Anywhere else it does nothing."""
+        display_id = display_of(request)
+        if runtime.config.displays[display_id].panel is None:
+            raise web.HTTPNotFound(text=f"display {display_id!r} has no panel")
+        touched = hub.images.touch(display_id)
+        x, y = int(request.match_info["x"]), int(request.match_info["y"])
+        zone = touched.at(x, y) if touched is not None else None
+        if zone is not None and zone.banner:
+            await hub.handle(display_id, {"type": "ack", "target": "banner"})
+        elif zone is not None:
+            await hub.handle(display_id, {"type": "ack", "alerts": list(zone.alerts)})
+        return web.Response(status=204)
+
     async def client_js(_request: web.Request) -> web.Response:
         return web.Response(text=CLIENT_JS, content_type="application/javascript")
 
@@ -228,6 +244,7 @@ def create_app(
     app.router.add_get("/", index)
     app.router.add_get("/display/{display}.{format:png|qoi}", image)
     app.router.add_post("/display/{display}/key/{key}", key)
+    app.router.add_post(r"/display/{display}/touch/{x:\d+}/{y:\d+}", touch)
     app.router.add_get("/display/{display}", page)
     app.router.add_get("/display/{display}/ws", socket)
     app.router.add_get("/static/client.js", client_js)

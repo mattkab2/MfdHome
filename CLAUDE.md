@@ -343,8 +343,12 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
 - **E-paper delivery:** the device polls `GET /display/<id>.png` or
   `.qoi` often (ETag / 304 when unchanged; QOI because ESPHome decodes it
   twice as fast as PNG, with an encoder that handles runs at once) and
-  presses keys with `POST /display/<id>/key/<key>`. **The server paces redraws:** it keeps serving
-  the same image until the display's `refresh` passes or something besides
+  presses keys with `POST /display/<id>/key/<key>`; **touches**
+  (`POST /display/<id>/touch/<x>/<y>`, panel pixels, 0.11) acknowledge the
+  tile or banner under them on the image last served: each image keeps the
+  touch zones `render.zones.touch_map` gives from the same layout
+  (`band_layout`, `alert_panel_layout`, `banner_area`). **The server paces
+  redraws:** it keeps serving the same image until the display's `refresh` passes or something besides
   measurements changes (alerts, acknowledgements, keys, connection:
   `Runtime.signature`), so alerts reach the panel within a poll while it
   redraws rarely. The device is a Seeed reTerminal E1003 (ESPHome,
@@ -486,4 +490,4 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
 
 - None at the moment: the e-ink panel is settled (Seeed reTerminal E1003:
   10.3", 1872×1404, 16 grays, `gray16` + `eink_gray`, touch on the soft-key
-  strip plus its three top buttons).
+  strip and on alert tiles and the banner, plus its three top buttons).

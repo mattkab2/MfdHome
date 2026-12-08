@@ -210,6 +210,38 @@ async def test_panel_routes_reject_bad_requests(aiohttp_client: ClientFactory) -
     assert (await client.post("/display/main_floor/key/next?token=s3cret")).status == 404
 
 
+async def test_panel_touch_acknowledges_what_it_lands_on(aiohttp_client: ClientFactory) -> None:
+    runtime = islanded()
+    client = await aiohttp_client(create_app(runtime, clock=Clock(T0)))
+    assert (await client.post("/display/main_floor/touch/400/200")).status == 204  # no image yet
+    first = await client.get("/display/main_floor.png")
+    etag = first.headers["ETag"]
+    touched = client.app["hub"].images.touch("main_floor")
+    assert touched is not None
+    grid = next(z for z in touched.zones if "grid_lost" in z.alerts)  # the GRID system tile
+    banner = next(z for z in touched.zones if z.banner)
+    pending = [a for a, s in runtime.board.items() if s.phase is Phase.ACTIVE_UNACKED]
+    assert "grid_lost" in pending and len(pending) > 1
+
+    assert (await client.post("/display/main_floor/touch/2/2")).status == 204  # a miss
+    assert runtime.board["grid_lost"].phase is Phase.ACTIVE_UNACKED
+    at = f"{round(grid.box.cx * 0.8)}/{round(grid.box.cy * 0.8)}"  # 800 x 480: 0.8 px a unit
+    assert (await client.post(f"/display/main_floor/touch/{at}")).status == 204
+    assert runtime.board["grid_lost"].phase is Phase.ACTIVE_ACKED
+    redrawn = await client.get("/display/main_floor.png", headers={"If-None-Match": etag})
+    assert redrawn.status == 200  # an acknowledgement redraws at the next poll
+
+    left = [a for a, s in runtime.board.items() if s.phase is Phase.ACTIVE_UNACKED]
+    at = f"{round(banner.box.cx * 0.8)}/{round(banner.box.cy * 0.8)}"
+    await client.post(f"/display/main_floor/touch/{at}")  # the banner: its alert
+    assert (
+        len([a for a, s in runtime.board.items() if s.phase is Phase.ACTIVE_UNACKED])
+        == len(left) - 1
+    )
+    assert (await client.post("/display/main_floor/touch/1/x")).status == 404
+    assert (await client.post("/display/workshop/touch/1/1")).status == 404  # no panel
+
+
 async def test_panel_keys_respect_the_lock(aiohttp_client: ClientFactory) -> None:
     runtime = islanded()
     client = await aiohttp_client(create_app(runtime, clock=lambda: T0))
