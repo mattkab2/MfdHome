@@ -85,7 +85,7 @@ from mfdhome.symbols.network import (
 )
 from mfdhome.symbols.outlet import inlet_ports, outlet, outlet_box
 from mfdhome.symbols.panel import panel_box, solar_panel
-from mfdhome.symbols.sensor import gauge, gauge_box, sensor, sensor_box
+from mfdhome.symbols.sensor import gauge, gauge_box, radon, radon_box, sensor, sensor_box
 from mfdhome.symbols.transfer import ats_box, load_panel, panel_breaker_ports, transfer_switch
 from mfdhome.symbols.transfer import panel_box as load_panel_box
 from mfdhome.symbols.valve import Body, ValveState, valve, valve_box
@@ -496,9 +496,9 @@ def _draw_sensor(inp: SymbolInput, theme: Theme) -> str:
     return sensor(*inp.at, code, tripped, inp.status, theme)
 
 
-def _gauge_params(raw: Mapping[str, object]) -> Mapping[str, object]:
+def _gauge_params(raw: Mapping[str, object], default: str = "number") -> Mapping[str, object]:
     _check_known(raw, {"format", "unit"})
-    fmt, unit = raw.get("format", "number"), raw.get("unit")
+    fmt, unit = raw.get("format", default), raw.get("unit")
     if not isinstance(fmt, str) or not is_valid_format(fmt):
         raise ValueError(f"unknown format {fmt!r}; use a named format or a format string")
     if unit is not None and not isinstance(unit, str):
@@ -510,6 +510,21 @@ def _draw_gauge(inp: SymbolInput, theme: Theme) -> str:
     fmt, unit = inp.params["format"], inp.params["unit"]
     assert isinstance(fmt, str) and (unit is None or isinstance(unit, str))
     return gauge(*inp.at, format_value(inp.values["value"], fmt, unit), inp.status, theme)
+
+
+#: A radon reading's default format: Home Assistant reports Bq/m³; bind it with
+#: ``scale: 0.027027`` (1 pCi/L = 37 Bq/m³) to read pCi/L.
+RADON_FORMAT = "{:.1f} pCi/L"
+
+
+def _radon_params(raw: Mapping[str, object]) -> Mapping[str, object]:
+    return _gauge_params(raw, RADON_FORMAT)
+
+
+def _draw_radon(inp: SymbolInput, theme: Theme) -> str:
+    fmt, unit = inp.params["format"], inp.params["unit"]
+    assert isinstance(fmt, str) and (unit is None or isinstance(unit, str))
+    return radon(*inp.at, format_value(inp.values["value"], fmt, unit), inp.status, theme)
 
 
 def _fitting_spec(
@@ -1075,6 +1090,16 @@ REGISTRY: Mapping[str, SymbolSpec] = {
         box=lambda at, _orientation: gauge_box(*at),
         draw=_draw_gauge,
         params=_gauge_params,
+    ),
+    "radon": SymbolSpec(
+        type="radon",
+        channels=("value",),
+        required=frozenset({"value"}),
+        primary="value",
+        numeric=frozenset({"value"}),
+        box=lambda at, _orientation: radon_box(*at),
+        draw=_draw_radon,
+        params=_radon_params,
     ),
     "opening": SymbolSpec(
         type="opening",

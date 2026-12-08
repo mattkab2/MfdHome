@@ -85,6 +85,7 @@ Any registered symbol type, centered at `at`:
 | `outlet` | `state` | none | `label`: up to 5 characters, default `OUT`; `outdoor`: true doubles the back edge; `inlets`: 1 (default) or 2 for hot and cold; `facing`: `right` (default) or `left` |
 | `sensor` | `state` | none | `code`: up to 3 characters drawn inside (`W`, `S`, `CO`, ...); `active`: states that mean tripped, default `[on]` |
 | `gauge` | `value` (numeric) | `value` | `format`: a named format or format string, default `number`; `unit`: replaces the entity's unit |
+| `radon` | `value` (numeric) | `value` | as for `gauge`; `format` defaults to `"{:.1f} pCi/L"` |
 | `furnace` | `action` | none | `coil`: true adds an AC coil; `heating`: actions that light the burner, default `[heating, on]`; `cooling`: actions that chill the coil, default `[cooling]`; `blowing`: actions that run the blower, default `[heating, cooling, fan, on]`; `mirror`: true swaps the sides (return on the right, refrigerant and gas on the left) |
 | `air_handler` | `action` | none | as for `furnace` (no burner); `coil` defaults to true; `mirror` likewise |
 | `condenser` | `action`, `power` (numeric) | none | `running`: actions that run the compressor, default `[cooling, on]`; `mirror`: true puts the `refrigerant` port on the right |
@@ -188,10 +189,13 @@ weight; the marks inside keep theirs, so they stay legible on e-paper. The
 access point's arcs and the radio's mast stand above the body, inside the
 element's box, and their side ports are level with the body.
 
-Point sensors come in two kinds. A `sensor` is an on/off detector (leak,
+Point sensors come in three kinds. A `sensor` is an on/off detector (leak,
 smoke, CO, gas, motion): a small diamond, so it can't be mistaken for a meter,
 with a short code inside, drawn filled while tripped. A `gauge` shows a
-reading (a room temperature, a pressure) inside a small box. Both take status
+reading (a room temperature, a pressure) inside a small box. A `radon`
+readout (120 x 32) is the radiation trefoil in a square with the reading in a
+box on its right, in pCi/L by default; Home Assistant reports radon in
+Bq/m³, so convert on the binding (1 pCi/L = 37 Bq/m³). All take status
 rules like any symbol, so a wet leak sensor can be a warning:
 
 ```yaml
@@ -199,6 +203,9 @@ rules like any symbol, so a wet leak sensor can be a warning:
    bind: {state: binary_sensor.leak_basement}, status: {map: {"on": warning}}}
 - {id: pressure, type: gauge, at: [230, 310], params: {format: "{:.0f} psi"},
    bind: {value: sensor.water_pressure}}
+- {id: radon, type: radon, at: [420, 250],
+   bind: {value: {entity: sensor.radon_1day_average, scale: 0.027027}},
+   status: {thresholds: {caution_high: 4, warning_high: 8}}}   # EPA: act at 4
 ```
 
 The primary channel decides the "no data" display: if it is bound but has no
