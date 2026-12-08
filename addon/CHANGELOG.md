@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.1 (unreleased)
+## 0.10.1
 
 - **Group frames mask the lines beneath them:** a group's frame is filled
   with the background, so a line passing under it (a return duct behind a
