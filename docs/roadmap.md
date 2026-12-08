@@ -17,6 +17,7 @@ history for it.
 | 0.8 | Live config | Reload the config without restarting |
 | 0.9 | Friend-ready | Complete docs; install and config-repo setup for a new house |
 | 0.10 | House pages | `mirror` for HVAC symbols; group frames over lines (`over_lines`); humidifier air ports and water panel; 0.10.1: frames mask the lines beneath, `radon` readout |
+| 0.11 | Resilient startup | A config that fails at startup doesn't stop the server |
 | 1.0 | Release | Friends install it |
 | later | | User-defined glyphs (low priority) |
 
@@ -107,6 +108,23 @@ logged and the old one keeps serving; a failed pull warns once per outage.
   helpers in `page-schema.md`; releasing in `docs/releasing.md`.
 - Docs checked against the code; `tests/test_docs.py` keeps every config
   key, symbol and channel in the reference.
+
+## 0.11 Resilient startup
+
+Today a config that fails to load at startup exits the server. Under the
+add-on that becomes a crash loop: the Supervisor's watchdog gives up and
+leaves the add-on in `error`, so it never pulls the fix and needs a manual
+start. Seen when 0.10.0 removed the humidifier's `duct` port while the
+house config still used it.
+
+- A config that fails at startup is logged and the server comes up anyway:
+  every display gets an error page naming the file, line and problem
+  (e-paper panels a rendered image of it), not a closed port.
+- The config watch and the add-on's `config_poll` pulls keep running; the
+  first config that loads replaces the error page, as a live reload does.
+- Exit only for what a config can't fix: bad command-line arguments, a port
+  in use.
+- `mfdhome check` and `render` still fail on a bad config.
 
 ## Later
 
