@@ -486,6 +486,19 @@ def attention_css(theme: Theme) -> str:
     )
 
 
+def _layer(element: Element) -> int:
+    """Drawing order: frames under the lines (enclosures, by default), then lines and
+    symbols, frames over the lines (groups, by default), and nodes last, so junction
+    dots sit on top of the lines that meet there."""
+    match element:
+        case GroupElement() | EnclosureElement():
+            return 2 if element.over_lines else 0
+        case NodeElement():
+            return 3
+        case _:
+            return 1
+
+
 def render_page(
     page: Page,
     state: StateSnapshot,
@@ -516,17 +529,10 @@ def render_page(
     logger.debug("rendering page %s for target %s", page.id, target.name)
     height = canvas_height(page, target)
     c = _Ctx(state, theme, alerts, _resolver(page, state, alerts), height - page.height)
-    # Enclosure frames first, beneath the pipes that cross them; nodes last, so
-    # junction dots sit on top of the lines that meet there.
-    ordered = sorted(
-        page.elements,
-        key=lambda e: (
-            0 if isinstance(e, EnclosureElement) else 2 if isinstance(e, NodeElement) else 1
-        ),
-    )
+    ordered = sorted(page.elements, key=_layer)
     layers = [_render_layers(element, c) for element in ordered]
     underlays = [underlay for underlay, _ in layers if underlay]
-    frames = sum(isinstance(e, EnclosureElement) for e in page.elements)
+    frames = sum(_layer(e) == 0 for e in page.elements)
     groups = [group for _, group in layers]
     children = [
         svg.rect(0, 0, page.width, height, {"fill": theme.background}),

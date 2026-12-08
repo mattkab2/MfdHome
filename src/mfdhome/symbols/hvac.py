@@ -87,7 +87,8 @@ class Cabinet:
 
     def ports(self, x: float, y: float) -> dict[str, Port]:
         """Supply air out of the top, return air in on the left at the blower; the
-        refrigerant line on the right at the coil, gas on the right at the burner."""
+        refrigerant line on the right at the coil, gas on the right at the burner.
+        ``mirror`` swaps the sides (in the registry)."""
         left, right = x - CABINET_WIDTH / 2, x + CABINET_WIDTH / 2
         ports = {
             "supply": Port((x, self.top(y)), (0.0, -1.0)),
@@ -194,7 +195,7 @@ def condenser_box(x: float, y: float) -> Box:
 
 
 def condenser_port(x: float, y: float) -> Port:
-    """The refrigerant line set connection: the left side."""
+    """The refrigerant line set connection: the left side (the right, mirrored)."""
     return Port((x - CONDENSER_SIZE / 2, y), (-1.0, 0.0))
 
 

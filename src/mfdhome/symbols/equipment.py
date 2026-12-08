@@ -4,8 +4,9 @@ appliance.
 Each is an outline with one inner glyph, filled while the equipment works: a
 generator is a circle with a sine wave (the AC source mark), an EV charger an
 upright box with a plug, cabled while a car is plugged in, a humidifier a box
-with a water drop, and an appliance a box with a control strip and a short code
-(``WSH``, ``DRY``, ``DW``), filled as a whole while it runs.
+with a water drop (its water panel's life a readout, like a filter's), and an
+appliance a box with a control strip and a short code (``WSH``, ``DRY``,
+``DW``), filled as a whole while it runs.
 """
 
 from __future__ import annotations
@@ -122,12 +123,13 @@ def humidifier_box(x: float, y: float) -> Box:
 
 
 def humidifier_ports(x: float, y: float) -> dict[str, Port]:
-    """Its water supply (``water``) underneath and the duct it feeds (``duct``) on the
-    left, toward the furnace."""
+    """Air in on the left and out on the right (swapped, mirrored), inline in a duct
+    or beside one through either; its water supply (``water``) underneath."""
     half = HUMIDIFIER_SIZE / 2
     return {
+        "in": Port((x - half, y), (-1.0, 0.0)),
+        "out": Port((x + half, y), (1.0, 0.0)),
         "water": Port((x, y + half), (0.0, 1.0)),
-        "duct": Port((x - half, y), (-1.0, 0.0)),
     }
 
 

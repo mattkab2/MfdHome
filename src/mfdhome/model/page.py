@@ -313,7 +313,8 @@ class GroupElement:
     ``at`` is the top-left of the group's box and ``size`` its extent; both,
     and the items' positions, are resolved at load time. Item ids are paths
     (``array.p3``). Without status rules, a group takes its items' worst
-    caution/warning, and is unavailable only when every item is.
+    caution/warning, and is unavailable only when every item is. ``over_lines``
+    draws it above every line, so a line crossing its frame passes under it.
     """
 
     id: str
@@ -326,6 +327,7 @@ class GroupElement:
     channels: Mapping[str, DerivedChannel] = field(default_factory=dict)
     status: StatusSpec = StatusSpec()
     readouts: tuple[Readout, ...] = ()
+    over_lines: bool = True
 
 
 @dataclass(frozen=True)
@@ -336,7 +338,8 @@ class EnclosureElement:
 
     ``at`` (top-left) and ``size`` are resolved at load time from the members'
     boxes. Its status is the members' worst caution/warning, unavailable only
-    when every member is; the frame is drawn like a group's.
+    when every member is; the frame is drawn like a group's, beneath the lines
+    that enter the cabinet unless ``over_lines``.
     """
 
     id: str
@@ -344,6 +347,7 @@ class EnclosureElement:
     at: Point = (0.0, 0.0)
     size: Point = (0.0, 0.0)
     name: Name | None = None
+    over_lines: bool = False
 
 
 type Element = (

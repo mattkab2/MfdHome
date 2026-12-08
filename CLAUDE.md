@@ -302,6 +302,12 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   own places and connections; the frame is sized to them at load time, is
   in the structure color while normal, and takes their worst status. Load panels have a port per
   breaker (`l1`-`l4`, `r1`-`r4`); outlets can face left.
+- **Frames and lines:** group frames draw over every line (a duct passes
+  under a floor's frame, between its gauges) and enclosure frames beneath
+  the pipes entering the cabinet; `over_lines` switches either. HVAC
+  symbols (`furnace`, `air_handler`, `condenser`, `humidifier`) take
+  `mirror: true` to swap their sides (ports only; the glyphs are
+  symmetric), so a system on the left keeps its condenser and gas outside.
 
 - **Server stack: aiohttp** for both the HA websocket client and the display
   server (one runtime dependency). **Displays get live updates over a
@@ -442,7 +448,7 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
    HVAC and Security pages against it (in the private config repo).
 2. **Home Assistant add-on (app):** built and released (image, Supervisor
    mode, add-on wrapper, `mfdhome addon`, docs) and running on the owner's
-   Pi. Latest release `v0.9.0` (see `addon/CHANGELOG.md`).
+   Pi. Latest release `v0.10.0` (see `addon/CHANGELOG.md`).
 3. **Roadmap to 1.0** (`docs/roadmap.md`): 0.6 alert lifecycle (severity
    levels and escalation, `clear:`, `links:`/`requires:`), 0.7 page authoring
    (labels clear of diagonals, more built-in symbols), 0.8 live config reload, 0.9

@@ -66,6 +66,14 @@
   }
  },
  {
+  "entity_id": "sensor.humidifier_panel_life",
+  "state": "62",
+  "attributes": {
+   "unit_of_measurement": "%",
+   "state_class": "measurement"
+  }
+ },
+ {
   "entity_id": "sensor.washer_status",
   "state": "running",
   "attributes": {}

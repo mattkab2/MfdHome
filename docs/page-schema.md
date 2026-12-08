@@ -85,10 +85,10 @@ Any registered symbol type, centered at `at`:
 | `outlet` | `state` | none | `label`: up to 5 characters, default `OUT`; `outdoor`: true doubles the back edge; `inlets`: 1 (default) or 2 for hot and cold; `facing`: `right` (default) or `left` |
 | `sensor` | `state` | none | `code`: up to 3 characters drawn inside (`W`, `S`, `CO`, ...); `active`: states that mean tripped, default `[on]` |
 | `gauge` | `value` (numeric) | `value` | `format`: a named format or format string, default `number`; `unit`: replaces the entity's unit |
-| `furnace` | `action` | none | `coil`: true adds an AC coil; `heating`: actions that light the burner, default `[heating, on]`; `cooling`: actions that chill the coil, default `[cooling]`; `blowing`: actions that run the blower, default `[heating, cooling, fan, on]` |
-| `air_handler` | `action` | none | as for `furnace` (no burner); `coil` defaults to true |
-| `condenser` | `action`, `power` (numeric) | none | `running`: actions that run the compressor, default `[cooling, on]` |
-| `humidifier` | `action`, `humidity` (numeric), `setpoint` (numeric) | none | `humidifying`: actions that fill the drop, default `[humidifying, on]`; ports `water` (bottom), `duct` (left) |
+| `furnace` | `action` | none | `coil`: true adds an AC coil; `heating`: actions that light the burner, default `[heating, on]`; `cooling`: actions that chill the coil, default `[cooling]`; `blowing`: actions that run the blower, default `[heating, cooling, fan, on]`; `mirror`: true swaps the sides (return on the right, refrigerant and gas on the left) |
+| `air_handler` | `action` | none | as for `furnace` (no burner); `coil` defaults to true; `mirror` likewise |
+| `condenser` | `action`, `power` (numeric) | none | `running`: actions that run the compressor, default `[cooling, on]`; `mirror`: true puts the `refrigerant` port on the right |
+| `humidifier` | `action`, `humidity` (numeric), `setpoint` (numeric), `panel` (numeric: the water panel's life, %) | none | `humidifying`: actions that fill the drop, default `[humidifying, on]`; ports `in` (left), `out` (right; swapped with `mirror: true`), `water` (bottom) |
 | `generator` | `state`, `power` (numeric), `fuel` (numeric) | none | `running`: default `[on, running, exercising]`; port `out` (right, or bottom when vertical) |
 | `ev_charger` | `state`, `power` (numeric) | none | `plugged`: states with a car plugged in (cable drawn), default `[on, connected, plugged, plugged_in, preparing, suspended_ev, suspendedev, suspended_evse, suspendedevse, finishing, charging]`; `charging`: states that fill the plug, default `[charging]`; port `in` (top) |
 | `appliance` | `state`, `power` (numeric) | none | `code`: up to 3 characters (`WSH`, `DRY`, `DW`); `running`: default `[on, running]`; or `threshold`: running while `state` reads above it (bind `state` to a power sensor) |
@@ -517,10 +517,12 @@ and a coil only with `coil: true`. Bind `action` to the thermostat's
 `hvac_action` attribute: the coil is filled while cooling, the fan while the
 blower runs and the flame while heating. Ports: `supply` (top), `return`
 (left, at the blower), `refrigerant` (right, at the coil) and `gas` (right,
-at the burner), each only where the cabinet has that section. A `condenser`
-is the outdoor AC unit, its fan seen from above, filled while the compressor
-runs; its `refrigerant` port faces the air handler (a plain line tagged
-`REF`). Bind `power` to the condenser's measured draw (a smart circuit, say)
+at the burner), each only where the cabinet has that section; `mirror: true`
+swaps left and right, for a system on the left of a page with its condenser
+and gas outside it. A `condenser` is the outdoor AC unit, its fan seen from
+above, filled while the compressor runs; its `refrigerant` port (left, or
+right with `mirror: true`) faces the air handler (a plain line tagged
+`REF`). The glyphs are symmetric: mirroring moves only the ports. Bind `power` to the condenser's measured draw (a smart circuit, say)
 to show it as a readout. A `damper` is a blade on a
 pivot in a duct: along the flow when open, across it when closed, diagonal
 while moving; `actuated: true` marks a motorized zone damper. A `thermostat`
@@ -546,9 +548,11 @@ its coldest room's caution. Ducts are lines tagged `SA` and `RA`.
 
 One inner glyph each, filled while working: `generator` (circle with a sine
 wave), `ev_charger` (upright box with a plug; a cable down from it while
-plugged in), `humidifier` (box with a drop; sits beside the furnace, `duct`
-facing it, a `CW` line from `water`), `appliance` (box with a control strip
-and a code; the whole box fills). An appliance on a smart plug with no state
+plugged in), `humidifier` (box with a drop; inline in a duct, air `in` and
+`out`, or beside one through either; a `CW` line from `water`; bind `panel`
+to its water panel's remaining life and show it as a readout, like a
+filter's), `appliance` (box with a control strip and a code; the whole box
+fills). An appliance on a smart plug with no state
 of its own runs on a power threshold:
 
 ```yaml
@@ -624,6 +628,7 @@ their own: they connect through the group, which has ports like a symbol.
   at: [348, 30]                      # top-left of the group's box
   layout: {grid: {columns: 6, gap: 8, padding: 12}}
   frame: outline                     # or none
+  over_lines: true                   # drawn above every line (default)
   name: {text: SOLAR, anchor: left}
   channels:                          # derived from the items
     power: {sum: power}              # sum | min | max of an item channel
@@ -649,7 +654,9 @@ their own: they connect through the group, which has ports like a symbol.
   channels can raise it, for example "caution when 2 or more panels are
   offline".
 - **Frame:** dim when the group is normal, in the status color otherwise, and
-  dotted when unavailable.
+  dotted when unavailable. It's drawn above every line (`over_lines: false`
+  puts it beneath them), so a line crossing a frame passes under it: route a
+  line through the gap between two items to carry it past a group.
 
 ### Enclosures
 
@@ -664,6 +671,7 @@ connections, which cross the frame.
   contains: [grid_relay, ac_main, ac_aux]   # top-level symbols, groups, tiles or nodes
   padding: 12                               # frame to the members' boxes (default 12)
   name: GATEWAY                             # above the frame by default
+  over_lines: false                         # pipes cross over the frame (default)
 ```
 
 - The frame is sized at load time to its members' boxes plus `padding`.
@@ -672,7 +680,8 @@ connections, which cross the frame.
   floorplan walls, so it shows on paper too); otherwise it's drawn like a
   group's frame, in the status color.
 - It has no channels or ports: lines connect to the members inside it. Pipes
-  are drawn over the frame where they cross it.
+  are drawn over the frame where they cross it; `over_lines: true` draws the
+  frame over them instead, like a group's.
 
 ## Names and readouts
 

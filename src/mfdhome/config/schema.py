@@ -428,6 +428,7 @@ class GroupModel(Strict):
     at: Coord
     layout: LayoutModel
     frame: Literal["outline", "none"] = "outline"
+    over_lines: bool = True
     name: Name = None
     status: StatusModel | None = None
     readouts: list[ReadoutModel] = []
@@ -443,6 +444,7 @@ class EnclosureModel(Strict):
     type: Literal["enclosure"]
     contains: Annotated[list[Ident], Field(min_length=1)]
     padding: Annotated[float, Field(ge=0)] = 12.0
+    over_lines: bool = False
     name: Name = None
 
 
