@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.0 (unreleased)
+## 0.11.0
 
 - **Resilient startup:** a config that doesn't load at startup no longer
   stops the server (under the add-on, a crash loop the watchdog gave up
