@@ -8,6 +8,13 @@
   problems until a config loads, by an edit or a pull; alerts are frozen
   meanwhile. A failed first clone is retried by the pulls. The server exits
   only for a port in use or bad arguments; `check` and `render` still fail.
+- **Narrower tiles (breaking):** tiles are 96 x 48 and labels at most 8
+  characters (was 120 and 11), checked at load, `tile` labels too. The band
+  fits nine slots a row (14 apart; was seven); the alerts page keeps its six
+  columns of 140-wide frames, tiles centered. A parameterized alert's tiles
+  go on two lines (its `short` over the instance's) for every instance when
+  any instance's label is over 8 characters. Shorten labels before updating:
+  `mfdhome check` names each one.
 
 ## 0.10.1
 

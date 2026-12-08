@@ -27,7 +27,7 @@ PAGE = Page("p", "P", 1000, 600)
 E1003 = Target("e1003", 1872, 1404)  # 4:3
 EMPTY = board_from("status_clear")
 PLATE = re.compile(r'<polygon points="[\d.]+,[\d.]+ [^"]*"[^>]*/><text x="([\d.]+)" y="([\d.]+)"')
-TILE = re.compile(r'<rect x="([\d.]+)" y="([\d.]+)" width="120" height="48"')
+TILE = re.compile(r'<rect x="([\d.]+)" y="([\d.]+)" width="96" height="48"')
 
 
 class TestCanvas:
@@ -49,24 +49,24 @@ class TestBand:
     def layout(self, systems: tuple[str, ...]) -> list[tuple[str, float, float]]:
         drawn, _ = band(Box(0, 565, 1000, 705), systems, view(EMPTY), self.STATE, LCD)
         plates = [("plate", float(x), float(y)) for x, y in PLATE.findall(drawn)]
-        tiles = [("tile", float(x) + 60, float(y) + 24) for x, y in TILE.findall(drawn)]
+        tiles = [("tile", float(x) + 48, float(y) + 24) for x, y in TILE.findall(drawn)]
         return plates + tiles
 
     def test_a_row_each_while_rows_remain(self) -> None:
         _, shown = band(Box(0, 565, 1000, 705), ("GRID", "BATT"), view(EMPTY), {}, LCD)
         assert shown == ("GRID", "BATT")
         assert self.layout(("GRID", "BATT")) == [
-            ("plate", 108.0, 603.0),  # 10 from its first tile
-            ("plate", 108.0, 667.0),
-            ("tile", 228.0, 603.0),  # GRID's two alerts
-            ("tile", 364.0, 603.0),
-            ("tile", 228.0, 667.0),  # BATT's two
-            ("tile", 364.0, 667.0),
+            ("plate", 62.0, 603.0),  # 10 from its first tile
+            ("plate", 62.0, 667.0),
+            ("tile", 170.0, 603.0),  # GRID's two alerts, 14 apart
+            ("tile", 280.0, 603.0),
+            ("tile", 170.0, 667.0),  # BATT's two
+            ("tile", 280.0, 667.0),
         ]
 
     def test_short_systems_share_a_row_once_rows_run_out(self) -> None:
         plates = [p for p in self.layout(("SEC", "FIRE", "WX")) if p[0] == "plate"]
-        assert plates == [("plate", 108.0, 603.0), ("plate", 108.0, 667.0), ("plate", 516.0, 667.0)]
+        assert plates == [("plate", 62.0, 603.0), ("plate", 722.0, 603.0), ("plate", 62.0, 667.0)]
 
     def test_a_long_system_wraps_under_its_tiles(self) -> None:
         drawn, _ = band(Box(0, 565, 1000, 705), ("HVAC",), view(EMPTY), self.STATE, LCD)
@@ -77,13 +77,14 @@ class TestBand:
     def test_a_system_without_alerts_takes_no_row(self) -> None:
         _, shown = band(Box(0, 565, 1000, 705), ("NOPE", "GRID"), view(EMPTY), {}, LCD)
         assert shown == ("GRID",)
-        assert self.layout(("NOPE", "GRID"))[0] == ("plate", 108.0, 603.0)  # the first row
+        assert self.layout(("NOPE", "GRID"))[0] == ("plate", 62.0, 603.0)  # the first row
 
     def test_systems_without_room_are_left_out(self) -> None:
-        systems = ("HVAC", "NET", "GRID")
+        systems = ("HVAC", "NET", "GRID", "BATT")
         _, shown = band(Box(0, 565, 1000, 705), systems, view(EMPTY), self.STATE, LCD)
-        # HVAC's nine tiles wrap onto the second row; NET's one fits beside them.
-        assert shown == ("HVAC", "NET")
+        # Nine slots a row. HVAC's nine tiles wrap onto the second row; NET's one
+        # and GRID's two fit beside them, BATT's two don't.
+        assert shown == ("HVAC", "NET", "GRID")
 
     def test_rendered_band_and_strip_at_the_bottom(self) -> None:
         board = board_from("electrical_islanded")

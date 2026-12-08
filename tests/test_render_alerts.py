@@ -177,8 +177,8 @@ class TestTiles:
         assert LCD.color(Status.ACTIVE) in svg and "attn" not in svg
 
     def test_label_override(self) -> None:
-        tile = TileElement("t", (0, 0), "BATT", label="BATTERY SYS")
-        assert ">BATTERY SYS<" in render_element(tile, LIVE, LCD, view())
+        tile = TileElement("t", (0, 0), "BATT", label="BATT SYS")
+        assert ">BATT SYS<" in render_element(tile, LIVE, LCD, view())
         assert ">BATTERY<" in render_element(TileElement("t", (0, 0), "BATT"), LIVE, LCD, view())
 
     @pytest.mark.parametrize("theme", [LCD, MIRROR, EINK_MONO, EINK_COLOR], ids=lambda t: t.name)

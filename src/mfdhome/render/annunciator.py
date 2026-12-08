@@ -22,12 +22,17 @@ from mfdhome.symbols.tile import (
 )
 from mfdhome.themes.theme import Theme
 
-#: Space between neighboring tiles: their e-paper rings stay apart.
+#: Space between neighboring tiles: their e-paper rings stay apart. The band packs
+#: its tiles a little closer across (``BAND_GAP``), for nine slots in 1000 units.
 TILE_GAP = 16.0
-#: A panel group's frame stands ``FRAME_PAD`` outside its tiles (clear of their
-#: rings), with the plate centered on its top line, ``PLATE_DROP`` above the
-#: first tile. Frames sit ``FRAME_GAP`` apart across, and ``GROUP_GAP`` above
-#: the next group's plate.
+BAND_GAP = 14.0
+#: The width an alert panel's column is laid out for: wider than a tile, so the
+#: alerts page keeps six columns of frames 140 wide, the tiles centered in them.
+PANEL_SLOT = 120.0
+#: A panel group's frame stands ``FRAME_PAD`` outside its slot (above and below
+#: its tiles, clear of their rings), with the plate centered on its top line,
+#: ``PLATE_DROP`` above the first tile. Frames sit ``FRAME_GAP`` apart across,
+#: and ``GROUP_GAP`` above the next group's plate.
 FRAME_PAD = 10.0
 PLATE_DROP = 32.0
 FRAME_GAP = 20.0
@@ -81,8 +86,8 @@ def band(
     one shares a row if it fits whole. A long one wraps under its own tiles, a
     connector leading from its plate. Returns the drawing and the systems shown
     (those that found no room are left out)."""
-    pitch_x, pitch_y = TILE_WIDTH + TILE_GAP, TILE_HEIGHT + TILE_GAP
-    columns = int((box.right - box.left - 2 * RING_OUTSET + TILE_GAP) // pitch_x)
+    pitch_x, pitch_y = TILE_WIDTH + BAND_GAP, TILE_HEIGHT + TILE_GAP
+    columns = int((box.right - box.left - 2 * RING_OUTSET + BAND_GAP) // pitch_x)
     rows = int((box.bottom - box.top + TILE_GAP) // pitch_y)
     x0 = box.cx - (columns - 1) * pitch_x / 2
     y0 = box.cy - (rows - 1) * pitch_y / 2
@@ -103,7 +108,7 @@ def band(
             continue
         views = fit(views, columns - column - 1 + (rows - row - 1) * (columns - 1))
         x, y = at(row, column)
-        x += (TILE_WIDTH - PLATE_WIDTH) / 2 + TILE_GAP - PLATE_GAP  # beside its first tile
+        x += (TILE_WIDTH - PLATE_WIDTH) / 2 + BAND_GAP - PLATE_GAP  # beside its first tile
         parts.append(plate(x, y, _system_label(view, system), theme))
         first, start = column, row
         for v in views:
@@ -131,7 +136,7 @@ def alert_panel(
     left, top = element.at
     width, height = element.size
     bottom = top + height + grow
-    frame_width = TILE_WIDTH + 2 * FRAME_PAD
+    frame_width = PANEL_SLOT + 2 * FRAME_PAD
     columns = max(1, int((width + FRAME_GAP) // (frame_width + FRAME_GAP)))
     used = columns * frame_width + (columns - 1) * FRAME_GAP
     first_x = left + (width - used) / 2 + frame_width / 2

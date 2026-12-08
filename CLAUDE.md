@@ -230,22 +230,25 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   black background; the LCD theme uses Gruvbox `bg0_h`.
 - **Alerts live in `alerts.yaml`** (systems + alerts), using the same condition
   format as status rules but entity references only.
-- **Annunciator tiles have a fixed size** (120 x 48) and are positioned
+- **Annunciator tiles have a fixed size** (96 x 48, 0.11) and are positioned
   manually or with `tile_grid`. Manual placement must always remain possible.
-- **Every alert is a tile** reading its `short` label (at most 11
+- **Every alert is a tile** reading its `short` label (at most 8
   characters, checked at load), grouped under a **system plate**: a
   soft-key-sized chamfered plate naming the system in the theme's plate
   color (`#444` on `eink_gray`, fg4 on the LCD), with no status of its own.
   Dark alerts are shown (what's monitored). The `alert_panel` element (the
   alerts page) frames each system's tiles in the plate color, plate on the
   frame's top line, in columns; it grows to the bottom strip on taller
-  displays. When tiles don't fit, dark ones give way first and lit ones are
-  counted on a `+N` tile, never dropped.
+  displays; it keeps six columns of 140-wide frames (120-unit slots, the
+  tiles centered). When tiles don't fit, dark ones give way first and lit
+  ones are counted on a `+N` tile, never dropped.
 - **Parameterized alerts** (`each:` instances, by entity or with their own
   condition) are expanded at load into one plain alert per instance
   (`leak.bsm`: own latch, one ACK each, own log rows), sharing one tile:
   dark it reads the alert's `short`, lit it becomes a tile per lit instance
-  (`LEAK BSM`). The runtime knows nothing of instances.
+  (`LEAK BSM`; on two lines, `LEAK` over `BSM`, for every instance when any
+  instance's label, level shorts included, is over 8 characters). The
+  runtime knows nothing of instances.
 - **Severity lives on the board** (0.6): an alert is raised at a level
   (`levels`: a caution and/or a warning condition; `escalate: 30m` makes a
   caution a warning once active that long). Rising escalates: a new ACK and
@@ -359,7 +362,7 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   keeps the top, the bottom strip moves to the display's bottom, and an
   annunciator band fills the space between: the alerts of the page's own
   systems (`annunciator:` in the page, most relevant first), a plate and
-  its tiles per row (two rows of seven on the E1003).
+  its tiles per row (nine slots 14 apart; two rows on the E1003).
   `eink_gray` is `eink_mono` with structure and no data in dark gray and dim
   in light gray, for 4- and 16-gray panels.
 - **Averaging for slow displays:** a display's `average` window (panels:

@@ -379,6 +379,7 @@ alerts:
   - id: battery
     system: BATT
     message: BATTERY LOW
+    short: LOW
     escalate: 1h
     clear: [{entity: sensor.soc, gt: 35}]
     levels:

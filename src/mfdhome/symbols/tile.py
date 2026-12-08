@@ -12,16 +12,21 @@ from mfdhome.symbols import svg
 from mfdhome.symbols.style import dotted, font, text_at
 from mfdhome.themes.theme import AttentionKind, Theme, TileFill
 
-TILE_WIDTH = 120.0
+TILE_WIDTH = 96.0
 TILE_HEIGHT = 48.0
-#: The e-paper attention ring's distance outside a tile; tiles sit 16 apart, so
-#: neighbors' rings stay 6 apart.
+#: The e-paper attention ring's distance outside a tile; tiles sit at least 14
+#: apart, so neighbors' rings stay at least 4 apart.
 RING_OUTSET = 5.0
 BANNER_HEIGHT = 40.0
 #: Width of the "as of" stamp at the right end of the banner's space.
 STAMP_WIDTH = 130.0
-#: The longest label a tile holds (at 16 units in a monospace font).
-TILE_CHARS = 11
+#: The longest label line a tile holds (at 16 units in a monospace font); a label
+#: may have two lines (a parameterized alert's short over its instance's).
+TILE_CHARS = 8
+#: Line spacing of a two-line label, relative to the font size.
+TILE_LINE_STEP = 1.05
+#: How far a cleared two-line label moves down, clear of the CLR mark.
+CLEARED_DROP = 5.0
 #: A system plate is a soft key's size, its corners cut by ``PLATE_CHAMFER``.
 PLATE_WIDTH = 100.0
 PLATE_HEIGHT = 40.0
@@ -124,12 +129,20 @@ def tile(
     x: float, y: float, label: str, look: TileLook, theme: Theme, ack: Sequence[str] = ()
 ) -> str:
     """Render an annunciator tile centered at (x, y); its label is at the theme's
-    text size, like the soft keys', so up to ``TILE_CHARS`` characters fit. A tap on
-    it acknowledges the ``ack`` alerts (those it stands for)."""
+    text size, like the soft keys', so up to ``TILE_CHARS`` characters fit on each of
+    its lines (one, or two split by a newline). A tap on it acknowledges the ``ack``
+    alerts (those it stands for)."""
     box = tile_box(x, y)
     parts, text_color = panel(box, look, theme, opaque=False, ring=True)
-    parts.append(text_at(x, y, label, theme, theme.font_size, text_color))
-    if look.status is not None and look.cleared:
+    cleared = look.status is not None and look.cleared
+    lines = label.split("\n")
+    step = theme.font_size * TILE_LINE_STEP
+    first = y - step * (len(lines) - 1) / 2 + (CLEARED_DROP if cleared and len(lines) > 1 else 0)
+    parts.extend(
+        text_at(x, first + i * step, line, theme, theme.font_size, text_color)
+        for i, line in enumerate(lines)
+    )
+    if cleared:
         parts.append(
             svg.element(
                 "text",

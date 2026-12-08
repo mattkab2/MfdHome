@@ -430,7 +430,7 @@ no-data color instead.
 
 A system tile shows one system from `alerts.yaml` (the worst of its alerts;
 the alert panel shows them one by one). Tiles have a fixed
-size (120 x 48, labels up to 11 characters) and are centered at `at`:
+size (96 x 48, labels up to 8 characters) and are centered at `at`:
 
 ```yaml
 - {id: grid_tile, type: tile, at: [224, 232], system: GRID, label: GRID TIE}   # label optional
@@ -899,7 +899,7 @@ alerts:
     severity: warning          # advisory | caution | warning
     system: GRID
     message: GRID POWER LOST   # the banner and the log
-    short: LOST                # the tile (at most 11 characters; default: message)
+    short: LOST                # the tile (at most 8 characters; default: message)
     when: [{use: grid_lost}]   # same any/when forms as status rules
   - id: exporting
     severity: advisory
@@ -932,7 +932,8 @@ alerts:
 - One acknowledgement covers the whole house.
 - `system` must be declared under `systems`.
 - **Tiles:** an alert's tile reads its `short` label, or its message if that
-  fits (11 characters); a longer label is a load error. The system plate
+  fits (8 characters); a longer label is a load error (`HIGH` → `HI`, `LOW`
+  → `LO` usually make it fit). The system plate
   names the system, so the label needn't: `LOST` under GRID. Keep a system to
   about seven alerts so it fits a column of the alert panel.
 - While any caution or warning is unacknowledged, an annunciator banner naming
@@ -947,14 +948,15 @@ alerts:
 
 An alert with `each` is one alert per instance, all on one tile: dark, it
 reads the alert's `short` (`LEAK`); lit, it becomes a tile per lit instance
-(`LEAK BSM`, `LEAK KTCH`), so a second wet sensor shows beside the first.
+(`LEAK` over `BSM`, `LEAK` over `KTCH`), so a second wet sensor shows beside
+the first.
 
 ```yaml
 - id: leak
   severity: warning
   system: WATER
   message: LEAK DETECTED       # an instance's: LEAK DETECTED: BASEMENT
-  short: LEAK                  # an instance's tile: LEAK BSM
+  short: LEAK                  # an instance's tile: LEAK over BSM
   each:
     - {entity: binary_sensor.leak_basement, short: BSM, name: BASEMENT}
     - {entity: binary_sensor.leak_kitchen, short: KTCH, name: KITCHEN}
@@ -974,7 +976,10 @@ reads the alert's `short` (`LEAK`); lit, it becomes a tile per lit instance
   (`leak.bsm`), with the alert's severity, hold time and life safety: it is
   raised, latched, acknowledged (one ACK each) and logged on its own.
 - `name` (default: `short`) ends the instance's message; `short` ends its
-  tile label, which must fit like any other (11 characters).
+  tile label: `PRESS LO` on one line while every instance's label fits (8
+  characters, level `short`s included), otherwise on two lines for all of
+  them, the alert's `short` over the instance's (`LEAK KTCH` is 9, so every
+  LEAK tile has two). Each line must fit (8 characters).
 - Give the condition on the alert (instances with an `entity`) or on each
   instance, not both. Inside the alert's condition, items with no `entity`,
   `channel` or `use` test the instance's entity; a YAML anchor (`&sensors`,
@@ -1146,8 +1151,8 @@ displays:
 proportionally taller (a 4:3 e-paper panel), the canvas grows to the
 display's shape: the page keeps the top, the bottom strip (banner, keys,
 stamp) moves to the display's bottom, and the band between holds the
-alerts of the page's `annunciator` systems, in rows of seven slots (two rows
-on the E1003): each system's plate, then its tiles. Each system gets its own
+alerts of the page's `annunciator` systems, in rows of nine slots 14 apart
+(two rows on the E1003): each system's plate, then its tiles. Each system gets its own
 row while rows remain for the rest; after that, a short one shares a row if
 it fits whole, and a long one wraps under its own tiles, a line leading from
 its plate. A page without `annunciator` (the alerts page, the log) has no
