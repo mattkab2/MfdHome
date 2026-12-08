@@ -100,7 +100,8 @@ class TestCabinets:
         assert port("furnace", "gas", mirror=True) == Port((68, 120), left)
         assert port("air_handler", "return", mirror=True) == Port((132, 112), right)
         assert port("condenser", "refrigerant", mirror=True) == Port((132, 100), right)
-        assert port("humidifier", "duct", mirror=True) == Port((120, 100), right)
+        assert port("humidifier", "in", mirror=True) == Port((120, 100), right)
+        assert port("humidifier", "out", mirror=True) == Port((80, 100), left)
         assert port("humidifier", "water", mirror=True) == Port((100, 120), (0.0, 1.0))
         # the glyph itself is symmetric: mirroring draws the same
         assert cabinet("furnace", "heating", {"mirror": True}) == cabinet("furnace", "heating")

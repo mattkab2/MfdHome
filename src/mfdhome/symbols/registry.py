@@ -1027,9 +1027,9 @@ REGISTRY: Mapping[str, SymbolSpec] = {
     ),
     "humidifier": SymbolSpec(
         type="humidifier",
-        channels=("action", "humidity", "setpoint"),
+        channels=("action", "humidity", "setpoint", "panel"),
         primary="action",
-        numeric=frozenset({"humidity", "setpoint"}),
+        numeric=frozenset({"humidity", "setpoint", "panel"}),
         box=lambda at, _orientation: humidifier_box(*at),
         draw=lambda inp, theme: humidifier(
             *inp.at,

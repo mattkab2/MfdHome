@@ -39,7 +39,7 @@ elements:
     at: [740, 200]
     bind: {action: {entity: climate.main, attribute: hvac_action}}
 
-  - {id: humidified, type: line, from: humidifier.duct, to: furnace.right}
+  - {id: humidified, type: line, from: humidifier.in, to: furnace.right}
 
   - id: humidifier
     type: humidifier
@@ -49,7 +49,10 @@ elements:
       action: sensor.humidifier_action
       humidity: sensor.indoor_humidity
       setpoint: number.humidifier_setpoint
-    readouts: [{value: humidity, format: "{:.0f}%", anchor: top}]
+      panel: sensor.humidifier_panel_life
+    readouts:
+      - {value: humidity, format: "{:.0f}%", anchor: top}
+      - {value: panel, format: "{:.0f}%", anchor: right}
 
   - {id: humidifier_water, type: line, from: humidifier.water, to: [860, 320], tag: CW}
 

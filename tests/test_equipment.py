@@ -97,7 +97,8 @@ def test_ports() -> None:
     assert port("generator", "out") == Port((120, 100), (1.0, 0.0))
     assert port("ev_charger", "in") == Port((100, 72), (0.0, -1.0))
     assert port("humidifier", "water") == Port((100, 120), (0.0, 1.0))
-    assert port("humidifier", "duct") == Port((80, 100), (-1.0, 0.0))
+    assert port("humidifier", "in") == Port((80, 100), (-1.0, 0.0))
+    assert port("humidifier", "out") == Port((120, 100), (1.0, 0.0))
 
 
 def scenario(name: str) -> dict[str, object]:

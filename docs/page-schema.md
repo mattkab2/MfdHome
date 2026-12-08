@@ -88,7 +88,7 @@ Any registered symbol type, centered at `at`:
 | `furnace` | `action` | none | `coil`: true adds an AC coil; `heating`: actions that light the burner, default `[heating, on]`; `cooling`: actions that chill the coil, default `[cooling]`; `blowing`: actions that run the blower, default `[heating, cooling, fan, on]`; `mirror`: true swaps the sides (return on the right, refrigerant and gas on the left) |
 | `air_handler` | `action` | none | as for `furnace` (no burner); `coil` defaults to true; `mirror` likewise |
 | `condenser` | `action`, `power` (numeric) | none | `running`: actions that run the compressor, default `[cooling, on]`; `mirror`: true puts the `refrigerant` port on the right |
-| `humidifier` | `action`, `humidity` (numeric), `setpoint` (numeric) | none | `humidifying`: actions that fill the drop, default `[humidifying, on]`; ports `water` (bottom), `duct` (left; right with `mirror: true`) |
+| `humidifier` | `action`, `humidity` (numeric), `setpoint` (numeric), `panel` (numeric: the water panel's life, %) | none | `humidifying`: actions that fill the drop, default `[humidifying, on]`; ports `in` (left), `out` (right; swapped with `mirror: true`), `water` (bottom) |
 | `generator` | `state`, `power` (numeric), `fuel` (numeric) | none | `running`: default `[on, running, exercising]`; port `out` (right, or bottom when vertical) |
 | `ev_charger` | `state`, `power` (numeric) | none | `plugged`: states with a car plugged in (cable drawn), default `[on, connected, plugged, plugged_in, preparing, suspended_ev, suspendedev, suspended_evse, suspendedevse, finishing, charging]`; `charging`: states that fill the plug, default `[charging]`; port `in` (top) |
 | `appliance` | `state`, `power` (numeric) | none | `code`: up to 3 characters (`WSH`, `DRY`, `DW`); `running`: default `[on, running]`; or `threshold`: running while `state` reads above it (bind `state` to a power sensor) |
@@ -548,9 +548,11 @@ its coldest room's caution. Ducts are lines tagged `SA` and `RA`.
 
 One inner glyph each, filled while working: `generator` (circle with a sine
 wave), `ev_charger` (upright box with a plug; a cable down from it while
-plugged in), `humidifier` (box with a drop; sits beside the furnace, `duct`
-facing it, a `CW` line from `water`), `appliance` (box with a control strip
-and a code; the whole box fills). An appliance on a smart plug with no state
+plugged in), `humidifier` (box with a drop; inline in a duct, air `in` and
+`out`, or beside one through either; a `CW` line from `water`; bind `panel`
+to its water panel's remaining life and show it as a readout, like a
+filter's), `appliance` (box with a control strip and a code; the whole box
+fills). An appliance on a smart plug with no state
 of its own runs on a power threshold:
 
 ```yaml
