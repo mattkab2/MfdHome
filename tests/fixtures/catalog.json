@@ -51,7 +51,7 @@
   "state": "eco",
   "attributes": {
    "current_temperature": 122,
-   "unit_of_measurement": "\u00b0F"
+   "unit_of_measurement": "°F"
   }
  },
  {
@@ -69,6 +69,14 @@
   "state": "58",
   "attributes": {
    "unit_of_measurement": "psi",
+   "state_class": "measurement"
+  }
+ },
+ {
+  "entity_id": "sensor.radon_1day_average",
+  "state": "78",
+  "attributes": {
+   "unit_of_measurement": "Bq/m³",
    "state_class": "measurement"
   }
  },

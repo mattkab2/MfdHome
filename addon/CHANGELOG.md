@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.1
+
+- **Group frames mask the lines beneath them:** a group's frame is filled
+  with the background, so a line passing under it (a return duct behind a
+  floor) is hidden inside it, in every status. Enclosure frames stay
+  unfilled.
+- **`radon` readout:** the radiation trefoil in a square, the reading in a
+  box on its right (`value`, `format` default `{:.1f} pCi/L`). Convert Home
+  Assistant's Bq/m³ on the binding: `scale: 0.027027`.
+
 ## 0.10.0
 
 - **Mirrored HVAC symbols:** `furnace`, `air_handler`, `condenser` and

@@ -291,3 +291,20 @@ def test_frame_draws_over_lines_unless_told_otherwise(tmp_path: Path) -> None:
 
     assert order(crossing)  # the line passes under the frame
     assert not order(crossing.replace("  type: group\n", "  type: group\n  over_lines: false\n"))
+
+
+@pytest.mark.parametrize("theme", ["lcd", "mirror", "eink_mono", "eink_gray", "eink_color"])
+@pytest.mark.parametrize("powered", [True, False])
+def test_frame_masks_the_lines_beneath_it(tmp_path: Path, theme: str, powered: bool) -> None:
+    from mfdhome.model import snapshot_from_ha_states
+    from mfdhome.render import render_page
+    from mfdhome.themes import THEMES, Target
+
+    loaded = load_page(page(tmp_path, ARRAY))
+    states = [ha_state(f"sensor.p{i}", "300") for i in (1, 2, 3)] if powered else []
+    svg = render_page(
+        loaded, snapshot_from_ha_states(states), THEMES[theme], Target("t", 1000, 600)
+    )
+    start = svg.index('<g id="array">')
+    frame = svg[start : svg.index("/>", start)]
+    assert f'fill="{THEMES[theme].background}"' in frame  # with data or none (dotted)

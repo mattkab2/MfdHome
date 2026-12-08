@@ -117,6 +117,14 @@ elements:
     name: {text: PRESS, anchor: left}
     bind: {value: sensor.water_pressure}
 
+  # Home Assistant reports Bq/m³; the binding converts to pCi/L (1 pCi/L = 37 Bq/m³).
+  - id: radon
+    type: radon
+    at: [420, 250]
+    name: {text: RADON, anchor: left}
+    bind: {value: {entity: sensor.radon_1day_average, scale: 0.027027}}
+    status: {thresholds: {caution_high: 4, warning_high: 8}}
+
   - id: leak_basement
     type: sensor
     at: [640, 520]

@@ -16,7 +16,7 @@ history for it.
 | 0.7 | Page authoring | Labels clear of diagonal lines (`route: straight`); generator, EV charger, humidifier and appliance symbols |
 | 0.8 | Live config | Reload the config without restarting |
 | 0.9 | Friend-ready | Complete docs; install and config-repo setup for a new house |
-| 0.10 | House pages | `mirror` for HVAC symbols; group frames over lines (`over_lines`); humidifier air ports and water panel |
+| 0.10 | House pages | `mirror` for HVAC symbols; group frames over lines (`over_lines`); humidifier air ports and water panel; 0.10.1: frames mask the lines beneath, `radon` readout |
 | 1.0 | Release | Friends install it |
 | later | | User-defined glyphs (low priority) |
 
