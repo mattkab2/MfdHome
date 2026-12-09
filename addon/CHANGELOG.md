@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.11.0
+
+- **Resilient startup:** a config that doesn't load at startup no longer
+  stops the server (under the add-on, a crash loop the watchdog gave up
+  on). It's logged and every display shows a CONFIG ERROR page listing the
+  problems until a config loads, by an edit or a pull; alerts are frozen
+  meanwhile. A failed first clone is retried by the pulls. The server exits
+  only for a port in use or bad arguments; `check` and `render` still fail.
+- **Narrower tiles (breaking):** tiles are 96 x 48 and labels at most 8
+  characters (was 120 and 11), checked at load, `tile` labels too. The band
+  fits nine slots a row (14 apart; was seven); the alerts page keeps its six
+  columns of 140-wide frames, tiles centered. A parameterized alert's tiles
+  go on two lines (its `short` over the instance's) for every instance when
+  any instance's label is over 8 characters. Shorten labels before updating:
+  `mfdhome check` names each one.
+- **Touch acknowledgement on e-paper panels:** `POST
+  /display/<id>/touch/<x>/<y>` (panel pixels) acknowledges the alert tile
+  (alerts page, band, system tiles) or banner under the touch on the image
+  last served, like a tap in a browser. The ESPHome example sends touches
+  above the keys and on the banner; update your panel's config to match.
+
 ## 0.10.1
 
 - **Group frames mask the lines beneath them:** a group's frame is filled

@@ -9,7 +9,14 @@ entities), an optional ``displays.yaml`` and one file per page under
 
 from mfdhome.config.build import Alerts, Defs
 from mfdhome.config.errors import ConfigError, Issue
-from mfdhome.config.load import Config, load_alerts, load_config, load_defs, load_page
+from mfdhome.config.load import (
+    Config,
+    load_alerts,
+    load_config,
+    load_defs,
+    load_page,
+    stand_in_config,
+)
 
 __all__ = [
     "Alerts",
@@ -21,4 +28,5 @@ __all__ = [
     "load_config",
     "load_defs",
     "load_page",
+    "stand_in_config",
 ]

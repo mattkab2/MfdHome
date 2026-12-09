@@ -8,10 +8,12 @@
 #     panel: gray16
 #     ...
 #
-# A key press reaches the panel in about half a second: the server renders
-# the pages the keys lead to ahead of time, the device reads each page in one
-# go and decodes it straight into the panel's framebuffer, and the Wi-Fi is
-# set up to take a whole page in one burst. See "ESPHome example" in
+# A touch on an alert tile or the banner acknowledges it (the server knows
+# where they are on the image it sent). A key press reaches the panel in
+# about half a second: the server renders the pages the keys lead to ahead
+# of time, the device reads each page in one go and decodes it straight into
+# the panel's framebuffer, and the Wi-Fi is set up to take a whole page in
+# one burst. See "ESPHome example" in
 # docs/running.md.
 substitutions:
   name: mfd-panel
@@ -176,6 +178,19 @@ script:
           id: fetch
           fresh: true
 
+  - id: touched                       # a touch above the keys (or on the banner)
+    mode: queued
+    max_runs: 2
+    parameters:
+      x: int
+      y: int
+    then:
+      - http_request.post:            # the server acknowledges the tile (or banner) there
+          url: !lambda 'return "${server}/display/${display}/touch/" + std::to_string(x) + "/" + std::to_string(y) + "${query}";'
+      - script.execute:               # redrawn if that acknowledged something (a miss: 304)
+          id: fetch
+          fresh: false
+
 binary_sensor:
   - platform: gpio                    # left white: key 1, PREV
     id: button_left
@@ -230,10 +245,16 @@ touchscreen:
     on_touch:
       - lambda: |-
           // The soft keys: the bottom 75 px (40 of 750 units), two keys at each end.
-          if (touch.y < 1329) return;
-          std::string key;
-          if (touch.x < 187) key = "1";
-          else if (touch.x < 374) key = "2";
-          else if (touch.x >= 1685) key = "4";
-          else if (touch.x >= 1498) key = "3";
-          if (!key.empty()) id(press)->execute(key);
+          if (touch.y >= 1329) {
+            std::string key;
+            if (touch.x < 187) key = "1";
+            else if (touch.x < 374) key = "2";
+            else if (touch.x >= 1685) key = "4";
+            else if (touch.x >= 1498) key = "3";
+            if (!key.empty()) {
+              id(press)->execute(key);
+              return;
+            }
+          }
+          // Anywhere else: an alert tile or the banner acknowledges, like a tap in a browser.
+          id(touched)->execute((int) touch.x, (int) touch.y);

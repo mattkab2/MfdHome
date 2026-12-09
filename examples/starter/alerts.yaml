@@ -9,7 +9,7 @@ alerts:
     severity: warning
     system: GRID
     message: GRID POWER LOST      # the banner and the log
-    short: LOST                   # the tile: at most 11 characters
+    short: LOST                   # the tile: at most 8 characters
     when: [{use: grid_lost}]
     for: 30s                      # must hold this long to raise (and to clear)
 

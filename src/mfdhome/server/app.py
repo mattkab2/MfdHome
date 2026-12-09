@@ -1,9 +1,11 @@
 """The display server: an HTML shell per display and a WebSocket of live frames,
-plus PNG and QOI snapshots and key presses for e-paper displays.
+plus PNG and QOI snapshots, key presses and touches for e-paper displays.
 
 The config is reloaded when its files change (``watch_config``); browsers then
-reload their page. Browsers only ever receive rendered SVG: the HA token stays
-in this process.
+reload their page. A config that doesn't load at startup doesn't stop the
+server: each display shows its problems (a stand-in config, see
+:func:`mfdhome.config.stand_in_config`) until it loads. Browsers only ever
+receive rendered SVG: the HA token stays in this process.
 An optional shared display token (``MFD_DISPLAY_TOKEN``) gates every route.
 Run it on the local network only.
 """
@@ -25,7 +27,7 @@ from typing import Any
 import aiohttp
 from aiohttp import WSMsgType, web
 
-from mfdhome.config import ConfigError, load_config
+from mfdhome.config import Config, ConfigError, Issue, load_config, stand_in_config
 from mfdhome.mfd.keys import KEY_SLOTS, Action
 from mfdhome.model.state import StateSnapshot
 from mfdhome.server.history import HistoryStore
@@ -157,7 +159,11 @@ def create_app(
             f'<li><a href="/display/{escape(d)}{query}">{escape(d)}</a></li>'
             for d in runtime.config.displays
         )
-        return web.Response(text=f"<!doctype html><ul>{links}</ul>", content_type="text/html")
+        problem = runtime.config.problem
+        shown = f"<h1>Config error</h1><pre>{escape(str(problem))}</pre>" if problem else ""
+        return web.Response(
+            text=f"<!doctype html>{shown}<ul>{links}</ul>", content_type="text/html"
+        )
 
     async def page(request: web.Request) -> web.Response:
         display_id = display_of(request)
@@ -210,6 +216,22 @@ def create_app(
         await hub.handle(display_id, {"type": "key", "key": name})
         return web.Response(status=204)
 
+    async def touch(request: web.Request) -> web.Response:
+        """A touch on a panel at display pixel (x, y): acknowledges what it lands on in
+        the image last served (a tile's alerts, the banner's), like a tap in a
+        browser. Anywhere else it does nothing."""
+        display_id = display_of(request)
+        if runtime.config.displays[display_id].panel is None:
+            raise web.HTTPNotFound(text=f"display {display_id!r} has no panel")
+        touched = hub.images.touch(display_id)
+        x, y = int(request.match_info["x"]), int(request.match_info["y"])
+        zone = touched.at(x, y) if touched is not None else None
+        if zone is not None and zone.banner:
+            await hub.handle(display_id, {"type": "ack", "target": "banner"})
+        elif zone is not None:
+            await hub.handle(display_id, {"type": "ack", "alerts": list(zone.alerts)})
+        return web.Response(status=204)
+
     async def client_js(_request: web.Request) -> web.Response:
         return web.Response(text=CLIENT_JS, content_type="application/javascript")
 
@@ -222,6 +244,7 @@ def create_app(
     app.router.add_get("/", index)
     app.router.add_get("/display/{display}.{format:png|qoi}", image)
     app.router.add_post("/display/{display}/key/{key}", key)
+    app.router.add_post(r"/display/{display}/touch/{x:\d+}/{y:\d+}", touch)
     app.router.add_get("/display/{display}", page)
     app.router.add_get("/display/{display}/ws", socket)
     app.router.add_get("/static/client.js", client_js)
@@ -266,6 +289,25 @@ def fingerprint(config_dir: Path) -> frozenset[tuple[str, int, int]]:
     )
 
 
+def initial_config(config_dir: str | Path) -> Config:
+    """The config to start serving: ``config_dir`` if it loads, otherwise a stand-in
+    showing its problems (logged), so the server comes up anyway."""
+    try:
+        return load_config(config_dir)
+    except ConfigError as exc:
+        error = exc
+        logger.error("the config did not load; showing its problems until it does:\n%s", exc)
+    except Exception as exc:
+        error = _unexpected(config_dir, exc)
+        logger.exception("the config did not load; showing the error until it does")
+    return stand_in_config(config_dir, error)
+
+
+def _unexpected(config_dir: str | Path, exc: Exception) -> ConfigError:
+    """An unexpected failure while loading, as a config error to show."""
+    return ConfigError([Issue(Path(config_dir), None, "", f"could not load: {exc!r}")])
+
+
 async def watch_config(
     hub: Hub,
     config_dir: Path,
@@ -279,7 +321,9 @@ async def watch_config(
     (the add-on's git update) runs first, every ``pull_every`` seconds.
 
     A config that doesn't load is logged and the server keeps the one it has,
-    until the files change again. Nothing here stops the server.
+    until the files change again; while it serves a stand-in (no config has
+    loaded yet), the stand-in is replaced by one showing the new problems.
+    Nothing here stops the server.
     """
     loaded = await asyncio.to_thread(fingerprint, config_dir)
     candidate: frozenset[tuple[str, int, int]] | None = None
@@ -296,14 +340,19 @@ async def watch_config(
                 continue
             loaded, candidate = seen, None
             config = await asyncio.to_thread(load_config, config_dir)
-        except ConfigError as exc:
-            logger.error("config not reloaded; still serving the previous one:\n%s", exc)
-            continue
-        except Exception:
-            logger.exception("config watch failed; still serving the previous config")
-            continue
+        except Exception as exc:
+            if hub.runtime.config.problem is None:
+                if isinstance(exc, ConfigError):
+                    logger.error("config not reloaded; still serving the previous one:\n%s", exc)
+                else:
+                    logger.exception("config watch failed; still serving the previous config")
+                continue
+            error = exc if isinstance(exc, ConfigError) else _unexpected(config_dir, exc)
+            logger.error("the config still does not load:\n%s", error)
+            config = stand_in_config(config_dir, error)
         hub.runtime.reload(config)
-        logger.info("config reloaded from %s", config_dir)
+        if config.problem is None:
+            logger.info("config reloaded from %s", config_dir)
         await hub.reload()
         changed.set()  # the new stale policy, averaging and alerts apply at once
 
@@ -329,9 +378,12 @@ async def serve(
     States come from ``source`` if given (a states file or scenario, for
     developing without Home Assistant), otherwise from Home Assistant. ``pull``
     updates the config's repository, every ``pull_every`` seconds.
+
+    Only a port in use (or no state source) stops it: a config that doesn't load
+    is shown on the displays until it does (:func:`initial_config`).
     """
     runtime = Runtime(
-        load_config(config_dir),
+        initial_config(config_dir),
         BoardStore(board_path),
         HistoryStore(history_path),
         timedelta(days=history_days),

@@ -77,7 +77,7 @@ alerts:
     severity: caution
     system: HVAC
     message: MAIN SYSTEM NOT HEATING
-    short: HEAT MAIN
+    short: NO HEAT
     for: 30m
     when:
       - entity: climate.main
@@ -116,27 +116,27 @@ alerts:
     severity: caution
     system: HVAC
     message: MAIN THERMOSTAT OFFLINE
-    short: TSTAT MAIN
+    short: TST MAIN
     for: 10m
     when: [{entity: climate.main, unavailable: true}]
   - id: upstairs_thermostat_offline
     severity: caution
     system: HVAC
     message: UPSTAIRS THERMOSTAT OFFLINE
-    short: TSTAT UPST
+    short: TST UPST
     for: 10m
     when: [{entity: climate.upstairs, unavailable: true}]
   - id: furnace_filter_overdue
     severity: advisory
     system: HVAC
     message: REPLACE FURNACE FILTER
-    short: FILTER FURN
+    short: FLT FURN
     when: [{entity: sensor.furnace_filter_life, lt: 10}]
   - id: upstairs_filter_overdue
     severity: advisory
     system: HVAC
     message: REPLACE UPSTAIRS FILTER
-    short: FILTER UPST
+    short: FLT UPST
     when: [{entity: sensor.upstairs_filter_life, lt: 10}]
   - id: humidity_out_of_range
     severity: advisory
@@ -167,7 +167,7 @@ alerts:
     severity: caution
     system: SEC
     message: ARMED WITH A ZONE OPEN
-    short: ZONE OPEN
+    short: ARM OPEN
     when: [{use: armed}, {use: zone_open}]
   - id: zone_trouble
     severity: caution

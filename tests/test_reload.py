@@ -13,9 +13,9 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient
 
-from mfdhome.config import load_config
+from mfdhome.config import ConfigError, load_config, stand_in_config
 from mfdhome.model import snapshot_from_ha_states
-from mfdhome.server.app import create_app, fingerprint, watch_config
+from mfdhome.server.app import create_app, fingerprint, initial_config, watch_config
 from mfdhome.server.runtime import Runtime
 from tests.support import CONFIG, FIXTURES
 
@@ -123,6 +123,85 @@ async def test_watch_reloads_and_keeps_serving_through_a_bad_config(
         assert "config not reloaded" in caplog.text
         assert runtime.version == 1  # still serving the last good config
         assert "workshop" in runtime.config.displays
+    finally:
+        task.cancel()
+        await ws.close()
+
+
+def break_page(config: Path) -> None:
+    edit(config / "pages" / "electrical.yaml", "title: Electrical", "title: Electrical\nsize: big")
+
+
+def test_a_config_that_does_not_load_gets_a_stand_in(config: Path) -> None:
+    break_page(config)
+    stand_in = initial_config(config)
+    assert stand_in.problem is not None and stand_in.alerts.alerts == ()
+    assert set(stand_in.displays) == {"workshop", "hallway", "main_floor"}
+    assert set(stand_in.pages) == {"status", "electrical", "log"}
+    svg = Runtime(stand_in).render("workshop")
+    assert "CONFIG ERROR" in svg and "pages/electrical.yaml:" in svg  # relative to the config
+    assert str(config) not in svg
+
+
+def test_a_stand_in_without_a_displays_file_that_loads_has_no_displays(config: Path) -> None:
+    (config / "displays.yaml").write_text("displays: {workshop: {theme: nope}}\n")
+    break_page(config)
+    assert initial_config(config).displays == {}
+    with pytest.raises(ConfigError, match="no such config directory"):
+        load_config(config / "missing")
+    assert initial_config(config / "missing").problem is not None
+
+
+def test_a_long_list_of_problems_is_cut_short(config: Path) -> None:
+    for i in range(30):
+        (config / "pages" / f"bad{i}.yaml").write_text("page: [\n")
+    page = stand_in_config(config, _error(config)).pages["status"]
+    assert len(page.elements) == 2 + 15
+    assert "more lines in the server log" in page.elements[-1].text  # type: ignore[union-attr]
+
+
+def _error(config: Path) -> ConfigError:
+    with pytest.raises(ConfigError) as caught:
+        load_config(config)
+    return caught.value
+
+
+def test_the_board_waits_under_a_stand_in(config: Path) -> None:
+    runtime = islanded(config)
+    board = dict(runtime.board)
+    break_page(config)
+    runtime.reload(initial_config(config))
+    runtime.update(runtime.state, T0)
+    assert runtime.board == board  # no alerts defined, but nothing cleared or dropped
+
+
+async def test_the_server_comes_up_on_a_bad_config_until_it_loads(
+    aiohttp_client: ClientFactory, config: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    break_page(config)
+    runtime = Runtime(initial_config(config))
+    app = create_app(runtime, clock=lambda: T0)
+    client = await aiohttp_client(app)
+    index = await (await client.get("/")).text()
+    assert "Config error" in index and "electrical.yaml" in index
+    image = await client.get("/display/main_floor.png")
+    assert image.status == 200 and image.content_type == "image/png"
+    ws = await client.ws_connect("/display/workshop/ws")
+    assert "CONFIG ERROR" in (await ws.receive_json())["svg"]
+    changed = asyncio.Event()
+    task = asyncio.create_task(watch_config(app["hub"], config, changed, every=0.01))
+    try:
+        await asyncio.sleep(0.05)
+        with caplog.at_level(logging.ERROR):
+            edit(config / "pages" / "electrical.yaml", "size: big", "sizes: big")
+            assert await asyncio.wait_for(ws.receive_json(), 2) == {"type": "reload"}
+        assert "still does not load" in caplog.text
+        assert runtime.config.problem is not None and "sizes:" in str(runtime.config.problem)
+
+        edit(config / "pages" / "electrical.yaml", "\nsizes: big", "")
+        assert await asyncio.wait_for(ws.receive_json(), 2) == {"type": "reload"}
+        assert runtime.config.problem is None and runtime.version == 2
+        assert "battery_low" in runtime.config.alerts.by_id()
     finally:
         task.cancel()
         await ws.close()

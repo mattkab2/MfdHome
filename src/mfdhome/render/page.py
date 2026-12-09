@@ -457,6 +457,15 @@ def band_box(page: Page, height: float) -> Box:
     return Box(0, top, page.width, height - BANNER_HEIGHT - RING_OUTSET)
 
 
+def banner_area(width: float, height: float, keys: bool, stamped: bool) -> Box:
+    """Where the banner goes on a canvas ``width`` x ``height``: the bottom strip,
+    between the inner keys when ``keys`` are shown, short of the "as of" stamp
+    when ``stamped``."""
+    strip = banner_strip(width, height)
+    box = banner_box(strip) if keys else strip
+    return Box(box.left, box.top, box.right - STAMP_WIDTH, box.bottom) if stamped else box
+
+
 def _resolver(page: Page, state: StateSnapshot, alerts: AlertView) -> Resolver:
     """A resolver that knows top-level elements' channel values.
 
@@ -551,10 +560,9 @@ def render_page(
         children.append(svg.element("g", {"id": "annunciator"}, [drawn]))
         shown.extend(in_band)
     strip = banner_strip(page.width, height)
-    box = strip if controls is None else banner_box(strip)
+    box = banner_area(page.width, height, controls is not None, as_of is not None)
     if as_of is not None:
-        note = Box(box.right - STAMP_WIDTH, box.top, box.right, box.bottom)
-        box = Box(box.left, box.top, note.left, box.bottom)
+        note = Box(box.right, box.top, box.right + STAMP_WIDTH, box.bottom)
         children.append(svg.element("g", {"id": "as-of"}, [stamp(note, as_of, theme)]))
     named = alerts.banner(shown)
     if named is not None:

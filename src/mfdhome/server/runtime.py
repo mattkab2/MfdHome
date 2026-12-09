@@ -32,12 +32,14 @@ from mfdhome.render.alerts import SEVERITY_STATUS, AlertView
 from mfdhome.render.controls import Controls
 from mfdhome.render.log import log_rows, page_count
 from mfdhome.render.page import render_page
+from mfdhome.render.zones import TouchMap, touch_map
 from mfdhome.server.history import HistoryStore
 from mfdhome.server.store import BoardStore
 from mfdhome.sources.averaging import Samples, averaged
 from mfdhome.sources.staleness import mark_stale
 from mfdhome.themes.builtin import THEMES
 from mfdhome.themes.target import Target
+from mfdhome.themes.theme import Theme
 
 logger = logging.getLogger(__name__)
 
@@ -130,7 +132,9 @@ class Runtime:
         While Home Assistant is disconnected (``connected`` false) the board is
         frozen: every entity reads as unavailable, and stepping would raise or
         clear alerts across the house for a mere network blip. Losing and
-        regaining the connection are recorded in the history instead.
+        regaining the connection are recorded in the history instead. The board
+        is frozen under a stand-in config too (``config.problem``), which has no
+        alerts.
         """
         self.state = mark_stale(raw, self.config.defs.stale_after, now)
         self.updated_at = now
@@ -148,7 +152,7 @@ class Runtime:
         self.connected = connected
         self._was_connected = self._was_connected or connected
         changed = False
-        if connected:
+        if connected and self.config.problem is None:
             alerts = self.config.alerts.alerts
             # Alerts behind a link that's down are frozen; their holds start afresh.
             frozen = frozen_alerts(alerts, self.config.alerts.links, self.state)
@@ -166,7 +170,9 @@ class Runtime:
             )
             self.record(logged)
         else:
-            self.pending = {}  # after reconnecting, conditions must hold afresh
+            # After reconnecting (or loading the config), conditions must hold afresh.
+            # A stand-in config defines no alerts: the board waits for the real one.
+            self.pending = {}
         self._prune(now)
         return changed
 
@@ -299,6 +305,27 @@ class Runtime:
         """The SVG a display should show at ``now`` (default: the last update), with an
         optional "as of" stamp. ``page`` renders another of its pages as a key
         would open it, without switching to it."""
+        page_id, state, theme, target, view, controls = self._inputs(display_id, now, page)
+        return render_page(self.config.pages[page_id], state, theme, target, view, controls, as_of)
+
+    def touch_map(
+        self,
+        display_id: str,
+        as_of: str | None = None,
+        now: datetime | None = None,
+        page: str | None = None,
+    ) -> TouchMap:
+        """Where a touch acknowledges on what :meth:`render` draws with the same
+        arguments (for a panel's touchscreen)."""
+        page_id, state, _theme, target, view, controls = self._inputs(display_id, now, page)
+        page_def = self.config.pages[page_id]
+        return touch_map(page_def, state, view, target, controls is not None, as_of is not None)
+
+    def _inputs(
+        self, display_id: str, now: datetime | None, page: str | None
+    ) -> tuple[str, StateSnapshot, Theme, Target, AlertView, Controls | None]:
+        """What a display's page is rendered from: the page id, the state as the
+        display shows it, its theme and target, the alert view and its keys."""
         display = self.config.displays[display_id]
         page_id = page or self.selected[display_id]
         view = AlertView(
@@ -317,17 +344,7 @@ class Runtime:
             alert_status = None if urgent is None else SEVERITY_STATUS[view.severity(urgent)]
             actions = self.actions(display_id, page_id)
             controls = Controls(alert_status, self.locked[display_id], actions)
-        theme = THEMES[display.theme]
-        state = self.view(display_id, now)
-        return render_page(
-            self.config.pages[page_id],
-            state,
-            theme,
-            target,
-            view,
-            controls,
-            as_of,
-        )
+        return page_id, self.view(display_id, now), THEMES[display.theme], target, view, controls
 
     def signature(self, display_id: str, page: str | None = None) -> tuple[object, ...]:
         """What a display's image depends on besides measurements: the config, the

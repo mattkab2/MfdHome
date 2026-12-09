@@ -63,8 +63,8 @@ def test_each_instance_is_an_alert(tmp_path: Path) -> None:
     view = load(tmp_path)
     leak = AlertTile("leak", "LEAK")
     assert [(a.id, a.message, a.label, a.tile) for a in view.alerts] == [
-        ("leak.bsm", "LEAK DETECTED: BASEMENT", "LEAK BSM", leak),
-        ("leak.ktch", "LEAK DETECTED: KITCHEN", "LEAK KTCH", leak),
+        ("leak.bsm", "LEAK DETECTED: BASEMENT", "LEAK\nBSM", leak),  # LEAK KTCH: too long
+        ("leak.ktch", "LEAK DETECTED: KITCHEN", "LEAK\nKTCH", leak),
         ("pressure.lo", "WATER PRESSURE: LOW", "PRESS LO", AlertTile("pressure", "PRESS")),
         ("pressure.hi", "WATER PRESSURE: HIGH", "PRESS HI", AlertTile("pressure", "PRESS")),
     ]
@@ -97,8 +97,8 @@ def test_one_tile_dark_a_tile_per_lit_instance(tmp_path: Path) -> None:
     board = acknowledge(board, "workshop", T0, ["leak.bsm"])  # one instance at a time
     lit = AlertView(view.alerts, view.systems, board).tiles("WATER", live)
     assert [(t.label, t.look, t.alerts) for t in lit[:2]] == [
-        ("LEAK BSM", TileLook(Status.WARNING), ("leak.bsm",)),
-        ("LEAK KTCH", TileLook(Status.WARNING, attention=True), ("leak.ktch",)),
+        ("LEAK\nBSM", TileLook(Status.WARNING), ("leak.bsm",)),
+        ("LEAK\nKTCH", TileLook(Status.WARNING, attention=True), ("leak.ktch",)),
     ]
     assert board["leak.ktch"].phase is Phase.ACTIVE_UNACKED
 
@@ -146,6 +146,28 @@ def test_errors(tmp_path: Path) -> None:
         "alerts[1].each[0]: give the condition on the alert or on each instance, not both" in msgs
     )
     assert any(m.startswith("alerts[1].each[1].extra: Extra inputs") for m in msgs)
-    assert any(m.startswith("alerts[1].each[2].short: tile label 'B LONGER NAME'") for m in msgs)
+    assert any(m.startswith("alerts[1].each[2].short: tile label 'LONGER NAME'") for m in msgs)
     assert "alerts[1].each[4].id: duplicate alert id 'b.x'" in msgs  # 'x' and 'X' collide
     assert any(m.startswith("alerts[2].message: Field required") for m in msgs)
+
+
+def test_two_lines_for_every_instance_once_one_needs_them(tmp_path: Path) -> None:
+    body = """\
+    systems: {W: {label: W}}
+    alerts:
+      - id: tank
+        system: W
+        message: TANK LOW
+        short: TANK
+        each:
+          - {entity: sensor.a, short: A}
+          - {entity: sensor.b, short: B}
+        levels:
+          - {severity: caution, when: [{lt: 30}]}
+          - {severity: warning, short: TANKDRY, message: TANK DRY, when: [{lt: 5}]}
+    """
+    tank = {a.id: a for a in load(tmp_path, body).alerts}
+    assert tank["tank.a"].label == "TANK\nA"  # 'TANKDRY B' wouldn't fit on one line
+    assert tank["tank.b"].label_at(Severity.WARNING) == "TANKDRY\nB"
+    one_line = body.replace("short: TANKDRY", "short: DRY")
+    assert load(tmp_path, one_line).alerts[0].label_at(Severity.WARNING) == "DRY A"

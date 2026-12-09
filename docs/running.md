@@ -117,6 +117,15 @@ mfdhome serve CONFIG --port 8099 --board var/board.json
   over (for what's still defined); browsers reload the page, and e-paper
   panels get a new image at their next poll. A config that doesn't load is
   logged and the previous one stays in service.
+- **A bad config at startup** doesn't stop the server: it's logged, and
+  every display in `displays.yaml` shows a CONFIG ERROR page listing the
+  problems (file, line, message; also on `/`) until a config loads, by an
+  edit or a pull. Alerts are frozen meanwhile; the board waits for the real
+  config. Without a `displays.yaml` that loads by itself (or before the
+  add-on's first clone succeeds) there are no displays to show it on: see
+  the log or `/`. The server exits only when it can't start: a port in use,
+  no Home Assistant credentials. `mfdhome check` and `render` still fail on
+  a bad config.
 
 ## Standalone image
 
@@ -153,6 +162,7 @@ device polls for, as PNG or QOI:
 | `GET /display/<id>.png` | The current page, at the display's `size`, in the panel's colors only. |
 | `GET /display/<id>.qoi` | The same image as QOI: about three times larger, but far simpler to decode. The ESPHome example below decodes it straight into the panel's framebuffer in about 0.1 s (1872×1404). Prefer it on ESPHome. |
 | `POST /display/<id>/key/<1-4>` | Presses key 1 to 4 (left to right), like the soft keys: what it does depends on the page shown, and the lock applies. |
+| `POST /display/<id>/touch/<x>/<y>` | A touch at pixel (x, y) of the image last served: on an alert tile it acknowledges that tile's alerts, on the banner the alert it names, like a tap in a browser; anywhere else nothing. The lock applies. |
 
 Both take `?token=...` when `MFD_DISPLAY_TOKEN` is set.
 
@@ -186,7 +196,10 @@ Both take `?token=...` when `MFD_DISPLAY_TOKEN` is set.
   has more than one page; mount the four buttons beneath them. Buttons send
   their position, and the label above each says what it does on that page,
   including ACK on the alerts page, so alerts can be acknowledged without a
-  touchscreen.
+  touchscreen. With one, send touches above the keys (and on the banner
+  between them) to the touch route: the server keeps the tiles' places on
+  each image it serves, in the alerts page and the band alike. Fetch right
+  after a touch; a touch that acknowledged something changes the image.
 - **Refresh:** a page change from a button press shows on the next fetch, so
   have the device fetch right after a press. Whenever a panel gets a new
   image, the server renders the pages its keys would open (PREV, NEXT,
@@ -251,7 +264,9 @@ What makes it fast, each measured on the device:
 - **Polls are cheap.** The device fetches every 30 s with the last ETag in
   `If-None-Match`; an unchanged page is a `304` and nothing is drawn. After
   a key press it fetches without the ETag, so the whole page comes back and
-  also clears the black key.
+  also clears the black key. After a touch above the keys it posts the
+  touch and fetches with the ETag: redrawn only if that acknowledged
+  something.
 
 The device draws OFFLINE over the page when a fetch fails, and the battery
 voltage and Wi-Fi signal appear in Home Assistant (an alert on the voltage
@@ -262,4 +277,4 @@ checks it against the server's own images.
 
 A Raspberry Pi (or any other device) uses the same routes: fetch the PNG
 with `If-None-Match`, draw it when the response is `200`, and `POST` a key on
-each button press.
+each button press (and a touch on each tap, with a touchscreen).

@@ -148,7 +148,7 @@ alerts:
     severity: caution
     system: HVAC
     message: MAIN SYSTEM NOT HEATING
-    short: HEAT MAIN
+    short: NO HEAT
     for: 30m
     when:
       - entity: climate.main
@@ -306,7 +306,7 @@ alerts:
     severity: caution
     system: SEC
     message: ARMED WITH A ZONE OPEN
-    short: ZONE OPEN
+    short: ARM OPEN
     when: [{use: armed}, {use: zone_open}]
   - id: zone_trouble
     severity: caution

@@ -605,6 +605,12 @@ class _ElementBuilder:
             case "tile":
                 if (t := validate(TileModel, raw, loc, self.issues)) is not None:
                     self.system(t.system, (*loc, "system"))
+                    if t.label is not None and len(t.label) > TILE_CHARS:
+                        self.issues.add(
+                            (*loc, "label"),
+                            f"tile label {t.label!r} is too long ({len(t.label)} characters,"
+                            f" at most {TILE_CHARS})",
+                        )
                     built = TileElement(t.id, t.at, t.system, t.label)
             case "node":
                 if (node := validate(NodeModel, raw, loc, self.issues)) is not None:
@@ -1040,17 +1046,17 @@ def _filled(items: list[Any], entity: str) -> list[Any]:
     return out
 
 
-def _instanced(key: str, value: Any, instance: InstanceModel) -> Any:
+def _instanced(key: str, value: Any, instance: InstanceModel, sep: str = " ") -> Any:
     """An alert's ``any``, ``when``, ``clear`` or ``levels`` for one instance: its entity filled
     into items without one, and each level's own label and message ending like the
-    instance's."""
+    instance's (the label after ``sep``)."""
     if key == "levels" and isinstance(value, list):
         out = []
         for level in value:
             if isinstance(level, dict):
-                level = {k: _instanced(k, v, instance) for k, v in level.items()}
+                level = {k: _instanced(k, v, instance, sep) for k, v in level.items()}
                 if isinstance(level.get("short"), str):
-                    level["short"] = f"{level['short']} {instance.short}"
+                    level["short"] = f"{level['short']}{sep}{instance.short}"
                 if isinstance(level.get("message"), str):
                     level["message"] = f"{level['message']}: {instance.name or instance.short}"
             out.append(level)
@@ -1060,12 +1066,27 @@ def _instanced(key: str, value: Any, instance: InstanceModel) -> Any:
     return value
 
 
+def _instance_sep(short: str, base: dict[str, Any], each: list[Any]) -> str:
+    """How a parameterized alert's labels join the instance's: a space, or a line
+    break for all of its instances when any joined label wouldn't fit a tile."""
+    levels = base.get("levels")
+    prefixes = [short] + [
+        lv["short"]
+        for lv in (levels if isinstance(levels, list) else [])
+        if isinstance(lv, dict) and isinstance(lv.get("short"), str)
+    ]
+    shorts = [i["short"] for i in each if isinstance(i, dict) and isinstance(i.get("short"), str)]
+    long = any(len(f"{p} {s}") > TILE_CHARS for p in prefixes for s in shorts)
+    return "\n" if long else " "
+
+
 def _expanded(
     raws: list[dict[str, Any]], issues: Issues
 ) -> Iterator[tuple[dict[str, Any], Loc, AlertTile | None]]:
     """Each raw alert with its location, a parameterized one (with ``each``) as one
     plain alert per instance: id ``<id>.<short>``, message ``<message>: <name>``,
-    tile label ``<short> <instance short>``, sharing one ``AlertTile``."""
+    tile label ``<short> <instance short>`` (on two lines for every instance if
+    one of them wouldn't fit on one), sharing one ``AlertTile``."""
     for i, raw in enumerate(raws):
         loc: Loc = ("alerts", i)
         if "each" not in raw:
@@ -1079,8 +1100,9 @@ def _expanded(
         if not isinstance(each, list) or not each:
             issues.add((*loc, "each"), "'each' lists the alert's instances")
             continue
-        short = base.get("short") or message
-        tile = AlertTile(alert_id, str(short))
+        short = str(base.get("short") or message)
+        tile = AlertTile(alert_id, short)
+        sep = _instance_sep(short, base, each)
         for j, item in enumerate(each):
             where: Loc = (*loc, "each", j)
             instance = validate(InstanceModel, item, where, issues)
@@ -1092,15 +1114,17 @@ def _expanded(
                 issues.add(where, "give the condition on the alert or on each instance, not both")
                 continue
             condition = condition or {k: base[k] for k in _CONDITIONS if k in base}
-            condition = {k: _instanced(k, v, instance) for k, v in condition.items()}
-            rest = {k: _instanced(k, v, instance) for k, v in base.items() if k not in _CONDITIONS}
+            condition = {k: _instanced(k, v, instance, sep) for k, v in condition.items()}
+            rest = {
+                k: _instanced(k, v, instance, sep) for k, v in base.items() if k not in _CONDITIONS
+            }
             yield (
                 {
                     **rest,
                     **condition,
                     "id": f"{alert_id}.{instance.short.lower().replace(' ', '_')}",
                     "message": f"{message}: {instance.name or instance.short}",
-                    "short": f"{short} {instance.short}",
+                    "short": f"{short}{sep}{instance.short}",
                 },
                 where,
                 tile,
@@ -1167,12 +1191,13 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
         labels = [((*loc, "short" if a.short else "message"), alert.label)]
         labels += [((*loc, "levels", j, "short"), lv.short) for j, lv in enumerate(levels)]
         for where, label in labels:
-            if len(label) > TILE_CHARS:
-                issues.add(
-                    where,
-                    f"tile label {label!r} is too long ({len(label)} characters,"
-                    f" at most {TILE_CHARS}): give a shorter 'short'",
-                )
+            for line in label.split("\n"):
+                if len(line) > TILE_CHARS:
+                    issues.add(
+                        where,
+                        f"tile label {line!r} is too long ({len(line)} characters,"
+                        f" at most {TILE_CHARS}): give a shorter 'short'",
+                    )
         alerts.append(alert)
     logged = []
     for i, entry in enumerate(model.log):
