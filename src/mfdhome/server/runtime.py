@@ -36,6 +36,7 @@ from mfdhome.render.zones import TouchMap, touch_map
 from mfdhome.server.history import HistoryStore
 from mfdhome.server.store import BoardStore
 from mfdhome.sources.averaging import Samples, averaged
+from mfdhome.sources.bridging import Bridges, bridge_zeros
 from mfdhome.sources.staleness import mark_stale
 from mfdhome.themes.builtin import THEMES
 from mfdhome.themes.target import Target
@@ -90,6 +91,7 @@ class Runtime:
         self._logged: dict[str, str] = {}  # last states of logged entities
         self.state: StateSnapshot = {}
         self.updated_at: datetime | None = None
+        self._bridges: Bridges = {}  # last non-zero readings, for bridge_zero
         self.samples = _samples(config)
         self.selected = {d.id: d.home for d in config.displays.values()}
         self.locked = dict.fromkeys(config.displays, False)
@@ -123,8 +125,8 @@ class Runtime:
         return dict(self.config.displays)
 
     def update(self, raw: StateSnapshot, now: datetime, connected: bool = True) -> bool:
-        """Take a new snapshot: mark stale entities, record samples for averaging, step
-        alerts, and save the board if it changed.
+        """Take a new snapshot: bridge zero readings, mark stale entities, record samples
+        for averaging, step alerts, and save the board if it changed.
 
         Returns whether the board changed. Call it on every HA change and on a
         periodic tick (entities go stale without any event).
@@ -136,7 +138,9 @@ class Runtime:
         is frozen under a stand-in config too (``config.problem``), which has no
         alerts.
         """
-        self.state = mark_stale(raw, self.config.defs.stale_after, now)
+        defs = self.config.defs
+        bridged, self._bridges = bridge_zeros(raw, defs.bridge_zero, self._bridges, now)
+        self.state = mark_stale(bridged, defs.stale_after, now)
         self.updated_at = now
         if self.samples is not None:
             self.samples.record(self.state, now)
@@ -155,7 +159,7 @@ class Runtime:
         if connected and self.config.problem is None:
             alerts = self.config.alerts.alerts
             # Alerts behind a link that's down are frozen; their holds start afresh.
-            frozen = frozen_alerts(alerts, self.config.alerts.links, self.state)
+            frozen = frozen_alerts(alerts, self.config.alerts.links, self.state, now)
             live = [a for a in alerts if a.id not in frozen]
             raised, self.pending = apply_holds(
                 live,
@@ -336,6 +340,7 @@ class Runtime:
             logged={e.entity_id: e for e in self.config.alerts.logged},
             log_page=self._log_page(display_id, page_id),
             tz=self.tz,
+            now=now or self.updated_at,
         )
         target = Target(display.id, display.width, display.height)
         controls = None

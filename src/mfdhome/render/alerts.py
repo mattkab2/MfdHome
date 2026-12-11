@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, tzinfo
+from datetime import UTC, datetime, tzinfo
 
 from mfdhome.conditions.values import read
 from mfdhome.mfd.alerts import INACTIVE, Board, Phase, attention_order, shown
@@ -67,7 +67,9 @@ class AlertView:
 
     ``logged`` names the entities whose state changes appear in the log (by
     entity id). ``log_page`` is which page of the alert log to show (0: newest). ``tz`` is
-    the zone log times are shown in (``None``: the machine's local time).
+    the zone log times are shown in (``None``: the machine's local time). ``now`` is
+    the time the view is of, supplied by the caller: status rules judge age
+    conditions (``older_than``) at it (``None``: they don't hold).
     """
 
     alerts: tuple[AlertDef, ...] = ()
@@ -77,6 +79,7 @@ class AlertView:
     logged: Mapping[str, LoggedEntity] = field(default_factory=dict)
     log_page: int = 0
     tz: tzinfo | None = UTC
+    now: datetime | None = None
 
     def phase(self, alert_id: str) -> Phase:
         """Current phase of an alert."""

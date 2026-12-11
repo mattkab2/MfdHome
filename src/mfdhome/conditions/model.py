@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 from enum import StrEnum
 
 from mfdhome.model.binding import EntityRef, Status
@@ -21,6 +22,7 @@ class Op(StrEnum):
     GE = "ge"
     BETWEEN = "between"
     UNAVAILABLE = "unavailable"
+    OLDER_THAN = "older_than"
 
 
 @dataclass(frozen=True)
@@ -35,14 +37,16 @@ type ValueRef = ChannelRef | EntityRef
 
 @dataclass(frozen=True)
 class RefOperand:
-    """Another value to compare against, plus ``offset`` (e.g. a setpoint minus 3)."""
+    """Another value to compare against, times ``scale``, plus ``offset`` (a setpoint
+    minus 3; 80% of a link's speed)."""
 
     ref: ValueRef
     offset: float = 0.0
+    scale: float = 1.0
 
 
 type Scalar = str | float
-type Operand = Scalar | bool | tuple[Scalar, ...] | RefOperand
+type Operand = Scalar | bool | tuple[Scalar, ...] | RefOperand | timedelta
 
 
 @dataclass(frozen=True)
@@ -51,6 +55,7 @@ class Condition:
 
     The ordering predicates (``lt``, ``le``, ``gt``, ``ge``) may compare
     against another value (a ``RefOperand``) instead of a constant.
+    ``older_than`` takes a ``timedelta``: the value is a timestamp.
     """
 
     ref: ValueRef

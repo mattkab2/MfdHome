@@ -42,8 +42,8 @@ def as_number(value: object) -> float | None:
 
 
 def read(ref: EntityRef, state: StateSnapshot) -> Value:
-    """Read the entity state or attribute ``ref`` points at."""
-    entity = state.get(ref.entity_id)
+    """Read the entity state, attribute or statistic ``ref`` points at."""
+    entity = state.get(ref.key)
     if entity is None or not entity.available:
         return MISSING
     if ref.attribute is None:

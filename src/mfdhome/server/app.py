@@ -28,6 +28,7 @@ import aiohttp
 from aiohttp import WSMsgType, web
 
 from mfdhome.config import Config, ConfigError, Issue, load_config, stand_in_config
+from mfdhome.config.inventory import statistics
 from mfdhome.mfd.keys import KEY_SLOTS, Action
 from mfdhome.model.state import StateSnapshot
 from mfdhome.server.history import HistoryStore
@@ -400,7 +401,9 @@ async def serve(
         if source is None:
             if not ha_url or not ha_token:
                 raise ValueError("serve needs a state source, or HA_URL and HA_TOKEN")
-            source = HomeAssistant(ha_url, ha_token, session)
+            source = HomeAssistant(
+                ha_url, ha_token, session, statistics=lambda: statistics(runtime.config)
+            )
         states = source
         await web.TCPSite(runner, host, port).start()
         logger.info("serving %d displays on http://%s:%d", len(runtime.config.displays), host, port)

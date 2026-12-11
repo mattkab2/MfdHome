@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 
 from mfdhome.conditions.model import (
     AnyOf,
@@ -30,12 +31,15 @@ class EvalContext:
     ``channels`` are the evaluating element's bindings; ``derived`` are its
     computed channels (a group's sums and counts); ``elements`` holds other
     elements' channel values, for bindings that refer to another element.
+    ``now`` is the evaluation time, supplied by the caller, for ``older_than``
+    (``None``: age conditions are false).
     """
 
     state: StateSnapshot
     channels: Mapping[str, Binding] = field(default_factory=dict)
     derived: Mapping[str, Value] = field(default_factory=dict)
     elements: Mapping[str, Mapping[str, Value]] = field(default_factory=dict)
+    now: datetime | None = None
 
     def value(self, ref: ValueRef) -> Value:
         """Resolve ``ref``; an unbound channel is unavailable."""
@@ -81,6 +85,21 @@ def _compare(op: Op, value: float, operand: Operand) -> bool:
             return value >= limit
 
 
+def _older(value: object, limit: Operand, now: datetime | None) -> bool:
+    """Whether ``value``, a timestamp (ISO text or a datetime), is older than ``limit``
+    at ``now``; false when either is missing or ``value`` isn't a timestamp."""
+    if now is None or not isinstance(limit, timedelta):
+        return False
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.strip())
+        except ValueError:
+            return False
+    if not isinstance(value, datetime) or value.tzinfo is None or now.tzinfo is None:
+        return False
+    return now - value > limit
+
+
 def check(condition: Condition, ctx: EvalContext) -> bool:
     """Evaluate one condition.
 
@@ -94,12 +113,14 @@ def check(condition: Condition, ctx: EvalContext) -> bool:
         other = ctx.value(operand.ref).number
         if other is None:
             return False
-        operand = other + operand.offset
+        operand = other * operand.scale + operand.offset
     if op is Op.UNAVAILABLE:
         return (not value.available) is bool(operand)
     if value.raw is None:
         return False
     match op:
+        case Op.OLDER_THAN:
+            return _older(value.raw, operand, ctx.now)
         case Op.EQ:
             return _same(value.raw, operand)
         case Op.NE:

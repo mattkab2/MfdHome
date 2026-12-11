@@ -62,7 +62,7 @@ class Resolver:
         self, bind: Mapping[str, Binding], derived: Mapping[str, Value] = _NO_VALUES
     ) -> EvalContext:
         """An evaluation context for an element with these bindings and derived channels."""
-        return EvalContext(self.state, bind, derived, self.elements)
+        return EvalContext(self.state, bind, derived, self.elements, self.alerts.now)
 
     def element(self, element: Element) -> Resolved | None:
         """Resolve a symbol, line, tile, group or enclosure; ``None`` for kinds without a

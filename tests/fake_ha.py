@@ -11,10 +11,15 @@ TOKEN = "test-token"
 
 
 class FakeHA:
-    """Speaks enough of HA's websocket API: auth, get_states, subscribe_events."""
+    """Speaks enough of HA's websocket API: auth, get_states, subscribe_events and
+    recorder/statistic_during_period (from ``statistics``: statistic id -> result)."""
 
-    def __init__(self, states: list[dict[str, Any]]) -> None:
+    def __init__(
+        self, states: list[dict[str, Any]], statistics: dict[str, dict[str, Any]] | None = None
+    ) -> None:
         self.states = states
+        self.statistics = statistics or {}
+        self.stat_requests: list[dict[str, Any]] = []
         self.sockets: list[web.WebSocketResponse] = []
         self.subscriptions: dict[web.WebSocketResponse, int] = {}
         self.subscribed = asyncio.Event()
@@ -46,6 +51,10 @@ class FakeHA:
                 await ws.send_json(
                     {"id": rid, "type": "result", "success": True, "result": self.states}
                 )
+            elif kind == "recorder/statistic_during_period":
+                self.stat_requests.append(request_msg)
+                result = self.statistics.get(request_msg["statistic_id"], {})
+                await ws.send_json({"id": rid, "type": "result", "success": True, "result": result})
             elif kind == "subscribe_events":
                 self.subscriptions[ws] = rid
                 await ws.send_json({"id": rid, "type": "result", "success": True, "result": None})

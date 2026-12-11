@@ -104,8 +104,8 @@ def evaluate_alerts(
     ``escalate`` has been active that long on ``board`` (at ``now``). An alert
     with ``clear`` that is active on ``board`` stays raised until its ``clear``
     condition holds, at its lowest level (an unacknowledged peak still shows:
-    see ``step``)."""
-    ctx = EvalContext(state)
+    see ``step``). Age conditions are judged at ``now``."""
+    ctx = EvalContext(state, now=now)
     out = {}
     for alert in alerts:
         if alert.levels:
@@ -125,10 +125,14 @@ def evaluate_alerts(
 
 
 def frozen_alerts(
-    alerts: Iterable[AlertDef], links: Mapping[str, AnyOf], state: StateSnapshot
+    alerts: Iterable[AlertDef],
+    links: Mapping[str, AnyOf],
+    state: StateSnapshot,
+    now: datetime | None = None,
 ) -> frozenset[str]:
-    """Ids of alerts that require a link that is down (its condition doesn't hold)."""
-    ctx = EvalContext(state)
+    """Ids of alerts that require a link that is down (its condition doesn't hold at
+    ``now``)."""
+    ctx = EvalContext(state, now=now)
     down = {name for name, condition in links.items() if not holds(condition, ctx)}
     return frozenset(a.id for a in alerts if down.intersection(a.requires))
 

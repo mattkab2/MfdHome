@@ -224,6 +224,24 @@ bind:
 `unit` replaces the entity's own unit after scaling. Status rules, flow arrows
 and readouts all see the corrected value.
 
+A binding (or a condition) can read a value from Home Assistant's statistics
+instead of the entity's state:
+
+```yaml
+bind:
+  value: {entity: sensor.gas_meter_reading, stat: change, window: today}   # used today
+```
+
+- `stat`: `change` (a total's use over the window), `mean`, `min` or `max`.
+- `window`: `today`, `week` or `month` (calendar, in Home Assistant's time
+  zone), or a rolling duration (`24h`, `7d`).
+- The server fetches each one the config uses at start, every 5 minutes, and
+  within 30 s of a config reload, in the entity's unit. It is unavailable
+  until fetched, and for an entity Home Assistant keeps no statistics for
+  (no `state_class`; `check` names those). No `attribute` with `stat`.
+- `mfdhome dump-states --config DIR` stores them in the dump, so `render` and
+  `check` work offline.
+
 A channel can also bind to another element's channel by naming it
 `element.channel`, for example `rate: array.power` (a group's derived sum).
 The part before the last dot must be a top-level symbol or group on the page.
@@ -802,7 +820,8 @@ A condition reads one value and applies exactly one predicate to it.
 
 The value comes from one of:
 - `channel: <name>`: one of this element's bound channels.
-- `entity: <entity_id>`, with an optional `attribute: <name>`: any entity.
+- `entity: <entity_id>`, with an optional `attribute: <name>`, or `stat` and
+  `window` (a value from its statistics, as in bindings): any entity.
 
 Predicates:
 
@@ -813,15 +832,23 @@ Predicates:
 | `lt`, `le`, `gt`, `ge` | `{entity: sensor.soc, lt: 20}` | Numeric comparison |
 | `between` | `{channel: power, between: [-50, 50]}` | Inclusive range |
 | `unavailable` | `{entity: sensor.grid_power, unavailable: true}` | No usable data, or with `false`, has data |
+| `older_than` | `{entity: sensor.door_last_seen, older_than: 25h}` | The value, a timestamp with a time zone, is older than this (`90s`, `15m`, `1h`, `7d`) |
+
+`older_than` is judged at the time of evaluation: the runtime's clock for
+alerts, the render time for status (`render --now` offline). It suits a
+sleeping battery sensor's last contact or a last-backup time; `stale_after`
+(Defs) is for entities that merely go quiet.
 
 The numeric comparisons (`lt`, `le`, `gt`, `ge`) can also compare against
-another value, plus an optional `offset`, written the same way as the value
-itself:
+another value, times an optional `scale`, plus an optional `offset`, written
+the same way as the value itself:
 
 ```yaml
 # A room more than 3 degrees below its thermostat's setpoint:
 - entity: sensor.bedroom_temperature
   lt: {entity: climate.upstairs, attribute: temperature, offset: -3}
+# A port over 80% of the speed its link negotiated (same unit on both sides):
+- {entity: sensor.port_8_rx, gt: {entity: sensor.port_8_link_speed, scale: 0.8}}
 # On an element, against another of its channels:
 - {channel: pressure, lt: {channel: prv_setting}}
 ```
@@ -836,8 +863,11 @@ because of a dead sensor unless it asks about availability.
 averaging:                   # house-wide; see "Displays"
   entities: {sensor.battery_soc: false}
 
+bridge_zero:                 # house-wide: a 0 this soon after a non-zero reading is that reading
+  sensor.switch_port_3_rx: 60s
+
 stale_after:                 # house-wide; only in defs.yaml, not page-local defs
-  default: 15m               # every entity (90, "90s", "15m", "1h"); see below before using
+  default: 15m               # every entity (90, "90s", "15m", "1h", "7d"); see below before using
   entities:
     sensor.wind_speed: 1h
   groups:                    # one device: stale only once none of it has reported
@@ -872,6 +902,13 @@ value that can hold steady (a battery's charge, a load at 0 W) belongs in a
 group with a reading of the same device that changes on nearly every poll
 (power): the group shares its latest report from an available member. An
 entity has one limit: in `entities` or in one group.
+
+`bridge_zero` is for integrations that poll faster than a device refreshes
+its counters (a switch port's rate reading 0 on every other poll, so the
+live view flickers and averages read half). A reading of exactly 0 within
+the limit after the entity's last non-zero reading counts as that reading;
+a real drop to 0 shows once the limit has passed. Pages, averages and alerts
+all see the bridged value.
 
 Named conditions use the same `any` and `when` forms as rules. They may `use`
 each other; cycles are errors.
