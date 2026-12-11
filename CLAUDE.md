@@ -466,9 +466,13 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
    (labels clear of diagonals, more built-in symbols), 0.8 live config reload, 0.9
    friend-ready docs (new-house guide, starter config, standalone image,
    time of day, docs/releasing.md; tests/test_docs.py fails when a schema
-   key, symbol or channel is missing from page-schema.md). 1.0 = friends
-   can install and test it; config formats
-   may still break. Time of day stays in Home Assistant (Schedule helpers).
+   key, symbol or channel is missing from page-schema.md), 0.10 house
+   pages, 0.11 resilient startup; next 0.12 house data (`bridge_zero`,
+   statistics values, `older_than`, fraction thresholds, offline render at
+   the dump's time), 0.13 simulation and demo, 0.14 customization (glyphs,
+   `mirror` everywhere, port offsets, `style:`). 1.0 = friends can install
+   and test it; config formats may still break. Time of day stays in Home
+   Assistant (Schedule helpers).
 
 ## Future work (not yet scheduled)
 

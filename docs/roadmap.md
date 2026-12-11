@@ -18,118 +18,132 @@ history for it.
 | 0.9 | Friend-ready | Complete docs; install and config-repo setup for a new house |
 | 0.10 | House pages | `mirror` for HVAC symbols; group frames over lines (`over_lines`); humidifier air ports and water panel; 0.10.1: frames mask the lines beneath, `radon` readout |
 | 0.11 | Resilient startup | A config that fails at startup doesn't stop the server; 96-wide tiles (labels of 8 characters, nine band slots); touch acknowledgement on e-paper |
+| 0.12 | House data | Zero bridging; values from HA's statistics (today's total, a window's mean); age condition; thresholds as a fraction of another value; offline render at the dump's time |
+| 0.13 | Simulation and demo | `mfdhome simulate` (scripted timelines through the alert engine, with expectations); a demo house and `mfdhome record`; `mfdhome alerts`; per-instance severity and hold; placeholders |
+| 0.14 | Customization | User-defined glyphs; `mirror` on every asymmetric symbol; per-element port offsets; layout sizes and theme colors from the config |
 | 1.0 | Release | Friends install it |
-| later | | User-defined glyphs (low priority) |
 
-Order: as listed. 0.6 touches the alert state machine three ways, so it is
-designed once, severity first.
+Order: as listed. 0.6-0.11 are in git history and the changelog.
 
-## 0.6 Alert lifecycle
+## 0.12 House data
 
-### Severity that changes (`levels`, `escalate`)
+Gaps a real house hit (2026-12): counters read faster than they refresh,
+daily totals, sensors that sleep, limits that follow a link's speed.
 
-An alert's severity moves from its definition to its state on the board;
-everything that reads severity (color, latching, banner and ACK order, `+N`,
-log) reads the state's.
+### Zero bridging (`bridge_zero`)
 
-```yaml
-- id: battery
-  system: BATT
-  message: BATTERY
-  short: SOC
-  levels:                               # ranges on one value
-    - {severity: caution, short: LOW, when: [{entity: sensor.soc, le: 25}]}
-    - {severity: warning, short: CRIT, when: [{entity: sensor.soc, le: 10}]}
-  escalate: {after: 30m, to: warning}   # or: raise the severity with time
-```
-
-- Rising to a higher severity needs a new acknowledgement and logs an
-  ESCALATED row.
-- While unacknowledged, the highest severity reached stays shown (like a
-  latch), even if the value falls back.
-- Advisories never escalate (neither by `levels` nor by `escalate`).
-- `each` instances may take `levels` / `escalate`.
-
-### Separate clear threshold (`clear:`)
-
-Optional condition: once raised, an alert clears only when `clear` holds
-(`gt: 80` raises, `clear: [{entity: ..., lt: 75}]` clears). Without it, an
-alert clears when its condition stops holding, as now. Combines with `for:`.
-
-### Dependencies (`links:`, `requires:`)
+Some integrations poll faster than a device refreshes its counters, so every
+other reading is 0 (a switch port's rate). The live view flickers and averages
+read about half.
 
 ```yaml
-links:
-  zwave: {when: [{entity: sensor.zwave_status, eq: ready}]}
-  unifi: {when: [{entity: sensor.kadath_state, eq: connected}]}
-alerts:
-  - id: switch_offline
-    requires: [unifi]
+bridge_zero:                 # defs.yaml only, per entity
+  sensor.switch_port_3_rx: 60s
 ```
 
-- While a required link is down, the alert is frozen: no raise, no clear,
-  no log rows (as alerts are while Home Assistant is disconnected). Its
-  conditions must hold afresh once the link is back.
-- Frozen tiles keep their last known look.
-- A link going down is an ordinary alert, written like any other.
-- Replaces hand-written "the upstream device is up" conditions.
+A reading of exactly 0 within the limit after the entity's last non-zero
+reading counts as that reading; a real drop to 0 shows once the limit
+passes. Applied in `sources/` before staleness and averaging, so pages,
+averages and alerts all see the bridged value. A small memory of each
+entity's last non-zero reading, passed in and returned (no clock inside).
 
-### Not in the library: time of day
+### Values from HA's statistics (`stat`, `window`)
 
-Schedules come from Home Assistant: a Schedule helper
-(`{entity: schedule.night, eq: "on"}`) in an alert's condition. Element
-coloring that depends on time goes through such an alert
-(`status: {alerts: [...]}`). Documented in 0.9; no library change.
+```yaml
+bind: {value: {entity: sensor.gas_meter_reading, stat: change, window: today}}
+when: [{entity: sensor.indoor_humidity, stat: mean, window: 24h, lt: 25}]
+```
 
-## 0.7 Page authoring
+- `stat`: `change` (a total's use over the window), `mean`, `min`, `max`.
+  `window`: `today`, `week`, `month` (calendar, in HA's time zone) or a
+  duration (`24h`, `7d`).
+- The server asks HA (`recorder/statistic_during_period`) for each
+  (entity, stat, window) the config uses: at start, every 5 minutes, and
+  after a config reload. Results enter the snapshot as values of their own;
+  a reference reads them like any value, in bindings and conditions.
+- Unavailable until fetched, and for an entity HA keeps no statistics for
+  (no `state_class`): `check` warns about those.
+- `dump-states` stores them, so `render` and `check` work offline.
 
-- **Direct lines** already exist as `route: straight` (one segment, diagonal
-  if need be). Checked on diagonals: patterns, harpoons, tags and no-data
-  dots follow any angle; labels centered beside a slanted segment ran into
-  it and now take the open corner.
-- **More built-in symbols**: `generator`, `ev_charger`, `humidifier`,
-  `appliance` (generic, with a code; runs on states or a power threshold).
-  Same rules as existing symbols: fixed shapes, registry channels and
-  ports, status by theme.
+### Age condition (`older_than`)
 
-## 0.8 Live config
+```yaml
+when: [{entity: sensor.door_sensor_last_seen, older_than: 25h}]
+```
 
-Reload the config without restarting, when its files change and hold still
-for one 30 s check; the add-on pulls the house repo every `config_poll`
-(default 5m). Board, history, holds, averaging samples, pages and locks
-carry over; alerts no longer defined drop, as on a restart. A bad config is
-logged and the old one keeps serving; a failed pull warns once per outage.
+True when the value (a timestamp state or attribute) is older than the limit
+at evaluation time; false when missing or not a timestamp. Conditions get
+the evaluation time from their caller (the runtime's clock for alerts, the
+render time for status), so render stays pure. For a sleeping battery sensor
+whose last contact is a timestamp; `stale_after` stays for entities that
+only go quiet.
 
-## 0.9 Friend-ready
+### Thresholds as a fraction of another value (`scale`)
 
-- `docs/new-house.md`: install from a release tag, copy `examples/starter/`
-  (minimal, runs offline), dump and bind entities, check, deploy.
-- Standalone image documented in `running.md`; time of day via Schedule
-  helpers in `page-schema.md`; releasing in `docs/releasing.md`.
-- Docs checked against the code; `tests/test_docs.py` keeps every config
-  key, symbol and channel in the reference.
+```yaml
+when: [{entity: sensor.port_8_rx, gt: {entity: sensor.port_8_link_speed, scale: 0.8}}]
+```
 
-## 0.11 Resilient startup
+A compared value takes `scale` (multiplied first) beside `offset` (added
+after): 80% of whatever the link negotiated. Both values must be in the same
+unit; give `scale` on the reference to convert.
 
-Until 0.11 a config that failed to load at startup exited the server.
-Under the add-on that became a crash loop: the Supervisor's watchdog gives up and
-left the add-on in `error`, so it never pulled the fix and needed a manual
-start. Seen when 0.10.0 removed the humidifier's `duct` port while the
-house config still used it.
+### Offline render at the dump's time
 
-- A config that fails at startup is logged and the server comes up anyway:
-  every display gets an error page naming the file, line and problem
-  (e-paper panels a rendered image of it), not a closed port.
-- The config watch and the add-on's `config_poll` pulls keep running; the
-  first config that loads replaces the error page, as a live reload does.
-- Exit only for what a config can't fix: bad command-line arguments, a port
-  in use. A failed first clone in the add-on is retried by the pulls.
-- `mfdhome check` and `render` still fail on a bad config.
+`render --states` judges staleness, averaging windows and ages at the dump's
+newest report time, not the wall clock (a dump 20 minutes old showed every
+5-minute stale group as no data). `--now` overrides.
 
-## Later
+## 0.13 Simulation and demo
+
+A clean way to test an alert set and to show the system to someone.
+
+- **`mfdhome simulate`**: runs a scripted timeline (the scenario format of
+  `serve --scenario`) through the alert engine on a simulated clock (holds,
+  latches, escalation, links, acknowledgements at given times) and prints
+  what raises, clears and shows in the banner. Optional `expect:` lines make
+  it a test: "the gateway down for 10 minutes lights only `eth_down.gw`".
+- **Demo**: an example house with scenarios that tell a story (a grid outage
+  draining the battery to a runtime warning, a leak, a network failure
+  cascading), run at a chosen speed with scripted acknowledgements and an
+  optional caption strip; `serve --demo` in the standalone image.
+- **`mfdhome record`**: renders a scenario per display to PNG frames and an
+  animated image, to share without a server.
+- **`mfdhome alerts`**: the alert catalogue (system, id, severity, tile,
+  hold, condition) as a Markdown table, so a house doesn't keep a copy.
+- **Per-instance `severity` and `for:`** in `each:` (merging alerts shouldn't
+  force one severity on every device).
+- **Placeholders**: `placeholder: true` on a binding or instance silences
+  its unknown-entity warning in `check`; `check --placeholders` lists them.
+
+## 0.14 Customization
 
 - **User-defined glyphs**: a `glyphs:` library of simple shapes (rect,
   circle, line, path, text) in a unit box, with ports, a `state` channel and
   a state map; the renderer applies theme weights, colors and patterns.
   Glyphs don't contain other glyphs.
+- **`mirror: true` on every asymmetric symbol** (today only the HVAC
+  symbols): audit each symbol's ports; candidates include `water_heater`,
+  `tank`, `battery`, `transfer_switch`, `load_panel`, `combiner`,
+  `generator`, `ev_charger`, `appliance`.
+- **Per-element port offsets**: move where a line attaches along an edge,
+  e.g. `ports: {left: {offset: 12}}`, without changing the symbol; checked
+  to stay on the edge.
+- **Layout and colors from the config**: values hard-coded today move to a
+  `style:` block (defaults unchanged): tile size and its label length
+  (96 x 48, 8 characters), soft-key strip height and key width (40, 100),
+  system plate size, band and tile gaps, banner height, label scales
+  (0.75), hatch angle, and each theme's role colors (normal, caution,
+  warning, flow, no data, background). The visual language holds: roles
+  can't be swapped, and an e-paper display's palette check still applies.
+
+## 1.0 Release
+
+Docs refreshed for 0.12-0.14, an upgrade guide, and a friend's install
+tested from scratch with the starter config.
+
+## Later
+
+- A rate from a running total for display-only counters (a counter an alert
+  uses gets a Home Assistant helper).
 - CLAUDE.md "Future work" items stay unscheduled.
