@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.0 (unreleased)
+## 0.12.0
 
 - **Statistics values:** a binding or condition can read Home Assistant's
   statistics instead of a state: `{entity: sensor.gas, stat: change, window:
