@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.12.0 (unreleased)
+
+- **Statistics values:** a binding or condition can read Home Assistant's
+  statistics instead of a state: `{entity: sensor.gas, stat: change, window:
+  today}` (`stat`: `change`, `mean`, `min`, `max`; `window`: `today`,
+  `week`, `month` or a duration). Fetched at start, every 5 minutes and
+  after a config reload; `check` names entities without statistics;
+  `dump-states --config DIR` stores them for offline use.
+- **Age condition:** `older_than: 25h` is true when a timestamp value is
+  older than that (a sleeping sensor's last contact, a last backup). Alerts
+  judge it at the runtime's clock, status at the render time.
+- **Thresholds as a fraction of another value:** a compared value takes
+  `scale` (multiplied before `offset`): `gt: {entity: sensor.link_speed,
+  scale: 0.8}`.
+- **Zero bridging:** `bridge_zero: {sensor.x: 60s}` in `defs.yaml` makes a 0
+  within 60 s after a non-zero reading count as that reading, for counters
+  polled faster than they refresh. Pages, averages and alerts see it.
+- **Offline render at the dump's time:** `render --states` judges staleness,
+  averaging and ages as of the dump's newest report; `--now` sets another
+  time.
+- Durations take days (`7d`).
+
 ## 0.11.0
 
 - **Resilient startup:** a config that doesn't load at startup no longer

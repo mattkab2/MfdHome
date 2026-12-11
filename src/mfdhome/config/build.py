@@ -56,7 +56,7 @@ from mfdhome.layout.path import Point
 from mfdhome.layout.route import Elbow, Port, route
 from mfdhome.mfd.display import Display
 from mfdhome.model.alert import AlertDef, AlertTile, Level, LoggedEntity, Severity, System
-from mfdhome.model.binding import ElementRef, EntityRef, Status
+from mfdhome.model.binding import ElementRef, EntityRef, Statistic, Status
 from mfdhome.model.page import (
     Aggregate,
     AlertPanelElement,
@@ -101,6 +101,7 @@ class Defs:
     stale_after: StalePolicy = field(default_factory=StalePolicy)
     maps: Mapping[str, StateMap] = field(default_factory=dict)
     averaging: AveragingPolicy = field(default_factory=AveragingPolicy)
+    bridge_zero: Mapping[str, timedelta] = field(default_factory=dict)
 
     def merge(self, other: Defs) -> tuple[Defs, list[str]]:
         """Combine two sets of defs; returns the result and any duplicated names."""
@@ -116,8 +117,13 @@ class Defs:
             stale_after=self.stale_after,
             maps={**self.maps, **other.maps},
             averaging=self.averaging,
+            bridge_zero=self.bridge_zero,
         )
         return merged, dupes
+
+
+def _statistic(kind: str | None, window: str | None) -> Statistic | None:
+    return None if kind is None or window is None else Statistic(kind, window)
 
 
 def validate[M: BaseModel](model: type[M], data: Any, loc: Loc, issues: Issues) -> M | None:
@@ -206,11 +212,17 @@ class _Exprs:
         return expr
 
     def value_ref(
-        self, channel: str | None, entity: str | None, attribute: str | None, loc: Loc, bound: Bound
+        self,
+        channel: str | None,
+        entity: str | None,
+        attribute: str | None,
+        loc: Loc,
+        bound: Bound,
+        stat: Statistic | None = None,
     ) -> ValueRef:
         """A channel or entity reference, checking the channel is bound where it's used."""
         if channel is None:
-            return EntityRef(str(entity), attribute)
+            return EntityRef(str(entity), attribute, stat=stat)
         if bound is NO_CHANNELS:
             self.issues.add((*loc, "channel"), "alerts have no channels; use 'entity'")
         elif bound is not None and channel not in bound:
@@ -218,7 +230,8 @@ class _Exprs:
         return ChannelRef(channel)
 
     def condition(self, term: TermModel, loc: Loc, bound: Bound) -> AnyOf:
-        ref = self.value_ref(term.channel, term.entity, term.attribute, loc, bound)
+        stat = _statistic(term.stat, term.window)
+        ref = self.value_ref(term.channel, term.entity, term.attribute, loc, bound, stat)
         [(op, operand)] = term.predicates().items()
         if isinstance(operand, list):
             operand = tuple(operand)
@@ -230,7 +243,7 @@ class _Exprs:
                 (*loc, op),
                 bound,
             )
-            operand = RefOperand(other, operand.get("offset", 0.0))
+            operand = RefOperand(other, operand.get("offset", 0.0), operand.get("scale", 1.0))
         return AnyOf.single(Condition(ref, Op(op), operand))
 
     def _term(self, term: TermModel, loc: Loc, bound: Bound) -> AnyOf:
@@ -281,7 +294,7 @@ def build_defs(
     limits = {**stale.entities, **{e: g.after for g in groups for e in g.entities}}
     policy = StalePolicy(stale.default, limits, tuple(frozenset(g.entities) for g in groups))
     averaging = AveragingPolicy(model.averaging.entities if model.averaging else {})
-    return Defs(thresholds, conditions, policy, maps, averaging)
+    return Defs(thresholds, conditions, policy, maps, averaging, model.bridge_zero or {})
 
 
 # --- elements ---------------------------------------------------------------------------------
@@ -349,7 +362,7 @@ class _ElementBuilder:
         for channel in sorted(required - model.bind.keys()):
             self.issues.add((*loc, "bind"), f"required channel {channel!r} is not bound")
         return {
-            k: EntityRef(v.entity, v.attribute, v.scale, v.unit)
+            k: EntityRef(v.entity, v.attribute, v.scale, v.unit, _statistic(v.stat, v.window))
             for k, v in model.bind.items()
             if k in allowed
         }
@@ -664,7 +677,7 @@ def build_page(
     """
     defs = shared
     if model.defs is not None:
-        for key in ("stale_after", "averaging"):
+        for key in ("stale_after", "averaging", "bridge_zero"):
             if getattr(model.defs, key) is not None:
                 issues.add(("defs", key), f"{key} is house-wide: set it in defs.yaml")
         local = build_defs(model.defs, issues, base=shared)

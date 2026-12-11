@@ -12,6 +12,8 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
+from mfdhome.model.binding import CALENDAR_WINDOWS
+
 Level = Literal["normal", "caution", "warning"]
 Scalar = str | float
 Coord = tuple[float, float]
@@ -19,7 +21,19 @@ Fraction = Annotated[float, Field(ge=0.0, le=1.0)]
 Ident = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_.-]*$")]
 EntityId = Annotated[str, Field(pattern=r"^[a-z_]+\.[a-z0-9_]+$")]
 
-PREDICATES = ("eq", "ne", "in", "not_in", "lt", "le", "gt", "ge", "between", "unavailable")
+PREDICATES = (
+    "eq",
+    "ne",
+    "in",
+    "not_in",
+    "lt",
+    "le",
+    "gt",
+    "ge",
+    "between",
+    "unavailable",
+    "older_than",
+)
 #: Field names of the predicates (``in`` is a keyword, so its field is ``in_``).
 _PREDICATE_FIELDS = {p + "_" if p == "in" else p for p in PREDICATES}
 
@@ -39,47 +53,109 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
 
+def _window(value: Any) -> Any:
+    """A statistics window: a calendar one by name, or a duration (``24h``, ``7d``)."""
+    if value in CALENDAR_WINDOWS:
+        return value
+    seconds = parse_duration(value)
+    if seconds is None or seconds <= timedelta(0):
+        raise ValueError(f"expected one of {', '.join(CALENDAR_WINDOWS)} or a duration")
+    return f"{int(seconds.total_seconds())}s"
+
+
+#: A statistics window, normalized: ``today``, ``week``, ``month`` or ``"<seconds>s"``.
+Window = Annotated[str, BeforeValidator(_window)]
+StatKind = Literal["change", "mean", "min", "max"]
+
+
+def _check_stat(stat: str | None, window: str | None, attribute: str | None) -> None:
+    if (stat is None) != (window is None):
+        raise ValueError("'stat' and 'window' go together")
+    if stat is not None and attribute is not None:
+        raise ValueError("'stat' reads the entity's state: no 'attribute'")
+
+
 class BindModel(Strict):
     """``{entity, attribute, scale, unit}``; a bare string is shorthand for ``{entity: ...}``.
 
     ``scale`` multiplies numeric values (``-1`` flips a sign convention, ``1000``
-    turns kW into W); ``unit`` replaces the entity's unit after scaling.
+    turns kW into W); ``unit`` replaces the entity's unit after scaling. ``stat``
+    and ``window`` read a value from Home Assistant's statistics instead.
     """
 
     entity: EntityId
     attribute: str | None = None
     scale: float = 1.0
     unit: str | None = None
+    stat: StatKind | None = None
+    window: Window | None = None
 
     @model_validator(mode="after")
     def _nonzero_scale(self) -> Self:
         if self.scale == 0:
             raise ValueError("'scale' must not be 0")
+        _check_stat(self.stat, self.window, self.attribute)
         return self
 
 
 Bind = Annotated[BindModel, _shorthand("entity")]
 
 
+def _duration(value: Any) -> Any:
+    """``90``, ``"90s"``, ``"15m"``, ``"1h"`` or ``"7d"`` -> seconds; other forms pass
+    through."""
+    if isinstance(value, str) and value[:-1].replace(".", "", 1).isdigit():
+        factor = {"s": 1, "m": 60, "h": 3600, "d": 86400}.get(value[-1])
+        if factor is not None:
+            return float(value[:-1]) * factor
+    return value
+
+
+def parse_duration(value: object) -> timedelta | None:
+    """A duration written as in the config (``90``, ``"90s"``, ``"15m"``, ``"1h"``,
+    ``"7d"``, or a ``timedelta``); ``None`` if it isn't one or is negative."""
+    if isinstance(value, timedelta):
+        return value if value >= timedelta(0) else None
+    seconds = _duration(value)
+    if isinstance(seconds, str) and seconds.replace(".", "", 1).isdigit():
+        seconds = float(seconds)  # a bare number of seconds, as text
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or seconds < 0:
+        return None
+    return timedelta(seconds=seconds)
+
+
+def _not_negative(value: timedelta) -> timedelta:
+    if value < timedelta(0):
+        raise ValueError("must not be negative")
+    return value
+
+
+#: A length of time, never negative.
+Duration = Annotated[timedelta, BeforeValidator(_duration), AfterValidator(_not_negative)]
+
+
 class RefOperandModel(Strict):
     """Another value to compare against: a ``channel`` or ``entity`` (with optional
-    ``attribute``), plus ``offset``."""
+    ``attribute``), times ``scale``, plus ``offset``."""
 
     channel: str | None = None
     entity: EntityId | None = None
     attribute: str | None = None
     offset: float = 0.0
+    scale: float = 1.0
 
     @model_validator(mode="after")
     def _one_ref(self) -> Self:
         if (self.channel is None) == (self.entity is None):
             raise ValueError("compare against exactly one of 'channel' or 'entity'")
+        if self.scale == 0:
+            raise ValueError("'scale' must not be 0")
         if self.attribute is not None and self.entity is None:
             raise ValueError("'attribute' is only allowed with 'entity'")
         return self
 
 
-#: An ordering predicate's operand: a number, or another value (plus an offset).
+#: An ordering predicate's operand: a number, or another value (scaled, plus an offset).
 Compared = float | RefOperandModel
 
 
@@ -94,6 +170,8 @@ class TermModel(Strict):
     channel: str | None = None
     entity: EntityId | None = None
     attribute: str | None = None
+    stat: StatKind | None = None
+    window: Window | None = None
     use: str | None = None
     all_: list[TermModel] | None = Field(default=None, alias="all")
 
@@ -107,6 +185,7 @@ class TermModel(Strict):
     ge: Compared | None = None
     between: Coord | None = None
     unavailable: bool | None = None
+    older_than: Duration | None = None
 
     def predicates(self) -> dict[str, Any]:
         """The predicates set on this term, by YAML name, with their operands."""
@@ -123,8 +202,9 @@ class TermModel(Strict):
             return self
         if len(refs) != 1:
             raise ValueError("a condition needs exactly one of 'channel' or 'entity'")
-        if self.attribute is not None and self.entity is None:
-            raise ValueError("'attribute' is only allowed with 'entity'")
+        if (self.attribute is not None or self.stat is not None) and self.entity is None:
+            raise ValueError("'attribute' and 'stat' are only allowed with 'entity'")
+        _check_stat(self.stat, self.window, self.attribute)
         if len(preds) != 1:
             raise ValueError(f"a condition needs exactly one predicate: {', '.join(PREDICATES)}")
         if self.between is not None and self.between[0] > self.between[1]:
@@ -448,38 +528,6 @@ class EnclosureModel(Strict):
     name: Name = None
 
 
-def _duration(value: Any) -> Any:
-    """``90``, ``"90s"``, ``"15m"`` or ``"1h"`` -> seconds; other forms pass through."""
-    if isinstance(value, str) and value[:-1].replace(".", "", 1).isdigit():
-        factor = {"s": 1, "m": 60, "h": 3600}.get(value[-1])
-        if factor is not None:
-            return float(value[:-1]) * factor
-    return value
-
-
-def parse_duration(value: object) -> timedelta | None:
-    """A duration written as in the config (``90``, ``"90s"``, ``"15m"``, ``"1h"``, or
-    a ``timedelta``); ``None`` if it isn't one or is negative."""
-    if isinstance(value, timedelta):
-        return value if value >= timedelta(0) else None
-    seconds = _duration(value)
-    if isinstance(seconds, str) and seconds.replace(".", "", 1).isdigit():
-        seconds = float(seconds)  # a bare number of seconds, as text
-    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or seconds < 0:
-        return None
-    return timedelta(seconds=seconds)
-
-
-def _not_negative(value: timedelta) -> timedelta:
-    if value < timedelta(0):
-        raise ValueError("must not be negative")
-    return value
-
-
-#: A length of time, never negative.
-Duration = Annotated[timedelta, BeforeValidator(_duration), AfterValidator(_not_negative)]
-
-
 class StaleGroupModel(Strict):
     """One device's entities, stale together: only once none has reported for ``after``."""
 
@@ -513,11 +561,13 @@ class AveragingModel(Strict):
 
 
 class DefsModel(Strict):
-    """Shared definitions: thresholds, state maps, conditions, staleness limits and
-    averaging overrides."""
+    """Shared definitions: thresholds, state maps, conditions, staleness limits,
+    averaging overrides and zero bridging (entity -> how long a 0 after a non-zero
+    reading counts as that reading)."""
 
     stale_after: StaleModel | None = None
     averaging: AveragingModel | None = None
+    bridge_zero: dict[EntityId, Duration] | None = None
     thresholds: dict[Ident, ThresholdsModel] = {}
     maps: dict[Ident, StateMapModel] = {}
     conditions: dict[Ident, ExprModel] = {}

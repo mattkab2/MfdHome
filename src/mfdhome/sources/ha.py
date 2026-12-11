@@ -12,18 +12,55 @@ never leaves this process.
 from __future__ import annotations
 
 import asyncio
+import itertools
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+import time
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from typing import Any
 
 import aiohttp
 
+from mfdhome.model.binding import Statistic
 from mfdhome.model.state import EntityState, StateSnapshot, snapshot_from_ha_states
 
 logger = logging.getLogger(__name__)
 
 #: Called with the entity ids that changed (``None``: the whole snapshot was replaced).
 type OnChange = Callable[[frozenset[str] | None], Awaitable[None]]
+#: The statistics to fetch: (entity, statistic) pairs.
+type Wanted = Collection[tuple[str, Statistic]]
+
+#: How often statistics are fetched again, and how often the wanted set is checked.
+STATS_EVERY = 300.0
+STATS_CHECK = 30.0
+_CALENDAR = {"today": "day", "week": "week", "month": "month"}
+
+
+def statistic_request(request_id: int, entity_id: str, stat: Statistic) -> dict[str, Any]:
+    """A ``recorder/statistic_during_period`` request for one statistic."""
+    if stat.window in _CALENDAR:
+        period: dict[str, Any] = {"calendar": {"period": _CALENDAR[stat.window]}}
+    else:
+        period = {"rolling_window": {"duration": {"seconds": int(stat.window.rstrip("s"))}}}
+    return {
+        "id": request_id,
+        "type": "recorder/statistic_during_period",
+        "statistic_id": entity_id,
+        "types": [stat.kind],
+        **period,
+    }
+
+
+def statistic_state(
+    entity_id: str, stat: Statistic, result: object, states: StateSnapshot
+) -> EntityState:
+    """A statistic's value as a snapshot entry, in its entity's unit; unavailable when
+    Home Assistant has none (no ``state_class``, no data yet in the window)."""
+    value = result.get(stat.kind) if isinstance(result, Mapping) else None
+    source = states.get(entity_id)
+    unit = source.attributes.get("unit_of_measurement") if source else None
+    attributes = {"unit_of_measurement": unit} if isinstance(unit, str) else {}
+    return EntityState("unavailable" if value is None else str(value), attributes)
 
 
 class AuthError(Exception):
@@ -62,13 +99,16 @@ class HomeAssistant:
         *,
         min_backoff: float = 1.0,
         max_backoff: float = 60.0,
+        statistics: Callable[[], Wanted] = frozenset,
     ) -> None:
         self.url = websocket_url(base_url)
         self._token = token
         self._session = session
         self._min_backoff = min_backoff
         self._max_backoff = max_backoff
+        self._statistics = statistics
         self._states: dict[str, EntityState] = {}
+        self._stat_requests: dict[int, tuple[str, Statistic]] = {}
         self.connected = False
 
     def __repr__(self) -> str:  # never show the token
@@ -101,12 +141,18 @@ class HomeAssistant:
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, self._max_backoff)
 
-    async def states_once(self) -> StateSnapshot:
-        """Connect, fetch every state once, and disconnect (for CLI commands)."""
+    async def states_once(self, statistics: Wanted = ()) -> StateSnapshot:
+        """Connect, fetch every state (and ``statistics``) once, and disconnect (for CLI
+        commands)."""
         async with self._session.ws_connect(self.url) as ws:
             await self._authenticate(ws)
             await ws.send_json({"id": 1, "type": "get_states"})
-            return snapshot_from_ha_states(await self._result(ws, 1))
+            states = dict(snapshot_from_ha_states(await self._result(ws, 1)))
+            for request_id, (entity_id, stat) in enumerate(sorted(statistics), 2):
+                await ws.send_json(statistic_request(request_id, entity_id, stat))
+                result = await self._result(ws, request_id, strict=False)
+                states[stat.key(entity_id)] = statistic_state(entity_id, stat, result, states)
+            return states
 
     async def _session_loop(self, on_change: OnChange) -> None:
         async with self._session.ws_connect(self.url, heartbeat=30) as ws:
@@ -115,18 +161,48 @@ class HomeAssistant:
             # Subscribe before fetching, so no change can slip between the two.
             await ws.send_json({"id": 1, "type": "subscribe_events", "event_type": "state_changed"})
             await ws.send_json({"id": 2, "type": "get_states"})
-            async for msg in ws:
-                if msg.type is not aiohttp.WSMsgType.TEXT:
-                    break
-                await self._handle(msg.json(), on_change)
+            poll = asyncio.create_task(self._poll_statistics(ws))
+            try:
+                async for msg in ws:
+                    if msg.type is not aiohttp.WSMsgType.TEXT:
+                        break
+                    await self._handle(msg.json(), on_change)
+            finally:
+                poll.cancel()
+                self._stat_requests.clear()
+
+    async def _poll_statistics(self, ws: aiohttp.ClientWebSocketResponse) -> None:
+        """Ask for the wanted statistics every ``STATS_EVERY`` seconds, and as soon as
+        the wanted set changes (a config reload). Results arrive in ``_handle``."""
+        ids = itertools.count(100)
+        fetched: frozenset[tuple[str, Statistic]] = frozenset()
+        last = -STATS_EVERY
+        while True:
+            wanted = frozenset(self._statistics())
+            if wanted and (wanted != fetched or time.monotonic() - last >= STATS_EVERY):
+                fetched, last = wanted, time.monotonic()
+                for entity_id, stat in sorted(wanted):
+                    request_id = next(ids)
+                    self._stat_requests[request_id] = (entity_id, stat)
+                    await ws.send_json(statistic_request(request_id, entity_id, stat))
+            await asyncio.sleep(STATS_CHECK)
 
     async def _handle(self, message: Mapping[str, Any], on_change: OnChange) -> None:
         kind = message.get("type")
-        if kind == "result":
+        requested = self._stat_requests.pop(message.get("id", -1), None)
+        if kind == "result" and requested is not None:
+            source, stat = requested
+            result = message.get("result") if message.get("success") else None
+            states = dict(self._states)
+            states[stat.key(source)] = statistic_state(source, stat, result, states)
+            self._states = states
+            await on_change(frozenset({stat.key(source)}))
+        elif kind == "result":
             if not message.get("success"):
                 raise ProtocolError(f"request {message.get('id')} failed: {message.get('error')}")
-            if message.get("id") == 2:
-                self._states = dict(snapshot_from_ha_states(message.get("result") or []))
+            if message.get("id") == 2:  # every state; statistics already fetched stay
+                stats = {k: v for k, v in self._states.items() if "#" in k}
+                self._states = {**stats, **snapshot_from_ha_states(message.get("result") or [])}
                 self.connected = True
                 await on_change(None)
         elif kind == "event":
@@ -155,10 +231,16 @@ class HomeAssistant:
             raise ProtocolError(f"expected auth_ok, got {reply.get('type')!r}")
 
     @staticmethod
-    async def _result(ws: aiohttp.ClientWebSocketResponse, request_id: int) -> Any:
+    async def _result(
+        ws: aiohttp.ClientWebSocketResponse, request_id: int, strict: bool = True
+    ) -> Any:
+        """The result of request ``request_id``; a failure raises, or with ``strict``
+        false gives ``None``."""
         while True:
             message = await ws.receive_json()
             if message.get("type") == "result" and message.get("id") == request_id:
                 if not message.get("success"):
-                    raise ProtocolError(f"request failed: {message.get('error')}")
+                    if strict:
+                        raise ProtocolError(f"request failed: {message.get('error')}")
+                    return None
                 return message.get("result")

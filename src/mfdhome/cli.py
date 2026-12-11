@@ -20,7 +20,7 @@ from typing import Any
 import aiohttp
 
 from mfdhome.config import ConfigError, load_config
-from mfdhome.config.inventory import entity_uses
+from mfdhome.config.inventory import entity_uses, statistics
 from mfdhome.config.load import load_scenario
 from mfdhome.model.state import StateSnapshot, snapshot_from_ha_states
 from mfdhome.render.panels import PANELS
@@ -30,7 +30,7 @@ from mfdhome.server.app import serve
 from mfdhome.server.images import stamp_text
 from mfdhome.server.runtime import HISTORY_DAYS, Runtime
 from mfdhome.sources.fixture import load_fixture
-from mfdhome.sources.ha import HomeAssistant
+from mfdhome.sources.ha import HomeAssistant, Wanted
 from mfdhome.sources.scenario import ScenarioSource, StateSource, StaticSource
 from mfdhome.themes.builtin import THEMES
 
@@ -85,11 +85,12 @@ def ha_credentials() -> tuple[str, str]:
     raise SystemExit("set HA_URL and HA_TOKEN (environment or .env), or run as an add-on")
 
 
-async def fetch_states() -> list[dict[str, Any]]:
-    """Every current HA state, in the ``/api/states`` shape."""
+async def fetch_states(stats: Wanted = ()) -> list[dict[str, Any]]:
+    """Every current HA state, plus ``stats`` (statistics, keyed ``entity#kind/window``),
+    in the ``/api/states`` shape."""
     url, token = ha_credentials()
     async with aiohttp.ClientSession() as session:
-        snapshot = await HomeAssistant(url, token, session).states_once()
+        snapshot = await HomeAssistant(url, token, session).states_once(stats)
     return [
         {
             "entity_id": entity_id,
@@ -127,9 +128,13 @@ def cmd_check(args: argparse.Namespace) -> int:
     if args.states:
         snapshot = load_fixture(args.states)
     elif args.ha:
-        snapshot = snapshot_from_ha_states(asyncio.run(fetch_states()))
+        snapshot = snapshot_from_ha_states(asyncio.run(fetch_states(statistics(config))))
     if snapshot is None:
         return 0
+    for entity_id, stat in sorted(statistics(config)):
+        source = snapshot.get(entity_id)
+        if source is not None and "state_class" not in source.attributes:
+            print(f"no statistics for {entity_id} (no state_class): {stat.kind} over {stat.window}")
     missing = {e: uses for e, uses in entity_uses(config).items() if e not in snapshot}
     for entity_id, uses in missing.items():
         print(f"unknown entity {entity_id}: used by {', '.join(uses)}")
@@ -141,8 +146,16 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 
 def cmd_dump_states(args: argparse.Namespace) -> int:
-    """``mfdhome dump-states``: write HA's current states as JSON."""
-    states = asyncio.run(fetch_states())
+    """``mfdhome dump-states``: write HA's current states as JSON, with the statistics
+    ``--config`` reads."""
+    stats: Wanted = ()
+    if args.config:
+        try:
+            stats = statistics(load_config(args.config))
+        except ConfigError as exc:
+            print(exc, file=sys.stderr)
+            return 1
+    states = asyncio.run(fetch_states(stats))
     if args.scrub:
         states = scrub(states)
     text = json.dumps(states, indent=1, sort_keys=True) + "\n"
@@ -152,6 +165,20 @@ def cmd_dump_states(args: argparse.Namespace) -> int:
     else:
         sys.stdout.write(text)
     return 0
+
+
+def render_time(state: StateSnapshot, given: str | None) -> datetime:
+    """When to render a states dump at: ``given`` (ISO 8601; UTC if it has no zone),
+    else the dump's newest report, so staleness, averaging and ages judge it as of
+    when it was taken; the wall clock for a dump without report times."""
+    if given is not None:
+        try:
+            when = datetime.fromisoformat(given)
+        except ValueError:
+            raise ValueError(f"--now: not an ISO 8601 time: {given!r}") from None
+        return when if when.tzinfo else when.replace(tzinfo=UTC)
+    reports = [e.reported for e in state.values() if e.reported is not None]
+    return max(reports, default=datetime.now(UTC))
 
 
 def cmd_render(args: argparse.Namespace) -> int:
@@ -167,9 +194,14 @@ def cmd_render(args: argparse.Namespace) -> int:
             f"no display {args.display!r}; expected: {', '.join(config.displays)}", file=sys.stderr
         )
         return 1
+    state = load_fixture(args.states) if args.states else {}
+    try:
+        now = render_time(state, args.now)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 1
     runtime = Runtime(config)
-    now = datetime.now(UTC)
-    runtime.update(load_fixture(args.states) if args.states else {}, now)
+    runtime.update(state, now)
     if args.page is not None and not runtime.select(display.id, args.page):
         print(f"display {display.id!r} cannot show page {args.page!r}", file=sys.stderr)
         return 1
@@ -252,6 +284,7 @@ def parser() -> argparse.ArgumentParser:
     dump = sub.add_parser("dump-states", help="write Home Assistant's current states as JSON")
     dump.add_argument("-o", "--output", help="file to write (default: stdout)")
     dump.add_argument("--scrub", action="store_true", help="drop identifying data")
+    dump.add_argument("--config", help="also store the statistics this config reads")
     dump.set_defaults(run=cmd_dump_states)
 
     render = sub.add_parser(
@@ -261,6 +294,9 @@ def parser() -> argparse.ArgumentParser:
     render.add_argument("display", help="display id from displays.yaml")
     render.add_argument("--states", help="HA states dump to render (default: no data)")
     render.add_argument("--page", help="page to show (default: the display's home page)")
+    render.add_argument(
+        "--now", help="render as of this ISO 8601 time (default: the dump's newest report)"
+    )
     render.add_argument("-o", "--output", help="file to write (default: <display>.png or .svg)")
     render.set_defaults(run=cmd_render)
 
