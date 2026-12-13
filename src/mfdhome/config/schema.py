@@ -583,12 +583,14 @@ class AveragingModel(Strict):
 class DefsModel(Strict):
     """Shared definitions: thresholds, state maps, conditions, staleness limits,
     averaging overrides and zero bridging (entity -> how long a 0 after a non-zero
-    reading counts as that reading) and the house's drawing ``style``."""
+    reading counts as that reading), the house's drawing ``style`` and
+    ``placeholders`` (entities used before Home Assistant has them)."""
 
     style: StyleModel | None = None
     stale_after: StaleModel | None = None
     averaging: AveragingModel | None = None
     bridge_zero: dict[EntityId, Duration] | None = None
+    placeholders: list[EntityId] | None = None
     thresholds: dict[Ident, ThresholdsModel] = {}
     maps: dict[Ident, StateMapModel] = {}
     conditions: dict[Ident, ExprModel] = {}
@@ -649,11 +651,14 @@ class InstanceModel(Strict):
     """One instance of a parameterized alert (an entry of its ``each``): ``short``
     ends its tile's label, ``name`` its message (default: ``short``). ``entity``
     fills the alert's condition items that name no entity; or the instance has
-    its own ``any``/``when`` (kept raw: validated as part of the alert)."""
+    its own ``any``/``when`` (kept raw: validated as part of the alert).
+    ``severity`` and ``for`` replace the alert's."""
 
     short: str
     name: str | None = None
     entity: EntityId | None = None
+    severity: Literal["advisory", "caution", "warning"] | None = None
+    hold: Duration | None = Field(default=None, alias="for")
     any_: list[Any] | None = Field(default=None, alias="any")
     when: list[Any] | None = None
 

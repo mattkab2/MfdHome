@@ -171,3 +171,39 @@ def test_two_lines_for_every_instance_once_one_needs_them(tmp_path: Path) -> Non
     assert tank["tank.b"].label_at(Severity.WARNING) == "TANKDRY\nB"
     one_line = body.replace("short: TANKDRY", "short: DRY")
     assert load(tmp_path, one_line).alerts[0].label_at(Severity.WARNING) == "DRY A"
+
+
+def test_an_instance_may_set_its_own_severity_and_hold(tmp_path: Path) -> None:
+    body = """\
+    systems: {W: {label: W}}
+    alerts:
+      - id: offline
+        severity: caution
+        system: W
+        message: OFFLINE
+        for: 10m
+        each:
+          - {entity: sensor.a, short: A}
+          - {entity: sensor.b, short: B, severity: advisory, for: 1h}
+        when: [{unavailable: true}]
+    """
+    a, b = load(tmp_path, body).alerts
+    assert (a.severity, a.hold.total_seconds()) == (Severity.CAUTION, 600)
+    assert (b.severity, b.hold.total_seconds()) == (Severity.ADVISORY, 3600)
+    assert a.tile == b.tile  # still one shared tile
+
+
+def test_an_instance_of_an_alert_with_levels_has_no_severity(tmp_path: Path) -> None:
+    msgs = errors(
+        tmp_path,
+        """\
+        systems: {W: {label: W}}
+        alerts:
+          - id: tank
+            system: W
+            message: TANK
+            each: [{entity: sensor.a, short: A, severity: warning}]
+            levels: [{severity: caution, when: [{lt: 30}]}]
+        """,
+    )
+    assert msgs == ["alerts[0].each[0].severity: an alert with 'levels' has no 'severity'"]
