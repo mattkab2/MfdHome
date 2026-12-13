@@ -19,7 +19,7 @@ history for it.
 | 0.10 | House pages | `mirror` for HVAC symbols; group frames over lines (`over_lines`); humidifier air ports and water panel; 0.10.1: frames mask the lines beneath, `radon` readout |
 | 0.11 | Resilient startup | A config that fails at startup doesn't stop the server; 96-wide tiles (labels of 8 characters, nine band slots); touch acknowledgement on e-paper |
 | 0.12 | House data | Zero bridging; values from HA's statistics (today's total, a window's mean); age condition; thresholds as a fraction of another value; offline render at the dump's time |
-| 0.13 | House feedback | Junction dots off (`style: {junctions: none}`), with clean joins where cased lines meet; flow arrows off or placed per line (`flow: {arrow: ...}`); advisories escalate (an advisory level, `escalate` on an advisory) |
+| 0.13 | House feedback | Junction dots off (`style: {junctions: none}`), with clean joins where cased lines meet; flow arrows off or placed per line (`flow: {arrow: ...}`); advisories escalate (an advisory level, `escalate` on an advisory); alert tiles show severity dots and a CLR column (108 x 48, 7 characters a line) |
 | 0.14 | Simulation and demo | `mfdhome simulate` (scripted timelines through the alert engine, with expectations); a demo house and `mfdhome record`; `mfdhome alerts`; per-instance severity and hold; placeholders |
 | 0.15 | Customization | User-defined glyphs; `mirror` on every asymmetric symbol; per-element port offsets; layout sizes and theme colors from the config |
 | 1.0 | Release | Friends install it |
@@ -171,6 +171,39 @@ disjoint bands (radon above 2.7 pCi/L, and at 4 or more).
 - Docs: page-schema.md (Levels, Combining options, Choosing a severity),
   CLAUDE.md's severity decision; state-machine and log tests for
   advisory → caution by level and by time.
+
+### Alert tiles: severity dots and a CLR column
+
+Dark tiles don't say how bad an alert can get, and the alerts page reads
+plain, most of all on monochrome e-paper. Settled with mocks (2026-12-12).
+
+- **Severity dots** in a column on the tile's left: one, two or three dots
+  stacked bottom-up, the count the highest severity the alert can reach
+  (its levels, plus one step with `escalate`). Lit, they fill up to the
+  severity shown, so an alert with room to escalate shows hollow dots
+  above the filled ones (BATT LO lit as a caution: two of three filled).
+  Dark, they're drawn in the dim color (color stays for lit status); on a
+  filled tile in its text color. A `+N` tile shows the worst it counts.
+  Dots centered in the column (19 wide), 7 across, 12 apart vertically.
+- **CLR in a matching column on the right**, rotated (reading bottom to
+  top), instead of the top-right corner; the label stays centered on the
+  tile and a two-line label no longer drops.
+- **Tiles 108 x 48** (from 96 x 48), inside the alert panel's 120-wide
+  slots; tile gaps, ring outset and column capacity unchanged.
+- **7 characters a line** (from 8). An alert without `each` may wrap
+  onto a second line at a space (`GRID` over `DIS`); an instance tile
+  keeps its short on line 1 and the instance on line 2, 7 each. Longer is
+  a load error. Config break: changelog note.
+- `style: {severity_dots: false}` turns the dots off (beside `junctions`).
+- Update CLAUDE.md's tile decisions (size, label length, CLR) and
+  page-schema.md; snapshot tests per theme for dark, lit, escalatable,
+  cleared, two-line and `+N` tiles.
+
+**Open, resolve before releasing 0.13: the annunciator band.** Its tiles
+share this look today. At 108 wide the band fits 8 slots instead of 9 in
+1000 units; the other choice is band tiles kept at 96 wide with no dots
+(and CLR where it is now, at the 7-character limit). Mock both on the
+E1003's two band rows before deciding.
 
 ## 0.14 Simulation and demo
 
