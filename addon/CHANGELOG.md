@@ -7,6 +7,9 @@
   panels in their palette, browser displays in full color.
 - **`--action NAME`** on `simulate` and `record` plays one of a scenario's
   buttons (a demo story) once.
+- **A long banner message no longer runs into the `+N` count:** it is cut
+  with "…" to end one pad before it (`BATTERY CRITICAL: HOUSE SHUTDOWN…
+  +1` on the E1003).
 
 ## 0.14.2
 

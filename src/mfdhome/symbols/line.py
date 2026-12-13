@@ -19,7 +19,7 @@ from mfdhome.layout.path import Point, point_along
 from mfdhome.model.binding import Status
 from mfdhome.model.page import LineDraw
 from mfdhome.symbols import svg
-from mfdhome.symbols.style import dotted, stroke, text_at
+from mfdhome.symbols.style import CHAR_WIDTH, dotted, stroke, text_at
 from mfdhome.themes.theme import Theme
 
 #: The flow arrow's proportions, as multiples of the line's drawn width (at
@@ -203,7 +203,7 @@ TAG_HEIGHT = 16.0
 def tag_plate(at: Point, text: str, status: Status, theme: Theme) -> str:
     """A small plate centered on the line at ``at`` naming what it carries (``HW``)."""
     size = theme.font_size * TAG_SCALE
-    width = len(text) * size * 0.6 + 2 * TAG_PAD
+    width = len(text) * size * CHAR_WIDTH + 2 * TAG_PAD
     x, y = at
     plate = svg.rect(
         x - width / 2,

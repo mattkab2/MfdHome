@@ -20,7 +20,7 @@ from mfdhome.model.binding import Status
 from mfdhome.model.page import LogElement
 from mfdhome.render.alerts import SEVERITY_STATUS, AlertView
 from mfdhome.symbols import svg
-from mfdhome.symbols.style import stroke, text_at
+from mfdhome.symbols.style import CHAR_WIDTH, stroke, text_at
 from mfdhome.themes.theme import Theme
 
 #: A raise this soon after the same alert cleared continues a flapping run.
@@ -29,7 +29,6 @@ FLAP_WINDOW = timedelta(minutes=5)
 BATCH_GAP = timedelta(minutes=1)
 ROW_HEIGHT = 24.0
 MARK_SIZE = 12.0
-CHAR_WIDTH = 0.6  # of the font size: DejaVu Sans Mono's advance
 #: Width of the event column (RAISED, ACK <who>, FLAPPING x<n>, a logged state such as
 #: ARMED VACATION), in characters.
 EVENT_CHARS = 14

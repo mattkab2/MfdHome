@@ -7,6 +7,18 @@ from mfdhome.symbols import svg
 from mfdhome.symbols.svg import AttrValue
 from mfdhome.themes.theme import Theme
 
+#: A character's width, as a fraction of the font size: DejaVu Sans Mono's advance
+#: (every text is drawn in it, so widths can be known without measuring).
+CHAR_WIDTH = 0.6
+
+
+def fit(text: str, width: float, size: float) -> str:
+    """``text`` cut to ``width`` at font ``size``, ending in an ellipsis when cut."""
+    room = int(width / (size * CHAR_WIDTH))
+    if len(text) <= room:
+        return text
+    return text[: max(room - 1, 0)].rstrip() + "…" if room > 0 else ""
+
 
 def dotted(theme: Theme) -> dict[str, AttrValue]:
     """The no-data pattern: round dots."""
