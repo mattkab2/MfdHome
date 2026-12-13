@@ -187,6 +187,31 @@ class TestRuntime:
         assert rt.board["battery_low"].acked_by == "workshop"
         assert not rt.acknowledge("workshop", T0)  # nothing left
 
+    def test_publishes_alert_changes(self, tmp_path: Path) -> None:
+        rt = self.runtime(tmp_path)
+        sent: list[tuple[str, dict[str, object]]] = []
+        rt.publish = lambda kind, data: sent.append((kind, data))
+        rt.update(states("electrical_islanded"), T0)
+        raised = {data["alert"]: data for kind, data in sent if kind == "mfdhome_alert"}
+        assert raised["grid_lost"] == {
+            "kind": "raised",
+            "alert": "grid_lost",
+            "system": rt.config.alerts.by_id()["grid_lost"].system,
+            "severity": "warning",
+            "message": "GRID POWER LOST",
+            "short": rt.config.alerts.by_id()["grid_lost"].label,
+            "life_safety": False,
+            "by": None,
+            "at": T0.isoformat(),
+        }
+        sent.clear()
+        rt.update(states("electrical_islanded"), T0)
+        assert sent == []  # no change, nothing sent
+        rt.acknowledge("workshop", T0, ids=["grid_lost"])
+        assert [(d["alert"], d["kind"], d["by"]) for _, d in sent] == [
+            ("grid_lost", "acked", "workshop")
+        ]
+
     def test_stale_data_counts_as_missing(self, tmp_path: Path) -> None:
         rt = self.runtime(tmp_path)
         rt.update(states("electrical_normal", minutes_ago=1), T0)

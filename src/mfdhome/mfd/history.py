@@ -100,6 +100,36 @@ def board_events(
     return events
 
 
+#: The Home Assistant event type each alert's change is published as.
+HA_EVENT_TYPE = "mfdhome_alert"
+
+_PUBLISHED = frozenset({EventKind.RAISED, EventKind.ESCALATED, EventKind.CLEARED, EventKind.ACKED})
+
+
+def event_data(event: AlertEvent, known: Mapping[str, AlertDef]) -> dict[str, object] | None:
+    """What Home Assistant receives for ``event`` (an ``mfdhome_alert`` event's data),
+    or ``None`` for connection and logged-entity events and alerts not in ``known``.
+
+    Carries what a notification needs without the config: the severity shown,
+    and the message and tile label at that severity.
+    """
+    alert = known.get(event.alert_id or "")
+    if event.kind not in _PUBLISHED or alert is None:
+        return None
+    severity = event.severity or alert.severity
+    return {
+        "kind": event.kind.value,
+        "alert": alert.id,
+        "system": alert.system,
+        "severity": severity.value,
+        "message": alert.message_at(severity),
+        "short": alert.label_at(severity),
+        "life_safety": alert.life_safety,
+        "by": event.by,
+        "at": event.at.isoformat(),
+    }
+
+
 def state_events(
     previous: Mapping[str, str],
     state: StateSnapshot,

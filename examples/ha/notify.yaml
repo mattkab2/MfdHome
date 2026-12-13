@@ -1,0 +1,75 @@
+# Notifications from mfdhome's alert events: a Home Assistant package.
+# Enable packages in configuration.yaml:
+#   homeassistant:
+#     packages: !include_dir_named packages
+# copy this file to packages/mfd_notify.yaml, and replace
+# notify.mobile_app_my_phone with your phone's notify action.
+#
+# Warnings ring through silent mode (Android alarm stream; iOS critical),
+# cautions notify normally, advisories send nothing. A notification carries
+# the alert's id as its tag: a later change replaces it, and an
+# acknowledgement at a display removes it.
+
+automation:
+  - alias: "MFD alert: notify"
+    id: mfd_alert_notify
+    mode: queued
+    trigger:
+      - trigger: event
+        event_type: mfdhome_alert
+        event_data: {kind: raised}
+      - trigger: event
+        event_type: mfdhome_alert
+        event_data: {kind: escalated}
+    condition:
+      - condition: template
+        value_template: "{{ trigger.event.data.severity in ['caution', 'warning'] }}"
+    action:
+      - variables:
+          alert: "{{ trigger.event.data }}"
+          warning: "{{ alert.severity == 'warning' }}"
+      - action: notify.mobile_app_my_phone
+        data:
+          title: "{{ alert.severity | upper }} {{ alert.system }}: {{ alert.short }}"
+          message: "{{ alert.message }}"
+          data:
+            tag: "{{ alert.alert }}"
+            channel: "{{ 'alarm_stream' if warning else 'MFD caution' }}"
+            importance: high
+            priority: high
+            ttl: 0
+            push:
+              interruption-level: "{{ 'critical' if warning else 'time-sensitive' }}"
+
+  - alias: "MFD alert: cleared"
+    id: mfd_alert_cleared
+    mode: queued
+    trigger:
+      - trigger: event
+        event_type: mfdhome_alert
+        event_data: {kind: cleared}
+    condition:
+      - condition: template
+        value_template: "{{ trigger.event.data.severity in ['caution', 'warning'] }}"
+    action:
+      - action: notify.mobile_app_my_phone
+        data:
+          title: "CLEARED {{ trigger.event.data.system }}: {{ trigger.event.data.short }}"
+          message: "{{ trigger.event.data.message }} (not yet acknowledged)"
+          data:
+            tag: "{{ trigger.event.data.alert }}"
+            alert_once: true
+
+  - alias: "MFD alert: acknowledged"
+    id: mfd_alert_acked
+    mode: queued
+    trigger:
+      - trigger: event
+        event_type: mfdhome_alert
+        event_data: {kind: acked}
+    action:
+      - action: notify.mobile_app_my_phone
+        data:
+          message: clear_notification
+          data:
+            tag: "{{ trigger.event.data.alert }}"

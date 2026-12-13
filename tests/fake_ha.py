@@ -11,8 +11,9 @@ TOKEN = "test-token"
 
 
 class FakeHA:
-    """Speaks enough of HA's websocket API: auth, get_states, subscribe_events and
-    recorder/statistic_during_period (from ``statistics``: statistic id -> result)."""
+    """Speaks enough of HA's websocket API: auth, get_states, subscribe_events,
+    recorder/statistic_during_period (from ``statistics``: statistic id -> result)
+    and fire_event (kept in ``fired``; refused while ``refuse_events``)."""
 
     def __init__(
         self, states: list[dict[str, Any]], statistics: dict[str, dict[str, Any]] | None = None
@@ -24,6 +25,9 @@ class FakeHA:
         self.subscriptions: dict[web.WebSocketResponse, int] = {}
         self.subscribed = asyncio.Event()
         self.connections = 0
+        self.fired: list[dict[str, Any]] = []
+        self.fired_event = asyncio.Event()
+        self.refuse_events = False
 
     def app(self) -> web.Application:
         app = web.Application()
@@ -55,6 +59,18 @@ class FakeHA:
                 self.stat_requests.append(request_msg)
                 result = self.statistics.get(request_msg["statistic_id"], {})
                 await ws.send_json({"id": rid, "type": "result", "success": True, "result": result})
+            elif kind == "fire_event":
+                if self.refuse_events:
+                    error = {"code": "unauthorized", "message": "Unauthorized"}
+                    await ws.send_json(
+                        {"id": rid, "type": "result", "success": False, "error": error}
+                    )
+                    continue
+                self.fired.append(
+                    {"event_type": request_msg["event_type"], **request_msg["event_data"]}
+                )
+                self.fired_event.set()
+                await ws.send_json({"id": rid, "type": "result", "success": True, "result": None})
             elif kind == "subscribe_events":
                 self.subscriptions[ws] = rid
                 await ws.send_json({"id": rid, "type": "result", "success": True, "result": None})

@@ -377,7 +377,8 @@ async def serve(
     server.
 
     States come from ``source`` if given (a states file or scenario, for
-    developing without Home Assistant), otherwise from Home Assistant. ``pull``
+    developing without Home Assistant), otherwise from Home Assistant, which
+    then also receives each alert's change as an ``mfdhome_alert`` event. ``pull``
     updates the config's repository, every ``pull_every`` seconds.
 
     Only a port in use (or no state source) stops it: a config that doesn't load
@@ -404,6 +405,7 @@ async def serve(
             source = HomeAssistant(
                 ha_url, ha_token, session, statistics=lambda: statistics(runtime.config)
             )
+            runtime.publish = source.fire_event  # alert changes as HA events
         states = source
         await web.TCPSite(runner, host, port).start()
         logger.info("serving %d displays on http://%s:%d", len(runtime.config.displays), host, port)

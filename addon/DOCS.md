@@ -87,6 +87,13 @@ The port is reached directly, not through Home Assistant's sidebar
 You can change the host port in the **Network** section. Keep it on your
 local network, and set a `display_token` if other people use your Wi-Fi.
 
+## Notifications
+
+The add-on fires an `mfdhome_alert` event in Home Assistant for every alert
+raised, escalated, cleared or acknowledged (the fields are in
+`docs/running.md`, "Serving displays"). Route them to phones with an
+automation; `examples/ha/notify.yaml` in the repository is a starting point.
+
 ## Data and backups
 
 The alert board (what's latched and who acknowledged it) and the alert
