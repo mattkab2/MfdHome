@@ -19,8 +19,9 @@ history for it.
 | 0.10 | House pages | `mirror` for HVAC symbols; group frames over lines (`over_lines`); humidifier air ports and water panel; 0.10.1: frames mask the lines beneath, `radon` readout |
 | 0.11 | Resilient startup | A config that fails at startup doesn't stop the server; 96-wide tiles (labels of 8 characters, nine band slots); touch acknowledgement on e-paper |
 | 0.12 | House data | Zero bridging; values from HA's statistics (today's total, a window's mean); age condition; thresholds as a fraction of another value; offline render at the dump's time |
-| 0.13 | Simulation and demo | `mfdhome simulate` (scripted timelines through the alert engine, with expectations); a demo house and `mfdhome record`; `mfdhome alerts`; per-instance severity and hold; placeholders |
-| 0.14 | Customization | User-defined glyphs; `mirror` on every asymmetric symbol; per-element port offsets; layout sizes and theme colors from the config |
+| 0.13 | House feedback | Junction dots off (`style: {junctions: none}`), with clean joins where cased lines meet; flow arrows off or placed per line (`flow: {arrow: ...}`); advisories escalate (an advisory level, `escalate` on an advisory) |
+| 0.14 | Simulation and demo | `mfdhome simulate` (scripted timelines through the alert engine, with expectations); a demo house and `mfdhome record`; `mfdhome alerts`; per-instance severity and hold; placeholders |
+| 0.15 | Customization | User-defined glyphs; `mirror` on every asymmetric symbol; per-element port offsets; layout sizes and theme colors from the config |
 | 1.0 | Release | Friends install it |
 
 Order: as listed. 0.6-0.11 are in git history and the changelog.
@@ -94,7 +95,84 @@ unit; give `scale` on the reference to convert.
 newest report time, not the wall clock (a dump 20 minutes old showed every
 5-minute stale group as no data). `--now` overrides.
 
-## 0.13 Simulation and demo
+## 0.13 House feedback
+
+Small changes a real house asked for (2026-12-12). Comes first: the house
+pages and alerts are in daily use.
+
+### Junction dots off (`style: junctions`)
+
+Nodes with three or more lines draw a dot. A house can turn them off:
+
+```yaml
+style:                       # defs.yaml; the first key of 0.15's style block
+  junctions: none            # dot (default) | none
+```
+
+- With `none`, lines meeting at a node join cleanly: every casing first,
+  then every bore and core, so no wall end crosses an open bore (today
+  the dot hides the seams). Tees, crosses and elbows; status patterns
+  (dashed, hatched, dotted) still read up to the joint.
+- A node where every line has no data shows nothing extra (the dotted
+  walls say it).
+- Snapshot tests for a tee and a cross per theme, dots on and off.
+
+### Flow arrows off or placed (`flow: arrow`)
+
+Every flowing line gets a harpoon, placed by its readouts or tag. On short
+runs between pieces of equipment (a condenser's refrigerant line, a filter
+into an air handler) it adds nothing, and a line passing under a group
+frame (a return riser) can have it hidden.
+
+```yaml
+flow: {when: [{use: main_running}], arrow: false}          # no harpoon; the core still shows flow
+flow: {when: [{use: main_running}], arrow: {along: 0.8}}   # placed like a tag (fraction of the length)
+```
+
+- `false` drops the harpoon (both, on a two-way line); the solid core
+  still shows flow, and readouts keep their places.
+- `along` centers it at that fraction of the line's length, sliding along
+  the leg so it never wraps a bend, as today; readouts stay where they are.
+- `check` warns when a harpoon falls under a group frame drawn over lines.
+
+### Advisories escalate
+
+Reverses "an advisory never escalates" (0.6). One alert can then follow
+one thing from information to attention, instead of two alerts with
+disjoint bands (radon above 2.7 pCi/L, and at 4 or more).
+
+```yaml
+- id: radon
+  system: AQI
+  message: RADON ELEVATED
+  short: RADON
+  levels:
+    - {severity: advisory, when: [{entity: sensor.radon_1y, gt: 2.7}]}
+    - {severity: caution, message: RADON HIGH, short: RADON HI,
+       when: [{entity: sensor.radon_1y, ge: 4}]}
+- id: door_open
+  severity: advisory
+  escalate: 2h               # a caution once open that long
+  ...
+```
+
+- `levels` may start with an advisory (still one level per severity).
+  `escalate` is allowed on an advisory or a caution and steps one
+  severity up from the alert's lowest level, once, timed from the raise.
+- Latching, acknowledgement and the banner follow the severity shown, as
+  now: an advisory that rises needs acknowledging, latches at the highest
+  severity reached, and once acknowledged follows its level down silently.
+  An alert that never rises above advisory behaves exactly as today.
+- Log rows take the wording of the severity shown at that event: START
+  for an advisory raise, ESCALATED, then CLEARED (or END, if it was back
+  at advisory). Flapping folds as today.
+- Load errors that go: "an advisory level" and "`escalate` on anything but
+  a caution". `escalate` on a warning stays an error.
+- Docs: page-schema.md (Levels, Combining options, Choosing a severity),
+  CLAUDE.md's severity decision; state-machine and log tests for
+  advisory → caution by level and by time.
+
+## 0.14 Simulation and demo
 
 A clean way to test an alert set and to show the system to someone.
 
@@ -116,7 +194,7 @@ A clean way to test an alert set and to show the system to someone.
 - **Placeholders**: `placeholder: true` on a binding or instance silences
   its unknown-entity warning in `check`; `check --placeholders` lists them.
 
-## 0.14 Customization
+## 0.15 Customization
 
 - **User-defined glyphs**: a `glyphs:` library of simple shapes (rect,
   circle, line, path, text) in a unit box, with ports, a `state` channel and
@@ -129,8 +207,8 @@ A clean way to test an alert set and to show the system to someone.
 - **Per-element port offsets**: move where a line attaches along an edge,
   e.g. `ports: {left: {offset: 12}}`, without changing the symbol; checked
   to stay on the edge.
-- **Layout and colors from the config**: values hard-coded today move to a
-  `style:` block (defaults unchanged): tile size and its label length
+- **Layout and colors from the config**: values hard-coded today move to the
+  `style:` block (started in 0.13; defaults unchanged): tile size and its label length
   (96 x 48, 8 characters), soft-key strip height and key width (40, 100),
   system plate size, band and tile gaps, banner height, label scales
   (0.75), hatch angle, and each theme's role colors (normal, caution,
@@ -139,7 +217,7 @@ A clean way to test an alert set and to show the system to someone.
 
 ## 1.0 Release
 
-Docs refreshed for 0.12-0.14, an upgrade guide, and a friend's install
+Docs refreshed for 0.12-0.15, an upgrade guide, and a friend's install
 tested from scratch with the starter config.
 
 ## Later
