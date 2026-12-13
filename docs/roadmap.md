@@ -20,7 +20,7 @@ history for it.
 | 0.11 | Resilient startup | A config that fails at startup doesn't stop the server; 96-wide tiles (labels of 8 characters, nine band slots); touch acknowledgement on e-paper |
 | 0.12 | House data | Zero bridging; values from HA's statistics (today's total, a window's mean); age condition; thresholds as a fraction of another value; offline render at the dump's time |
 | 0.13 | House feedback | Junction dots off (`style: {junctions: none}`), with clean joins where cased lines meet; flow arrows off or placed per line (`flow: {arrow: ...}`); advisories escalate (an advisory level, `escalate` on an advisory); alert tiles show severity dots and a CLR column (108 x 48, 7 characters a line) |
-| 0.14 | Simulation and demo | `mfdhome simulate` (scripted timelines through the alert engine, with expectations); a demo house and `mfdhome record`; `mfdhome alerts`; per-instance severity and hold; placeholders |
+| 0.14 | Simulation and demo | 0.14.0: per-instance severity and hold; placeholders (`defs.yaml`); `mfdhome alerts`. Then `mfdhome simulate` (scripted timelines through the alert engine, with expectations); a demo house with a control page, and `mfdhome record` |
 | 0.15 | Customization | User-defined glyphs; `mirror` on every asymmetric symbol; per-element port offsets; layout sizes and theme colors from the config |
 | 1.0 | Release | Friends install it |
 
@@ -213,24 +213,57 @@ alert it counts at its severity has cleared.
 ## 0.14 Simulation and demo
 
 A clean way to test an alert set and to show the system to someone.
+Four PRs, in order; 0.14.0 ships the first (the house waits on it), the
+rest ship as 0.14.x.
 
-- **`mfdhome simulate`**: runs a scripted timeline (the scenario format of
-  `serve --scenario`) through the alert engine on a simulated clock (holds,
-  latches, escalation, links, acknowledgements at given times) and prints
-  what raises, clears and shows in the banner. Optional `expect:` lines make
-  it a test: "the gateway down for 10 minutes lights only `eth_down.gw`".
-- **Demo**: an example house with scenarios that tell a story (a grid outage
-  draining the battery to a runtime warning, a leak, a network failure
-  cascading), run at a chosen speed with scripted acknowledgements and an
-  optional caption strip; `serve --demo` in the standalone image.
-- **`mfdhome record`**: renders a scenario per display to PNG frames and an
-  animated image, to share without a server.
-- **`mfdhome alerts`**: the alert catalogue (system, id, severity, tile,
-  hold, condition) as a Markdown table, so a house doesn't keep a copy.
-- **Per-instance `severity` and `for:`** in `each:` (merging alerts shouldn't
-  force one severity on every device).
-- **Placeholders**: `placeholder: true` on a binding or instance silences
-  its unknown-entity warning in `check`; `check --placeholders` lists them.
+1. **House items (0.14.0)**
+   - **Per-instance `severity` and `for:`** in `each:` (merging alerts
+     shouldn't force one severity on every device). An instance's value
+     replaces the alert's; `severity` on an instance of an alert with
+     `levels` is a load error.
+   - **Placeholders**: a `placeholders:` list in `defs.yaml` (one place per
+     entity, not a flag on each use); `check --states/--ha` doesn't fail on
+     them, `check --placeholders` lists them, and `check` warns about one
+     used nowhere or one that now exists.
+   - **`mfdhome alerts CONFIG`**: the alert catalogue as a Markdown table,
+     by system in plate order, one row per alert (a parameterized one
+     lists its instances; its condition shows `{entity}` where each
+     fills one): system, id, severity, tile, hold, condition. So a house
+     doesn't keep a copy.
+2. **`mfdhome simulate CONFIG SCENARIO`**: runs a scenario through the
+   runtime on a simulated clock (a 30 s tick, as the server) and prints each
+   change (raise, escalate, clear, acknowledge, connection) and what the
+   banner names. Scenario steps gain `ack:` (`banner`, `all` or ids;
+   `by:`) and `caption:`; a top-level `expect:` makes it a test (`lit:`
+   exactly these, `includes:` at least these, `banner:`), exiting 1 on a
+   miss. One pass (no loop), until the last step or expectation plus the
+   config's longest hold or escalation, or `--until`. The example
+   scenarios gain expectations and run as tests.
+3. **Demo**, run in a browser on the presenter's laptop:
+   - `serve --scenario … --speed N`: the scenario's clock drives alerts
+     and the tick; `ack:` steps acknowledge live.
+   - Captions: a strip across the top of the page, over it (the bottom
+     strip holds the banner and keys); an input to rendering, like
+     controls.
+   - Story scenarios for the example house (a grid outage draining the
+     battery to a runtime warning, a leak, a network failure cascading);
+     `serve --demo` plays them in turn, looping; the standalone image
+     ships `examples/`.
+   - **Control page** (`/demo`): buttons from a scenario's `actions:`
+     (each a list of steps timed from the press, e.g. grid loss, a sensor
+     battery running out, a door left open) plus Reset (the quiet house,
+     an empty board and history), beside the displays (browser displays
+     live; e-paper ones as their PNG, with their keys). An `advance: 1h`
+     step moves the clock on, so holds and escalation show at once
+     (synthetic states only: a dump's report times would go stale).
+   - Taking the panel along (docs only, `running.md`): a laptop hotspot
+     with the panel's Wi-Fi name and password, and the panel flashed with
+     `server` pointing at the laptop (substitution override), flashed back
+     after.
+4. **`mfdhome record CONFIG SCENARIO`**: renders each display at each
+   change (`Runtime.signature`) to PNG frames and an animated GIF (frame
+   times follow simulated time; browser displays in full color), to share
+   without a server. Flashing cues show steady.
 
 ## 0.15 Customization
 
