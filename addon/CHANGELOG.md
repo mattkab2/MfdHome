@@ -8,7 +8,7 @@
 - **`--action NAME`** on `simulate` and `record` plays one of a scenario's
   buttons (a demo story) once.
 
-## 0.14.2 (unreleased)
+## 0.14.2
 
 - **A scenario's clock starts as of its states:** `serve --scenario` starts
   at the starting states' newest report (as `simulate` and `render` do),
