@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.2 (unreleased)
+
+- **A scenario's clock starts as of its states:** `serve --scenario` starts
+  at the starting states' newest report (as `simulate` and `render` do),
+  so a dump's timestamps (a sensor's `last_seen`) aren't judged against
+  today. With `--freeze` that is now.
+
 ## 0.14.1
 
 - **Demo:** `mfdhome serve --demo` serves the example house with a demo

@@ -5,7 +5,7 @@ import asyncio
 import socket
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -256,3 +256,24 @@ async def test_relay_forwards_both_ways() -> None:
         await writer.drain()
         assert await reader.read() == b"echo hello\n"
         writer.close()
+
+
+def test_a_scenario_starts_as_of_its_states(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[dict[str, object]] = []
+
+    async def fake_serve(config: str, *args: object, **kwargs: object) -> None:
+        calls.append(kwargs)
+
+    monkeypatch.setattr(cli, "serve", fake_serve)
+    dump = tmp_path / "dump.json"
+    dump.write_text(
+        '[{"entity_id": "s.a", "state": "1", "last_reported": "2026-12-11T21:00:00+00:00"}]'
+    )
+    (tmp_path / "s.yaml").write_text("states: dump.json\n")
+    assert cli.main(["serve", str(CONFIG), "--scenario", str(tmp_path / "s.yaml")]) == 0
+    played = calls[0]["source"]
+    assert isinstance(played, ScenarioSource)
+    # a sensor's last_seen in the dump isn't judged against today's clock
+    assert played.clock() - datetime(2026, 12, 11, 21, tzinfo=UTC) < timedelta(minutes=1)
