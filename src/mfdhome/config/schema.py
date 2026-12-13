@@ -745,11 +745,33 @@ class ScenarioStepModel(Strict):
     ] = {}
     remove: list[EntityId] = []
     connected: bool | None = None
+    ack: Literal["banner", "all"] | list[str] | None = None  # after the step's changes
+    by: str = "scenario"  # who acknowledges
+    caption: str | None = None  # shown from this step on (demo)
+
+
+class ExpectModel(Strict):
+    """What should hold at ``at`` (``mfdhome simulate``): ``lit`` exactly these alerts
+    lit, ``includes`` at least these, ``banner`` the alert the banner names (``null``:
+    none)."""
+
+    at: Duration
+    lit: list[str] | None = None
+    includes: list[str] = []
+    banner: str | None = None
+
+    @model_validator(mode="after")
+    def _something(self) -> Self:
+        if self.lit is None and not self.includes and "banner" not in self.model_fields_set:
+            raise ValueError("give 'lit', 'includes' or 'banner'")
+        return self
 
 
 class ScenarioModel(Strict):
-    """A scenario file: an optional starting states file, steps, and a loop period."""
+    """A scenario file: an optional starting states file, steps, a loop period and
+    expectations."""
 
     states: str | None = None  # a states JSON file, relative to the scenario file
     loop: Duration | None = None
     steps: list[ScenarioStepModel] = []
+    expect: list[ExpectModel] = []

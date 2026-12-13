@@ -35,3 +35,6 @@ steps:
       sensor.ap_shop_clients: "4"
   - at: 9m                          # the repeater answers again
     set: {binary_sensor.meshcore_4d5e6f7a8b_online_yard: "on"}
+expect:                             # for 'mfdhome simulate' (serve ignores it)
+  - {at: 4m, lit: [repeater_offline], banner: null}  # the WAN blip stayed under its hold
+  - {at: 6m, lit: [switch_offline.shop, repeater_offline], banner: switch_offline.shop}  # its AP doesn't add one

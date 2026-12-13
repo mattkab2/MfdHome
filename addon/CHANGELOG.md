@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.1 (unreleased)
+
+- **`mfdhome simulate CONFIG SCENARIO`:** runs a scenario once through the
+  alerts on a simulated clock (the server's runtime and 30 s tick) and
+  prints each raise, escalation, clear, acknowledgement, connection change
+  and banner change. Scenario steps take `ack:` (`banner`, `all` or alert
+  ids, with `by:`) and `caption:`; `expect:` entries (`lit`, `includes`,
+  `banner`) make a scenario a test, exiting 1 on a miss. The example
+  scenarios carry expectations.
+
 ## 0.14.0
 
 - **Per-instance `severity` and `for:`** in an alert's `each:`: an

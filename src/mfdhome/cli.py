@@ -1,5 +1,5 @@
-"""The ``mfdhome`` command line: check configs, list their alerts, dump HA states, render
-and serve displays, and run as a Home Assistant add-on.
+"""The ``mfdhome`` command line: check configs, list their alerts, dump HA states,
+simulate scenarios, render and serve displays, and run as a Home Assistant add-on.
 
 Set ``MFD_DISPLAY_TOKEN`` to require ``?token=...`` on display URLs.
 """
@@ -23,6 +23,7 @@ from mfdhome.config import ConfigError, load_config
 from mfdhome.config.catalogue import catalogue
 from mfdhome.config.inventory import entity_uses, statistics
 from mfdhome.config.load import load_scenario
+from mfdhome.config.schema import parse_duration
 from mfdhome.model.state import StateSnapshot, snapshot_from_ha_states
 from mfdhome.render.page import hidden_arrows
 from mfdhome.render.panels import PANELS
@@ -31,6 +32,7 @@ from mfdhome.server.addon import read_options, serve_args, sync_config
 from mfdhome.server.app import serve
 from mfdhome.server.images import stamp_text
 from mfdhome.server.runtime import HISTORY_DAYS, Runtime
+from mfdhome.simulate import simulate, unknown_ids
 from mfdhome.sources.fixture import load_fixture
 from mfdhome.sources.ha import HomeAssistant, Wanted
 from mfdhome.sources.scenario import ScenarioSource, StateSource, StaticSource
@@ -212,6 +214,39 @@ def render_time(state: StateSnapshot, given: str | None) -> datetime:
     return max(reports, default=datetime.now(UTC))
 
 
+def cmd_simulate(args: argparse.Namespace) -> int:
+    """``mfdhome simulate``: run a scenario through the alerts on a simulated clock."""
+    try:
+        config = load_config(args.config)
+        scenario = load_scenario(args.scenario)
+    except ConfigError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    unknown = unknown_ids(config, scenario)
+    if unknown:
+        print(f"{args.scenario}: unknown alerts {', '.join(unknown)}", file=sys.stderr)
+        return 1
+    until = None
+    if args.until is not None:
+        until = parse_duration(args.until)
+        if until is None:
+            print(f"--until: not a duration: {args.until!r}", file=sys.stderr)
+            return 1
+    try:
+        start = render_time(scenario.base, args.start)
+    except ValueError as exc:
+        print(str(exc).replace("--now", "--start"), file=sys.stderr)
+        return 1
+    if not args.verbose:  # the timeline says it
+        logging.getLogger("mfdhome.server.runtime").setLevel(logging.WARNING)
+    result = simulate(config, scenario, start, until)
+    print(result)
+    if result.failures:
+        print(f"{result.failures} expectations failed", file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_render(args: argparse.Namespace) -> int:
     """``mfdhome render``: render one display once, as PNG (e-paper) or SVG."""
     try:
@@ -338,6 +373,15 @@ def parser() -> argparse.ArgumentParser:
     )
     render.add_argument("-o", "--output", help="file to write (default: <display>.png or .svg)")
     render.set_defaults(run=cmd_render)
+
+    sim = sub.add_parser("simulate", help="run a scenario through the alerts on a simulated clock")
+    sim.add_argument("config", help="config directory")
+    sim.add_argument("scenario", help="scenario file (as for 'serve --scenario')")
+    sim.add_argument("--until", help="run this long (90s, 15m, 2h; default: until it settles)")
+    sim.add_argument(
+        "--start", help="start at this ISO 8601 time (default: the states' newest report)"
+    )
+    sim.set_defaults(run=cmd_simulate)
 
     serve = sub.add_parser(
         "serve", help="serve live displays (from HA_URL/HA_TOKEN, --states or --scenario)"

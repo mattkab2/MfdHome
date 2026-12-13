@@ -67,7 +67,9 @@ src/mfdhome/
                # displays (images.py). addon.py runs it as a Home Assistant
                # add-on: options, the house config from git, data in /data.
   fonts/       # Bundled DejaVu Sans Mono (with its license), used by rasterization
-  cli.py       # `mfdhome check | alerts | dump-states | render | serve | addon`
+  simulate.py  # A scenario through the runtime on a simulated clock, with
+               # expectations (`mfdhome simulate`)
+  cli.py       # `mfdhome check | alerts | dump-states | simulate | render | serve | addon`
                # (see docs/running.md)
   config/      # Loading + validating page definition files (YAML, see
                # docs/page-schema.md). pydantic stays inside this package.
@@ -443,7 +445,11 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   `render` still fail.
 - **Offline development:** `serve --states FILE` and `serve --scenario FILE`
   run everything without Home Assistant; synthetic fixtures follow
-  `docs/entities.md` until the real-house check.
+  `docs/entities.md` until the real-house check. **`simulate`** (0.14.1)
+  drives the server's `Runtime` on a simulated clock (the 30 s tick, every
+  step and expectation), once, until holds and escalations settle; readings
+  don't age (report times are dropped). Scenario `expect:` entries make it
+  a test; the example scenarios carry them.
 - **Media are told apart by service tags** on lines (`CW`, `HW`, `GAS`,
   `SA`, `RA`); color and pattern stay reserved for status. Numeric
   comparisons may compare against another value plus an offset (a room

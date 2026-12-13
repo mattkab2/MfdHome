@@ -216,7 +216,7 @@ A clean way to test an alert set and to show the system to someone.
 Four PRs, in order; 0.14.0 ships the first (the house waits on it), the
 rest ship as 0.14.x.
 
-1. **House items (0.14.0)**
+1. **House items (0.14.0, released 2026-12-13)**
    - **Per-instance `severity` and `for:`** in `each:` (merging alerts
      shouldn't force one severity on every device). An instance's value
      replaces the alert's; `severity` on an instance of an alert with
