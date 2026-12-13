@@ -31,7 +31,16 @@ def panel_image(svg: str, panel: PanelProfile, background: str) -> Image.Image:
     without intermediate tones are drawn without antialiasing, so edges never
     quantize to unrelated colors.
     """
-    smooth = panel.antialias
+    return quantize(_render(svg, background, panel.antialias), panel)
+
+
+def rgb_image(svg: str, background: str) -> Image.Image:
+    """Render ``svg`` (at its own pixel size) in full color, antialiased, with the
+    bundled fonts: a browser display as it looks, for recordings."""
+    return _render(svg, background, smooth=True).convert("RGB")
+
+
+def _render(svg: str, background: str, smooth: bool) -> Image.Image:
     png = resvg_py.svg_to_bytes(
         svg_string=svg,
         background=background,
@@ -41,7 +50,7 @@ def panel_image(svg: str, panel: PanelProfile, background: str) -> Image.Image:
         shape_rendering="geometric_precision" if smooth else "crisp_edges",
         text_rendering="geometric_precision" if smooth else "optimize_speed",
     )
-    return quantize(Image.open(io.BytesIO(png)), panel)
+    return Image.open(io.BytesIO(png))
 
 
 def quantize(image: Image.Image, panel: PanelProfile) -> Image.Image:

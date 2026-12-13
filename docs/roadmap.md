@@ -261,10 +261,11 @@ rest ship as 0.14.x.
    - Taking the panel along (docs, `running.md`): hotspot or venue Wi-Fi,
      `server` overridden at flash time, then `--demo`, `relay` or
      `--freeze`.
-4. **`mfdhome record CONFIG SCENARIO`**: renders each display at each
-   change (`Runtime.signature`) to PNG frames and an animated GIF (frame
-   times follow simulated time; browser displays in full color), to share
-   without a server. Flashing cues show steady.
+4. **`mfdhome record CONFIG SCENARIO`** (0.14.3): renders each display at
+   each change to PNG frames and an animated GIF (1 s per scenario minute,
+   2.5-5 s a frame; browser displays in full color, panels in their
+   palette), to share without a server. Flashing cues show steady.
+   `--action` plays a demo button (a story) on `simulate` and `record`.
 
 ## 0.15 Customization
 

@@ -44,7 +44,8 @@ argument or `MFD_CONFIG`. Start one from `examples/starter/`:
 | `mfdhome serve CONFIG --scenario FILE` | The same, replaying a scripted scenario instead of Home Assistant; `--speed 10` plays it ten times faster, `--freeze` starts it from Home Assistant's states now (see "Demos"). |
 | `mfdhome serve --demo` | The example house with its demo page, `/demo` (see "Demos"). |
 | `mfdhome relay HOST` | Forwards this machine's port 8099 to the mfdhome server at `HOST` (`HOST:PORT` for another port; `--port` to listen elsewhere), e.g. the house's add-on over a VPN (see "Demos"). |
-| `mfdhome simulate CONFIG FILE` | Runs a scenario once through the alerts on a simulated clock and prints what raises, escalates, clears, is acknowledged and shows in the banner; exits 1 if an `expect:` fails (see "Testing alerts"). `--until 2h` stops early; `--start TIME` (ISO 8601) sets the clock (default: the states' newest report). |
+| `mfdhome simulate CONFIG FILE` | Runs a scenario once through the alerts on a simulated clock and prints what raises, escalates, clears, is acknowledged and shows in the banner; exits 1 if an `expect:` fails (see "Testing alerts"). `--until 2h` stops early; `--start TIME` (ISO 8601) sets the clock (default: the states' newest report); `--action NAME` plays one of its buttons once, after its steps. |
+| `mfdhome record CONFIG FILE` | Plays a scenario as `simulate` does and writes each display's frames to `record-<scenario>/<display>/0001.png`, ... and an animated `<display>.gif` (see "Recording"). `--display ID` (repeatable) picks displays, `-o` the folder; `--action`, `--until` and `--start` as for `simulate`. |
 | `mfdhome addon` | What the container runs: reads the add-on's options (`/data/options.json`), pulls the config repository into `/config`, then serves it with the board and history in `/data` (see [addon/DOCS.md](../addon/DOCS.md)). |
 
 Add `-v` before the command for debug logging.
@@ -126,6 +127,21 @@ printed and `simulate` exits 1. Readings don't age in a simulation: write a
 sensor going quiet as `unavailable` or `remove`. `serve` ignores `expect`,
 and a simulation leaves out `actions`. The example scenarios carry
 expectations and run as tests.
+
+### Recording
+
+`mfdhome record CONFIG FILE` plays a scenario (as `simulate`) and draws a
+frame for each display whenever what it shows changes: alerts, captions,
+values (an e-paper panel's "as of" stamp alone doesn't count). Each display
+gets numbered PNGs and an animated GIF to share without a server. A frame
+shows for a second per minute of scenario time it covers, from 2.5 s (time
+to read a caption) to 5 s. E-paper displays are drawn in their panel's
+palette, browser displays in full color; flashing and pulsing cues show
+steady. A demo story:
+
+```bash
+mfdhome record examples/config examples/demo/demo.yaml --action grid_story
+```
 
 ### Demos
 
