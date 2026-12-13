@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.14.2 (unreleased)
+## 0.14.1 (unreleased)
 
 - **Demo:** `mfdhome serve --demo` serves the example house with a demo
   page (`/demo`): buttons for three narrated stories and quick events
@@ -17,8 +17,6 @@
   (the house's add-on over a VPN), for a panel on another network.
 - **Alert events only with `--events`:** the add-on and the image set it;
   a second `serve` against the same Home Assistant no longer notifies twice.
-
-## 0.14.1 (unreleased)
 
 - **`mfdhome simulate CONFIG SCENARIO`:** runs a scenario once through the
   alerts on a simulated clock (the server's runtime and 30 s tick) and

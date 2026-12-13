@@ -230,7 +230,7 @@ rest ship as 0.14.x.
      lists its instances; its condition shows `{entity}` where each
      fills one): system, id, severity, tile, hold, condition. So a house
      doesn't keep a copy.
-2. **`mfdhome simulate CONFIG SCENARIO`** (0.14.1, released): runs a scenario through the
+2. **`mfdhome simulate CONFIG SCENARIO`** (0.14.1): runs a scenario through the
    runtime on a simulated clock (a 30 s tick, as the server) and prints each
    change (raise, escalate, clear, acknowledge, connection) and what the
    banner names. Scenario steps gain `ack:` (`banner`, `all` or ids;
@@ -239,7 +239,7 @@ rest ship as 0.14.x.
    miss. One pass (no loop), until the last step or expectation plus the
    config's longest hold or escalation, or `--until`. The example
    scenarios gain expectations and run as tests.
-3. **Demo** (0.14.2), run in a browser on the presenter's laptop:
+3. **Demo** (0.14.1), run in a browser on the presenter's laptop:
    - `serve --scenario … --speed N`: the scenario's clock drives alerts,
      the tick and settling; `ack:` steps acknowledge live; `advance: 1h`
      moves the clock on, so holds and escalation show at once. Starting

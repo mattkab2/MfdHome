@@ -451,7 +451,7 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   drives the server's `Runtime` on a simulated clock (the 30 s tick, every
   step and expectation), once, until holds and escalations settle; readings
   don't age (report times are dropped). Scenario `expect:` entries make it
-  a test; the example scenarios carry them. **Demos** (0.14.2): a
+  a test; the example scenarios carry them. **Demos** (0.14.1): a
   `ScenarioSource` owns the clock (`--speed`, `advance:` jumps it on; it
   never runs backwards, even on RESET), applies `ack:` steps after their
   states, and sets `Runtime.caption` (a strip across the top, part of the
