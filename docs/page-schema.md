@@ -551,7 +551,9 @@ column while they fit. `at` is the box's top-left corner:
   otherwise. Plates carry no status.
 - **Severity dots** down an alert tile's left side say how bad it can get:
   one dot for an advisory, two for a caution, three for a warning, counting
-  its highest level (one step more with `escalate`). Lit, they fill up to
+  its highest level (one step more with `escalate`). Each severity has its
+  slot: advisory at the bottom, caution in the middle, warning at the top,
+  so a lone dot sits low. Lit, they fill up to
   the severity shown, so hollow dots above the filled ones mean room to
   escalate (BATT LO lit as a caution: two of three filled). Dark, they're
   drawn in the dim color. A `+N` tile shows the worst it counts.

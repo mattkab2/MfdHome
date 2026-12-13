@@ -141,3 +141,17 @@ def test_band_and_panel_tiles_are_styled_apart(monkeypatch: pytest.MonkeyPatch) 
     assert 'dominant-baseline="hanging"' in drawn and "rotate(" not in drawn  # corner CLR
     panel = render()  # the alerts page keeps its own
     assert 'width="108" height="48"' in panel and "<circle" in panel and "rotate(" in panel
+
+
+@pytest.mark.parametrize("dots", [1, 2, 3])
+def test_each_severity_has_its_dot_slot(dots: int) -> None:
+    """Advisory at the bottom, caution in the middle, warning at the top (0.13.1), so
+    a lone advisory dot doesn't sit centered like a caution's."""
+    from mfdhome.model import Status
+    from mfdhome.symbols.tile import DOT_STEP, TileLook, tile, tile_box
+
+    drawn = tile(0, 0, "X", TileLook(Status.ACTIVE, dots=dots, filled=dots), LCD)
+    cy = tile_box(0, 0).cy
+    ys = sorted(float(y) for y in re.findall(r'<circle[^>]* cy="([\d.-]+)"', drawn))
+    slots = [cy + DOT_STEP, cy, cy - DOT_STEP]  # advisory, caution, warning
+    assert ys == sorted(slots[:dots])

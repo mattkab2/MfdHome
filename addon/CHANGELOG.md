@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.1 (unreleased)
+
+- **Severity dots keep their places:** advisory at the bottom, caution in
+  the middle, warning at the top. A lone advisory dot was centered and read
+  as a caution's.
+
 ## 0.13.0
 
 **Config break:** tile labels hold 7 characters a line (from 8). A label
