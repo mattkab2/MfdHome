@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.2 (unreleased)
+## 0.13.2
 
 - **Alert events in Home Assistant:** every raise, escalation, clear and
   acknowledgement is fired as an `mfdhome_alert` event (alert, system,
