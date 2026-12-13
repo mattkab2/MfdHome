@@ -1,5 +1,5 @@
-"""The ``mfdhome`` command line: check configs, dump HA states, render and serve displays,
-and run as a Home Assistant add-on.
+"""The ``mfdhome`` command line: check configs, list their alerts, dump HA states, render
+and serve displays, and run as a Home Assistant add-on.
 
 Set ``MFD_DISPLAY_TOKEN`` to require ``?token=...`` on display URLs.
 """
@@ -20,6 +20,7 @@ from typing import Any
 import aiohttp
 
 from mfdhome.config import ConfigError, load_config
+from mfdhome.config.catalogue import catalogue
 from mfdhome.config.inventory import entity_uses, statistics
 from mfdhome.config.load import load_scenario
 from mfdhome.model.state import StateSnapshot, snapshot_from_ha_states
@@ -128,6 +129,13 @@ def cmd_check(args: argparse.Namespace) -> int:
     for page_id, page in config.pages.items():
         for note in hidden_arrows(page, THEMES["lcd"]):
             print(f"warning: page {page_id!r}: {note}")
+    uses = entity_uses(config)
+    placeholders = config.defs.placeholders
+    for entity_id in sorted(placeholders - uses.keys()):
+        print(f"warning: placeholder {entity_id} is used nowhere")
+    if args.placeholders:
+        for entity_id in sorted(placeholders & uses.keys()):
+            print(f"placeholder {entity_id}: used by {', '.join(uses[entity_id])}")
     snapshot: StateSnapshot | None = None
     if args.states:
         snapshot = load_fixture(args.states)
@@ -139,13 +147,32 @@ def cmd_check(args: argparse.Namespace) -> int:
         source = snapshot.get(entity_id)
         if source is not None and "state_class" not in source.attributes:
             print(f"no statistics for {entity_id} (no state_class): {stat.kind} over {stat.window}")
-    missing = {e: uses for e, uses in entity_uses(config).items() if e not in snapshot}
-    for entity_id, uses in missing.items():
-        print(f"unknown entity {entity_id}: used by {', '.join(uses)}")
+    for entity_id in sorted(placeholders & snapshot.keys()):
+        print(f"warning: placeholder {entity_id} exists now: remove it from placeholders")
+    missing = {e: u for e, u in uses.items() if e not in snapshot and e not in placeholders}
+    for entity_id, where in missing.items():
+        print(f"unknown entity {entity_id}: used by {', '.join(where)}")
     if missing:
         print(f"{len(missing)} unknown entities", file=sys.stderr)
         return 1
-    print("every bound entity exists")
+    waiting = len(placeholders & uses.keys() - snapshot.keys())
+    print("every bound entity exists" + (f" ({waiting} placeholders to come)" if waiting else ""))
+    return 0
+
+
+def cmd_alerts(args: argparse.Namespace) -> int:
+    """``mfdhome alerts``: the alert catalogue as a Markdown table."""
+    try:
+        config = load_config(args.config)
+    except ConfigError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    text = catalogue(config.alerts)
+    if args.output:
+        Path(args.output).write_text(text, encoding="utf-8")
+        print(f"wrote {args.output}", file=sys.stderr)
+    else:
+        sys.stdout.write(text)
     return 0
 
 
@@ -283,7 +310,15 @@ def parser() -> argparse.ArgumentParser:
     source = check.add_mutually_exclusive_group()
     source.add_argument("--states", help="also report entities missing from this states dump")
     source.add_argument("--ha", action="store_true", help="also report entities missing from HA")
+    check.add_argument(
+        "--placeholders", action="store_true", help="list placeholder entities and their uses"
+    )
     check.set_defaults(run=cmd_check)
+
+    alerts = sub.add_parser("alerts", help="list a config's alerts as a Markdown table")
+    alerts.add_argument("config", help="config directory")
+    alerts.add_argument("-o", "--output", help="file to write (default: stdout)")
+    alerts.set_defaults(run=cmd_alerts)
 
     dump = sub.add_parser("dump-states", help="write Home Assistant's current states as JSON")
     dump.add_argument("-o", "--output", help="file to write (default: stdout)")

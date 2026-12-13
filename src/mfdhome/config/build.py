@@ -113,6 +113,7 @@ class Defs:
     averaging: AveragingPolicy = field(default_factory=AveragingPolicy)
     bridge_zero: Mapping[str, timedelta] = field(default_factory=dict)
     style: Style = field(default_factory=Style)
+    placeholders: frozenset[str] = frozenset()  # used before Home Assistant has them
 
     def merge(self, other: Defs) -> tuple[Defs, list[str]]:
         """Combine two sets of defs; returns the result and any duplicated names."""
@@ -130,6 +131,7 @@ class Defs:
             averaging=self.averaging,
             bridge_zero=self.bridge_zero,
             style=self.style,
+            placeholders=self.placeholders,
         )
         return merged, dupes
 
@@ -315,6 +317,7 @@ def build_defs(
         averaging,
         model.bridge_zero or {},
         Style(style.junctions == "dot", style.severity_dots),
+        frozenset(model.placeholders or ()),
     )
 
 
@@ -695,7 +698,7 @@ def build_page(
     """
     defs = shared
     if model.defs is not None:
-        for key in ("style", "stale_after", "averaging", "bridge_zero"):
+        for key in ("style", "stale_after", "averaging", "bridge_zero", "placeholders"):
             if getattr(model.defs, key) is not None:
                 issues.add(("defs", key), f"{key} is house-wide: set it in defs.yaml")
         local = build_defs(model.defs, issues, base=shared)
@@ -1154,11 +1157,15 @@ def _expanded(
             if condition and _CONDITIONS & base.keys():
                 issues.add(where, "give the condition on the alert or on each instance, not both")
                 continue
+            if instance.severity is not None and "levels" in base:
+                issues.add((*where, "severity"), "an alert with 'levels' has no 'severity'")
+                continue
             condition = condition or {k: base[k] for k in _CONDITIONS if k in base}
             condition = {k: _instanced(k, v, instance, sep) for k, v in condition.items()}
             rest = {
                 k: _instanced(k, v, instance, sep) for k, v in base.items() if k not in _CONDITIONS
             }
+            rest |= {k: item[k] for k in ("severity", "for") if k in item}  # the instance's own
             yield (
                 {
                     **rest,

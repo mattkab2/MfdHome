@@ -184,3 +184,44 @@ def test_render_errors(capsys: pytest.CaptureFixture[str]) -> None:
     assert "no display 'attic'; expected: workshop" in capsys.readouterr().err
     assert main(["render", str(CONFIG), "hallway", "--page", "status"]) == 1
     assert "display 'hallway' cannot show page 'status'" in capsys.readouterr().err
+
+
+def test_check_placeholders(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (tmp_path / "pages").mkdir()
+    (tmp_path / "defs.yaml").write_text(
+        "placeholders: [sensor.later, sensor.here, sensor.unused]\n"
+    )
+    page = "page: p\ntitle: P\ncanvas: {width: 400, height: 300}\nelements:\n"
+    gauges = "".join(
+        f"- {{id: {e}, type: gauge, at: [{x}, 50], bind: {{value: sensor.{e}}}}}\n"
+        for x, e in ((50, "later"), (150, "here"), (250, "real"))
+    )
+    (tmp_path / "pages" / "p.yaml").write_text(page + gauges)
+    dump = tmp_path / "states.json"
+    dump.write_text(
+        json.dumps([{"entity_id": e, "state": "1"} for e in ("sensor.here", "sensor.real")])
+    )
+    assert main(["check", str(tmp_path), "--states", str(dump), "--placeholders"]) == 0
+    out = capsys.readouterr().out
+    assert "warning: placeholder sensor.unused is used nowhere" in out
+    assert "placeholder sensor.later: used by p:later" in out
+    assert "warning: placeholder sensor.here exists now: remove it from placeholders" in out
+    assert "unknown entity" not in out
+    assert "every bound entity exists (1 placeholders to come)" in out
+    dump.write_text(json.dumps([{"entity_id": "sensor.here", "state": "1"}]))
+    assert (
+        main(["check", str(tmp_path), "--states", str(dump)]) == 1
+    )  # sensor.real is no placeholder
+    assert "unknown entity sensor.real: used by p:real" in capsys.readouterr().out
+
+
+def test_alerts_lists_the_catalogue(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["alerts", str(CONFIG)]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("| System | Alert | Sev | Tile | Hold | Condition |\n")
+    assert (
+        "| LEAK | `leak_detected` | W | LEAK |  |"
+        " binary_sensor.leak_kitchen = on or binary_sensor.leak_basement = on |"
+    ) in out
+    assert main(["alerts", str(CONFIG), "-o", str(tmp_path / "alerts.md")]) == 0
+    assert (tmp_path / "alerts.md").read_text() == out

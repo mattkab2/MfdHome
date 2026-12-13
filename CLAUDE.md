@@ -67,7 +67,7 @@ src/mfdhome/
                # displays (images.py). addon.py runs it as a Home Assistant
                # add-on: options, the house config from git, data in /data.
   fonts/       # Bundled DejaVu Sans Mono (with its license), used by rasterization
-  cli.py       # `mfdhome check | dump-states | render | serve | addon`
+  cli.py       # `mfdhome check | alerts | dump-states | render | serve | addon`
                # (see docs/running.md)
   config/      # Loading + validating page definition files (YAML, see
                # docs/page-schema.md). pydantic stays inside this package.
@@ -258,8 +258,10 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   (`leak.bsm`: own latch, one ACK each, own log rows), sharing one tile:
   dark it reads the alert's `short`, lit it becomes a tile per lit instance
   (`LEAK BSM`; on two lines, `LEAK` over `BSM`, for every instance when any
-  instance's label, level shorts included, is over 7 characters). The
-  runtime knows nothing of instances.
+  instance's label, level shorts included, is over 7 characters). An
+  instance may set its own `severity` and `for:` (0.14). The runtime knows
+  nothing of instances. **Placeholders** (entities used before HA has them)
+  are one list in `defs.yaml`, not a flag on each use.
 - **Severity lives on the board** (0.6): an alert is raised at a level
   (`levels`: one condition per severity; `escalate: 30m` shows an advisory
   or caution one step up once active that long). Rising escalates: a new

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.14.0 (unreleased)
+
+- **Per-instance `severity` and `for:`** in an alert's `each:`: an
+  instance's replace the alert's (not with `levels`), so merged alerts don't
+  force one severity or hold on every device.
+- **Placeholders:** `placeholders:` in `defs.yaml` lists entities used
+  before Home Assistant has them. `check --states`/`--ha` doesn't fail on
+  them; `check --placeholders` lists them with their uses; `check` warns
+  about one used nowhere or one that now exists.
+- **`mfdhome alerts CONFIG`:** the alert catalogue as a Markdown table
+  (system, alert, severity, tile, hold, condition), one row per alert; a
+  parameterized one names its instances.
+
 ## 0.13.2
 
 - **Alert events in Home Assistant:** every raise, escalation, clear and

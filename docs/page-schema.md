@@ -903,6 +903,9 @@ averaging:                   # house-wide; see "Displays"
 bridge_zero:                 # house-wide: a 0 this soon after a non-zero reading is that reading
   sensor.switch_port_3_rx: 60s
 
+placeholders:                # house-wide: used before Home Assistant has them
+  - climate.upstairs_thermostat
+
 stale_after:                 # house-wide; only in defs.yaml, not page-local defs
   default: 15m               # every entity (90, "90s", "15m", "1h", "7d"); see below before using
   entities:
@@ -950,6 +953,12 @@ live view flickers and averages read half). A reading of exactly 0 within
 the limit after the entity's last non-zero reading counts as that reading;
 a real drop to 0 shows once the limit has passed. Pages, averages and alerts
 all see the bridged value.
+
+`placeholders` lists entities the config uses before Home Assistant has them
+(a thermostat not yet installed). They render as no data, like any missing
+entity; `check --states`/`--ha` doesn't fail on them, `check --placeholders`
+lists them with where they're used, and `check` warns about one that is used
+nowhere or now exists (take it off the list).
 
 Named conditions use the same `any` and `when` forms as rules. They may `use`
 each other; cycles are errors.
@@ -1049,12 +1058,15 @@ the first.
   for: 2m
   each:                        # or each instance has its own condition
     - {short: LO, name: LOW, when: [{entity: sensor.water_pressure, lt: 30}]}
-    - {short: HI, name: HIGH, when: [{entity: sensor.water_pressure, gt: 80}]}
+    - {short: HI, name: HIGH, when: [{entity: sensor.water_pressure, gt: 80}],
+       severity: warning, for: 30s}   # an instance's own severity and hold
 ```
 
 - Each instance is an alert of its own, `<id>.<short>` in lower case
   (`leak.bsm`), with the alert's severity, hold time and life safety: it is
   raised, latched, acknowledged (one ACK each) and logged on its own.
+- An instance's `severity` and `for:` replace the alert's (not with
+  `levels`). The shared tile's dots show the highest any instance can reach.
 - `name` (default: `short`) ends the instance's message; `short` ends its
   tile label: on one line while every instance's label fits (7 characters,
   level `short`s included: `AC LO`), otherwise on two lines for all of them,
@@ -1167,7 +1179,8 @@ never negative; `escalate` is longer than 0.
 
 Load errors: `severity` with `levels` (or neither); two levels of one
 severity; `escalate` on a warning (or on `levels` whose lowest is a
-warning); an unknown link in `requires`; a condition on both the alert and an instance.
+warning); an unknown link in `requires`; a condition on both the alert and an
+instance; `severity` on an instance of an alert with `levels`.
 
 ### Logged state changes
 
