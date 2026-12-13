@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.14.0 (unreleased)
+## 0.14.0
 
 - **Per-instance `severity` and `for:`** in an alert's `each:`: an
   instance's replace the alert's (not with `levels`), so merged alerts don't
