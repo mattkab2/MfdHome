@@ -20,7 +20,7 @@ from mfdhome.mfd.history import AlertEvent, EventKind
 from mfdhome.model.alert import AlertDef
 from mfdhome.model.state import StateSnapshot
 from mfdhome.server.runtime import Runtime
-from mfdhome.sources.scenario import Expectation, Scenario, state_at, unaged
+from mfdhome.sources.scenario import Expectation, Scenario, Step, state_at, unaged
 
 #: How often the server re-evaluates without a change (``server.app.feed``).
 TICK = timedelta(seconds=30)
@@ -114,29 +114,38 @@ def _check(expect: Expectation, lit: frozenset[str], banner: str | None) -> Iter
         yield f"banner: expected {expect.banner or 'none'}, got {banner or 'none'}"
 
 
-def simulate(
+@dataclass(frozen=True)
+class Moment:
+    """One evaluation of a played scenario: ``at`` into it, the clock ``now`` (with
+    every ``advance``), the steps applied then, and the history before them."""
+
+    at: timedelta
+    now: datetime
+    steps: tuple[Step, ...]
+    seen: int  # len(runtime.history) before this moment
+
+
+def play(
     config: Config,
     scenario: Scenario,
     start: datetime,
     until: timedelta | None = None,
     tick: timedelta = TICK,
-) -> Simulation:
-    """Run ``scenario`` once (no loop) from ``start``: until ``until``, or until its
-    last step or expectation and then whatever holds and escalations that leaves
-    running have played out (except those already running in its starting states)."""
+) -> Iterator[tuple[Moment, Runtime]]:
+    """Play ``scenario`` once (no loop) from ``start`` through a fresh runtime, yielding
+    after each evaluation: every step and expectation, and the server's tick between.
+    It runs until ``until``, or until its last step or expectation and then whatever
+    holds and escalations that leaves running have played out (except those already
+    running in its starting states). Steps acknowledge and set the runtime's caption."""
     scenario = replace(scenario, loop=None)
     alerts = config.alerts.alerts
-    known = dict(config.alerts.by_id())
     runtime = Runtime(config, keep=timedelta(days=36500))
     ambient = _ambient(config, scenario.base, start)
     marks = sorted({s.at for s in scenario.steps} | {e.at for e in scenario.expect})
     last = until if until is not None else max(marks, default=timedelta(0))
-    lines: list[Line] = []
-    failures = 0
-    banner: str | None = None
     at = advanced = timedelta(0)
     while True:
-        steps = [s for s in scenario.steps if s.at == at]
+        steps = tuple(s for s in scenario.steps if s.at == at)
         advanced += sum((s.advance for s in steps), timedelta(0))
         now = start + at + advanced
         states, connected = state_at(scenario, at)
@@ -145,8 +154,37 @@ def simulate(
         for step in steps:
             if step.ack is not None:
                 runtime.acknowledge_step(step.ack, step.by, now)
-        lines += [Line(at, f'"{s.caption}"') for s in steps if s.caption is not None]
-        lines += [Line(at, _event(e, known)) for e in runtime.history[seen:]]
+            if step.caption is not None:
+                runtime.caption = step.caption or None
+        yield Moment(at, now, steps, seen), runtime
+        upcoming = [m for m in marks if at < m <= last]
+        if until is not None and until > at:
+            upcoming.append(until)
+        elif until is None and at >= last and (settles := _settles(runtime, alerts, now, ambient)):
+            upcoming.append(settles - start - advanced)
+        if not upcoming:
+            return
+        at = min(min(upcoming), at + tick)
+
+
+def simulate(
+    config: Config,
+    scenario: Scenario,
+    start: datetime,
+    until: timedelta | None = None,
+    tick: timedelta = TICK,
+) -> Simulation:
+    """Play ``scenario`` (see :func:`play`) and describe what happened: each change,
+    the banner, and how its expectations fared."""
+    alerts = config.alerts.alerts
+    known = dict(config.alerts.by_id())
+    lines: list[Line] = []
+    failures = 0
+    banner: str | None = None
+    for moment, runtime in play(config, scenario, start, until, tick):
+        at = moment.at
+        lines += [Line(at, f'"{s.caption}"') for s in moment.steps if s.caption is not None]
+        lines += [Line(at, _event(e, known)) for e in runtime.history[moment.seen :]]
         urgent = most_urgent(runtime.board, alerts)
         if (urgent.id if urgent else None) != banner:
             banner = urgent.id if urgent else None
@@ -157,12 +195,4 @@ def simulate(
             failures += bool(problems)
             text = "; ".join(problems) if problems else "as expected"
             lines.append(Line(at, f"EXPECT    {text}", bool(problems)))
-        upcoming = [m for m in marks if at < m <= last]
-        if until is not None and until > at:
-            upcoming.append(until)
-        elif until is None and at >= last and (settles := _settles(runtime, alerts, now, ambient)):
-            upcoming.append(settles - start - advanced)
-        if not upcoming:
-            break
-        at = min(min(upcoming), at + tick)
     return Simulation(tuple(lines), failures)

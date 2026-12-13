@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.3 (unreleased)
+
+- **`mfdhome record CONFIG SCENARIO`:** plays a scenario (as `simulate`)
+  to each display's PNG frames and an animated GIF, a frame per change,
+  panels in their palette, browser displays in full color.
+- **`--action NAME`** on `simulate` and `record` plays one of a scenario's
+  buttons (a demo story) once.
+
 ## 0.14.2
 
 - **A scenario's clock starts as of its states:** `serve --scenario` starts

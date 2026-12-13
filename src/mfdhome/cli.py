@@ -1,5 +1,6 @@
 """The ``mfdhome`` command line: check configs, list their alerts, dump HA states,
-simulate scenarios, render and serve displays, and run as a Home Assistant add-on.
+simulate and record scenarios, render and serve displays, relay a server, and run
+as a Home Assistant add-on.
 
 Set ``MFD_DISPLAY_TOKEN`` to require ``?token=...`` on display URLs.
 """
@@ -15,18 +16,19 @@ import os
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import aiohttp
 
-from mfdhome.config import ConfigError, load_config
+from mfdhome.config import Config, ConfigError, load_config
 from mfdhome.config.catalogue import catalogue
 from mfdhome.config.inventory import entity_uses, statistics
 from mfdhome.config.load import load_scenario
 from mfdhome.config.schema import parse_duration
 from mfdhome.model.state import StateSnapshot, snapshot_from_ha_states
+from mfdhome.record import frames, write
 from mfdhome.render.page import hidden_arrows
 from mfdhome.render.panels import PANELS
 from mfdhome.render.raster import rasterize
@@ -38,7 +40,13 @@ from mfdhome.server.runtime import HISTORY_DAYS, Runtime
 from mfdhome.simulate import simulate, unknown_ids
 from mfdhome.sources.fixture import load_fixture
 from mfdhome.sources.ha import HomeAssistant, Wanted
-from mfdhome.sources.scenario import ScenarioSource, StateSource, StaticSource
+from mfdhome.sources.scenario import (
+    Scenario,
+    ScenarioSource,
+    StateSource,
+    StaticSource,
+    with_action,
+)
 from mfdhome.themes.builtin import THEMES
 
 logger = logging.getLogger(__name__)
@@ -217,29 +225,34 @@ def render_time(state: StateSnapshot, given: str | None) -> datetime:
     return max(reports, default=datetime.now(UTC))
 
 
-def cmd_simulate(args: argparse.Namespace) -> int:
-    """``mfdhome simulate``: run a scenario through the alerts on a simulated clock."""
+def _played(args: argparse.Namespace) -> tuple[Config, Scenario, datetime, timedelta | None]:
+    """The config, scenario (with ``--action``'s steps), start and ``--until`` that
+    ``simulate`` and ``record`` play; exits with a message when one is wrong."""
     try:
         config = load_config(args.config)
         scenario = load_scenario(args.scenario)
     except ConfigError as exc:
-        print(exc, file=sys.stderr)
-        return 1
-    unknown = unknown_ids(config, scenario)
-    if unknown:
-        print(f"{args.scenario}: unknown alerts {', '.join(unknown)}", file=sys.stderr)
-        return 1
+        raise SystemExit(str(exc)) from None
+    if args.action is not None:
+        if args.action not in scenario.actions:
+            known = ", ".join(scenario.actions) or "none"
+            raise SystemExit(f"no action {args.action!r}; expected: {known}")
+        scenario = with_action(scenario, args.action)
+    if unknown := unknown_ids(config, scenario):
+        raise SystemExit(f"{args.scenario}: unknown alerts {', '.join(unknown)}")
     until = None
-    if args.until is not None:
-        until = parse_duration(args.until)
-        if until is None:
-            print(f"--until: not a duration: {args.until!r}", file=sys.stderr)
-            return 1
+    if args.until is not None and (until := parse_duration(args.until)) is None:
+        raise SystemExit(f"--until: not a duration: {args.until!r}")
     try:
         start = render_time(scenario.base, args.start)
     except ValueError as exc:
-        print(str(exc).replace("--now", "--start"), file=sys.stderr)
-        return 1
+        raise SystemExit(str(exc).replace("--now", "--start")) from None
+    return config, scenario, start, until
+
+
+def cmd_simulate(args: argparse.Namespace) -> int:
+    """``mfdhome simulate``: run a scenario through the alerts on a simulated clock."""
+    config, scenario, start, until = _played(args)
     if not args.verbose:  # the timeline says it
         logging.getLogger("mfdhome.server.runtime").setLevel(logging.WARNING)
     result = simulate(config, scenario, start, until)
@@ -247,6 +260,22 @@ def cmd_simulate(args: argparse.Namespace) -> int:
     if result.failures:
         print(f"{result.failures} expectations failed", file=sys.stderr)
         return 1
+    return 0
+
+
+def cmd_record(args: argparse.Namespace) -> int:
+    """``mfdhome record``: play a scenario to each display's PNG frames and a GIF."""
+    config, scenario, start, until = _played(args)
+    displays = args.display or list(config.displays)
+    if unknown := [d for d in displays if d not in config.displays]:
+        raise SystemExit(f"no display {', '.join(unknown)}; expected: {', '.join(config.displays)}")
+    if not args.verbose:
+        logging.getLogger("mfdhome.server.runtime").setLevel(logging.WARNING)
+    name = Path(args.scenario).stem + (f"-{args.action}" if args.action else "")
+    out = Path(args.output or f"record-{name}")
+    for display_id, shots in frames(config, scenario, start, displays, until).items():
+        write(shots, out / display_id, out / f"{display_id}.gif")
+        print(f"{out / display_id}.gif: {len(shots)} frames", file=sys.stderr)
     return 0
 
 
@@ -424,11 +453,27 @@ def parser() -> argparse.ArgumentParser:
     sim = sub.add_parser("simulate", help="run a scenario through the alerts on a simulated clock")
     sim.add_argument("config", help="config directory")
     sim.add_argument("scenario", help="scenario file (as for 'serve --scenario')")
-    sim.add_argument("--until", help="run this long (90s, 15m, 2h; default: until it settles)")
-    sim.add_argument(
-        "--start", help="start at this ISO 8601 time (default: the states' newest report)"
+    rec = sub.add_parser(
+        "record", help="play a scenario to each display's PNG frames and an animated GIF"
     )
+    rec.add_argument("config", help="config directory")
+    rec.add_argument("scenario", help="scenario file (as for 'serve --scenario')")
+    rec.add_argument(
+        "--display", action="append", help="record this display (repeatable; default: all)"
+    )
+    rec.add_argument("-o", "--output", help="folder to write (default: record-<scenario>)")
+    for played in (sim, rec):
+        played.add_argument(
+            "--action", help="play this action (a demo button) once, after the scenario's steps"
+        )
+        played.add_argument(
+            "--until", help="run this long (90s, 15m, 2h; default: until it settles)"
+        )
+        played.add_argument(
+            "--start", help="start at this ISO 8601 time (default: the states' newest report)"
+        )
     sim.set_defaults(run=cmd_simulate)
+    rec.set_defaults(run=cmd_record)
 
     serve = sub.add_parser(
         "serve", help="serve live displays (from HA_URL/HA_TOKEN, --states or --scenario)"

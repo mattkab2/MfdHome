@@ -102,8 +102,8 @@ def test_unknown_alert_ids(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -
     body = "steps: [{at: 0s, ack: [nope]}]\nexpect: [{at: 1s, includes: [nada], banner: zip}]\n"
     path = scenario(tmp_path, body)
     assert unknown_ids(CONFIG, load_scenario(path)) == ["nada", "nope", "zip"]
-    assert main(["simulate", str(EXAMPLES / "config"), str(path)]) == 1
-    assert "unknown alerts nada, nope, zip" in capsys.readouterr().err
+    with pytest.raises(SystemExit, match="unknown alerts nada, nope, zip"):
+        main(["simulate", str(EXAMPLES / "config"), str(path)])
 
 
 def test_an_expectation_checks_something(tmp_path: Path) -> None:
@@ -117,7 +117,8 @@ def test_cli_prints_the_timeline(capsys: pytest.CaptureFixture[str]) -> None:
     out = capsys.readouterr().out
     assert "   0:00:20  RAISED    WARNING  grid_lost: GRID POWER LOST\n" in out
     assert "CONNECTION" not in out  # after --until
-    assert main(["simulate", str(EXAMPLES / "config"), str(grid), "--until", "soon"]) == 1
+    with pytest.raises(SystemExit, match="not a duration: 'soon'"):
+        main(["simulate", str(EXAMPLES / "config"), str(grid), "--until", "soon"])
 
 
 def test_elapsed() -> None:

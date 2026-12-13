@@ -103,6 +103,14 @@ class Scenario:
     actions: Mapping[str, Button] = field(default_factory=dict)
 
 
+def with_action(scenario: Scenario, name: str) -> Scenario:
+    """``scenario`` with action ``name``'s steps played once, 1 s after its last step
+    (``simulate`` and ``record`` of a demo button)."""
+    offset = max((s.at for s in scenario.steps), default=timedelta(0)) + timedelta(seconds=1)
+    pressed = (replace(s, at=s.at + offset) for s in scenario.actions[name].steps)
+    return replace(scenario, steps=tuple(sorted((*scenario.steps, *pressed), key=lambda s: s.at)))
+
+
 def unaged(states: StateSnapshot) -> StateSnapshot:
     """``states`` without report times, so nothing in them goes stale as a scenario's
     clock runs (a house dump's limits would gray out steady readings)."""

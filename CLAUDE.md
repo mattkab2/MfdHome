@@ -67,10 +67,12 @@ src/mfdhome/
                # displays (images.py). addon.py runs it as a Home Assistant
                # add-on: options, the house config from git, data in /data.
   fonts/       # Bundled DejaVu Sans Mono (with its license), used by rasterization
-  simulate.py  # A scenario through the runtime on a simulated clock, with
-               # expectations (`mfdhome simulate`)
-  cli.py       # `mfdhome check | alerts | dump-states | simulate | render | serve |
-               # relay | addon`
+  simulate.py  # A scenario through the runtime on a simulated clock (`play`),
+               # with expectations (`mfdhome simulate`)
+  record.py    # A played scenario as each display's PNG frames and a GIF
+               # (`mfdhome record`)
+  cli.py       # `mfdhome check | alerts | dump-states | simulate | record | render |
+               # serve | relay | addon`
                # (see docs/running.md)
   config/      # Loading + validating page definition files (YAML, see
                # docs/page-schema.md). pydantic stays inside this package.
@@ -511,8 +513,10 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
    statistics values, `older_than`, fraction thresholds, offline render at
    the dump's time), 0.13 house feedback (junction dots off, flow
    arrows off or placed per line, advisories escalate, severity dots
-   and a CLR column on 108 x 48 tiles, a sorted band); next 0.14
-   simulation and demo, then 0.15 customization (glyphs,
+   and a CLR column on 108 x 48 tiles, a sorted band), 0.14 simulation
+   and demo (`alerts`, placeholders, per-instance severity, `simulate`,
+   `/demo` and `--demo`, `--freeze`, `relay`, `record`); next 0.15
+   customization (glyphs,
    `mirror` everywhere, port offsets, `style:`). 1.0 = friends can install
    and test it; config formats may still break. Time of day stays in Home
    Assistant (Schedule helpers).
