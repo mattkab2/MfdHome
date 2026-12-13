@@ -201,8 +201,8 @@ def _flow(
     return (forward if rate > 0 else backward), None
 
 
-def _render_line(element: LineElement, c: _Ctx) -> tuple[str, str]:
-    """The line's casing layer and its body (inner stroke, arrow, labels)."""
+def _render_line(element: LineElement, c: _Ctx) -> tuple[str, str, str]:
+    """The line's casing and bore layers and its body (core or stroke, arrows, labels)."""
     theme = c.theme
     resolved = c.resolver.element(element)
     assert resolved is not None
@@ -234,6 +234,11 @@ def _render_line(element: LineElement, c: _Ctx) -> tuple[str, str]:
         avoid = toward if readout.channel == LINE_BACK else (-toward[0], -toward[1])
     elif readout is not None and readout.anchor:
         avoid = _toward(readout.anchor)
+    nodes = [
+        n.at
+        for n in c.resolver.by_id.values()
+        if isinstance(n, NodeElement) and element.id in n.lines
+    ]
     parts = line(
         element.points,
         status,
@@ -244,6 +249,9 @@ def _render_line(element: LineElement, c: _Ctx) -> tuple[str, str]:
         arrow_at=arrow_at,
         arrow_avoid=avoid,
         back=back,
+        joined=(element.points[0] in nodes, element.points[-1] in nodes)
+        if element.points
+        else (False, False),
     )
 
     def box_at(along: float) -> Box:
@@ -269,7 +277,8 @@ def _render_line(element: LineElement, c: _Ctx) -> tuple[str, str]:
         if element.tag is not None and len(element.points) >= 2
         else ""
     )
-    return parts.casing, parts.body + tag + "".join(_draw_labels(labels, box_at, gap, theme))
+    body = parts.body + tag + "".join(_draw_labels(labels, box_at, gap, theme))
+    return parts.casing, parts.bore, body
 
 
 def _toward(anchor: Anchor) -> Point:
@@ -345,7 +354,7 @@ def _render_group(element: GroupElement, c: _Ctx) -> str:
     parts = []
     if element.frame is Frame.OUTLINE:
         parts.append(_frame(box, resolved.status, c.theme, c.theme.dim, c.theme.background))
-    parts.extend(_render_layers(item, c)[1] for item in element.items)
+    parts.extend(_render_layers(item, c)[2] for item in element.items)
     parts.extend(_container_labels(element, resolved.status, resolved.values, c))
     return "".join(parts)
 
@@ -366,22 +375,28 @@ def _render_enclosure(element: EnclosureElement, c: _Ctx) -> str:
 def render_element(
     element: Element, state: StateSnapshot, theme: Theme, alerts: AlertView = NO_ALERTS
 ) -> str:
-    """Render one element on its own: any underlay (line casing), then its group."""
-    underlay, group = _render_layers(element, _Ctx(state, theme, alerts, Resolver(state, alerts)))
-    return underlay + group
+    """Render one element on its own: any underlays (a line's casing and bore), then
+    its group."""
+    casing, bore, group = _render_layers(
+        element, _Ctx(state, theme, alerts, Resolver(state, alerts))
+    )
+    return casing + bore + group
 
 
-def _render_layers(element: Element, c: _Ctx) -> tuple[str, str]:
-    """An element's underlay (tagged with ``data-for``) and its group (tagged with its id)."""
+def _render_layers(element: Element, c: _Ctx) -> tuple[str, str, str]:
+    """An element's underlays (a line's casing and bore, each tagged with ``data-for``)
+    and its group (tagged with its id)."""
     theme = c.theme
-    underlay = ""
+    casing = bore = ""
     match element:
         case SymbolElement():
             body = _render_symbol(element, c)
         case LineElement():
-            casing, body = _render_line(element, c)
-            if casing:
-                underlay = svg.element("g", {"data-for": element.id}, [casing])
+            shell, hollow, body = _render_line(element, c)
+            if shell:
+                casing = svg.element("g", {"data-for": element.id}, [shell])
+            if hollow:
+                bore = svg.element("g", {"data-for": element.id}, [hollow])
         case GroupElement():
             body = _render_group(element, c)
         case EnclosureElement():
@@ -408,7 +423,7 @@ def _render_layers(element: Element, c: _Ctx) -> tuple[str, str]:
             body = room(element.points, element.name, element.label_at, status, theme)
         case WallElement():
             body = wall(element.points, element.exterior, theme)
-    return underlay, svg.element("g", {"id": element.id}, [body])
+    return casing, bore, svg.element("g", {"id": element.id}, [body])
 
 
 #: Junction dot radius as a multiple of the theme's line width; when it shows
@@ -544,14 +559,17 @@ def render_page(
     c = _Ctx(state, theme, alerts, _resolver(page, state, alerts), height - page.height)
     ordered = sorted(page.elements, key=_layer)
     layers = [_render_layers(element, c) for element in ordered]
-    underlays = [underlay for underlay, _ in layers if underlay]
+    casings = [casing for casing, _, _ in layers if casing]
+    bores = [bore for _, bore, _ in layers if bore]
     frames = sum(_layer(e) == 0 for e in page.elements)
-    groups = [group for _, group in layers]
+    groups = [group for _, _, group in layers]
     children = [
         svg.rect(0, 0, page.width, height, {"fill": theme.background}),
         *groups[:frames],
-        # Every line's casing beneath every line's body, so hollow pipes merge at joints.
-        *([svg.element("g", {"id": "casings"}, underlays)] if underlays else []),
+        # Every line's casing beneath every bore, and every bore beneath every line's
+        # body, so pipes merge at joints with or without a junction dot.
+        *([svg.element("g", {"id": "casings"}, casings)] if casings else []),
+        *([svg.element("g", {"id": "bores"}, bores)] if bores else []),
         *groups[frames:],
     ]
     shown = [s for e in page.elements if isinstance(e, AlertPanelElement) for s in e.systems]

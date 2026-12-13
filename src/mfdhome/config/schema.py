@@ -535,6 +535,14 @@ class StaleGroupModel(Strict):
     entities: list[EntityId] = Field(min_length=1)
 
 
+class StyleModel(Strict):
+    """House-wide drawing choices: junction dots (``dot`` or ``none``) and the
+    severity dots on alert tiles."""
+
+    junctions: Literal["dot", "none"] = "dot"
+    severity_dots: bool = True
+
+
 class StaleModel(Strict):
     """How long entities may go unreported before their data counts as stale."""
 
@@ -563,8 +571,9 @@ class AveragingModel(Strict):
 class DefsModel(Strict):
     """Shared definitions: thresholds, state maps, conditions, staleness limits,
     averaging overrides and zero bridging (entity -> how long a 0 after a non-zero
-    reading counts as that reading)."""
+    reading counts as that reading) and the house's drawing ``style``."""
 
+    style: StyleModel | None = None
     stale_after: StaleModel | None = None
     averaging: AveragingModel | None = None
     bridge_zero: dict[EntityId, Duration] | None = None

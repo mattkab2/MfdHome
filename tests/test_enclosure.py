@@ -81,7 +81,7 @@ def test_frame_is_drawn_beneath_the_pipes(tmp_path: Path) -> None:
     assert svg.index('<g id="gateway">') < svg.index('<g id="casings">')
     over = CABINET.replace("name: GATEWAY}", "name: GATEWAY, over_lines: true}")
     svg = render(load_page(page(tmp_path, over)), "on", "on")
-    assert svg.index('<g id="feed">') < svg.index('<g id="gateway">')
+    assert svg.index('<g id="feed"') < svg.index('<g id="gateway">')
 
 
 def test_members_must_be_boxed_top_level_elements(tmp_path: Path) -> None:

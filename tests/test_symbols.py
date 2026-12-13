@@ -45,7 +45,8 @@ def test_unavailable_symbols_are_gray_and_dotted() -> None:
 
 
 def test_degenerate_line_renders_nothing() -> None:
-    assert line(((0, 0),), Status.NORMAL, None, LCD, draw=LineDraw.PLAIN) == LineParts("", "", 0.0)
+    empty = LineParts("", "", "", 0.0)
+    assert line(((0, 0),), Status.NORMAL, None, LCD, draw=LineDraw.PLAIN) == empty
 
 
 def test_battery_fill_is_clamped() -> None:
@@ -67,7 +68,7 @@ class TestCasing:
     def test_cased_line_has_shell_and_hollow(self) -> None:
         parts = line(((0, 0), (100, 0)), Status.NORMAL, None, LCD, draw=LineDraw.CASED)
         assert f'stroke="{LCD.color(Status.NORMAL)}" stroke-width="10"' in parts.casing
-        assert f'stroke="{LCD.background}" stroke-width="6"' in parts.body
+        assert f'stroke="{LCD.background}" stroke-width="6"' in parts.bore
         assert parts.half_width == 5
 
     def test_uncased_line_is_solid(self) -> None:
@@ -115,18 +116,18 @@ class TestSeverityPatterns:
             ((0, 0), (100, 0)), Status.WARNING, None, LCD, draw=LineDraw.PLAIN, line_id="g"
         )
         assert parts.casing  # casing forced on so the stripes have room
-        assert '<pattern id="hatch-g-0"' in parts.body
-        assert 'stroke="url(#hatch-g-0)" stroke-width="6"' in parts.body
+        assert '<pattern id="hatch-g-0"' in parts.bore
+        assert 'stroke="url(#hatch-g-0)" stroke-width="6"' in parts.bore
 
     def test_hatch_rotates_per_segment(self) -> None:
         pts = ((0, 0), (100, 0), (100, 100), (200, 200))
-        body = line(pts, Status.WARNING, None, LCD, draw=LineDraw.CASED, line_id="g").body
+        body = line(pts, Status.WARNING, None, LCD, draw=LineDraw.CASED, line_id="g").bore
         rotations = re.findall(r'patternTransform="rotate\(([-0-9.]+)\)"', body)
         assert rotations == ["45", "135", "90"]  # always 45 degrees off each segment
 
     def test_patterns_distinct_on_eink(self) -> None:
         bodies = {
-            s: "".join((p.casing, p.body))
+            s: "".join((p.casing, p.bore, p.body))
             for s in Status
             for p in [line(((0, 0), (100, 0)), s, None, EINK_MONO, draw=LineDraw.CASED)]
         }
@@ -156,15 +157,15 @@ class TestCore:
         assert f'stroke="{blue}" stroke-width="4"' in body
 
     def test_idle_pipe_is_blank(self) -> None:
-        body = line(self.PTS, Status.NORMAL, None, LCD, draw=LineDraw.CASED).body
-        assert body.count("<polyline") == 1  # hollow only, no core
+        parts = line(self.PTS, Status.NORMAL, None, LCD, draw=LineDraw.CASED)
+        assert parts.bore.count("<polyline") == 1 and parts.body == ""  # hollow, no core
 
     def test_caution_keeps_core_warning_keeps_hatch(self) -> None:
         caution = line(self.PTS, Status.CAUTION, Flow.FORWARD, LCD, draw=LineDraw.CASED).body
         yellow = LCD.color(Status.CAUTION)
         assert f'stroke="{yellow}" stroke-width="4" stroke-dasharray="15 10"' in caution
-        warning = line(self.PTS, Status.WARNING, Flow.FORWARD, LCD, draw=LineDraw.CASED).body
-        assert "url(#hatch" in warning and 'stroke-width="4"' not in warning
+        warning = line(self.PTS, Status.WARNING, Flow.FORWARD, LCD, draw=LineDraw.CASED)
+        assert "url(#hatch" in warning.bore and 'stroke-width="4"' not in warning.body
 
     def test_uncased_line_has_no_core(self) -> None:
         body = line(self.PTS, Status.ACTIVE, Flow.FORWARD, LCD, draw=LineDraw.PLAIN).body

@@ -436,7 +436,13 @@ A connection point that isn't equipment, such as a bus junction:
 
 When three or more lines attach to a node, a junction dot is drawn on top of
 them. When every line meeting there has no data, the dot is a ring in the
-no-data color instead.
+no-data color instead. `style: {junctions: none}` in `defs.yaml` (see
+"Defs") turns the dots off house-wide.
+
+Pipes join cleanly with or without a dot: every line's walls are drawn
+first, then every line's hollow, then cores, so no wall end crosses an open
+pipe and an idle pipe never cuts into a flowing one. A core runs on to the
+node's center, so cores meeting at a corner leave no notch.
 
 ### Text
 
@@ -860,6 +866,10 @@ because of a dead sensor unless it asks about availability.
 ## Defs
 
 ```yaml
+style:                       # house-wide drawing choices
+  junctions: none            # dot (default) | none: no dot where lines meet
+  severity_dots: false       # alert tiles' severity dots (default true)
+
 averaging:                   # house-wide; see "Displays"
   entities: {sensor.battery_soc: false}
 
@@ -902,6 +912,10 @@ value that can hold steady (a battery's charge, a load at 0 W) belongs in a
 group with a reading of the same device that changes on nearly every poll
 (power): the group shares its latest report from an available member. An
 entity has one limit: in `entities` or in one group.
+
+`style` holds drawing choices for the whole house, so it goes in
+`defs.yaml` only. `junctions` is about nodes (see "Nodes");
+`severity_dots` about alert tiles (see "Tiles").
 
 `bridge_zero` is for integrations that poll faster than a device refreshes
 its counters (a switch port's rate reading 0 on every other poll, so the

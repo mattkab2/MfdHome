@@ -42,6 +42,7 @@ from mfdhome.config.schema import (
     RoomModel,
     StaleModel,
     StatusModel,
+    StyleModel,
     SymbolModel,
     TermModel,
     TextModel,
@@ -93,6 +94,15 @@ from mfdhome.themes.builtin import THEMES
 
 
 @dataclass(frozen=True)
+class Style:
+    """House-wide drawing choices: whether nodes where three or more lines meet get a
+    junction dot, and whether alert tiles show severity dots."""
+
+    junctions: bool = True
+    severity_dots: bool = True
+
+
+@dataclass(frozen=True)
 class Defs:
     """Resolved shared definitions."""
 
@@ -102,6 +112,7 @@ class Defs:
     maps: Mapping[str, StateMap] = field(default_factory=dict)
     averaging: AveragingPolicy = field(default_factory=AveragingPolicy)
     bridge_zero: Mapping[str, timedelta] = field(default_factory=dict)
+    style: Style = field(default_factory=Style)
 
     def merge(self, other: Defs) -> tuple[Defs, list[str]]:
         """Combine two sets of defs; returns the result and any duplicated names."""
@@ -118,6 +129,7 @@ class Defs:
             maps={**self.maps, **other.maps},
             averaging=self.averaging,
             bridge_zero=self.bridge_zero,
+            style=self.style,
         )
         return merged, dupes
 
@@ -294,7 +306,16 @@ def build_defs(
     limits = {**stale.entities, **{e: g.after for g in groups for e in g.entities}}
     policy = StalePolicy(stale.default, limits, tuple(frozenset(g.entities) for g in groups))
     averaging = AveragingPolicy(model.averaging.entities if model.averaging else {})
-    return Defs(thresholds, conditions, policy, maps, averaging, model.bridge_zero or {})
+    style = model.style or StyleModel()
+    return Defs(
+        thresholds,
+        conditions,
+        policy,
+        maps,
+        averaging,
+        model.bridge_zero or {},
+        Style(style.junctions == "dot", style.severity_dots),
+    )
 
 
 # --- elements ---------------------------------------------------------------------------------
@@ -677,7 +698,7 @@ def build_page(
     """
     defs = shared
     if model.defs is not None:
-        for key in ("stale_after", "averaging", "bridge_zero"):
+        for key in ("style", "stale_after", "averaging", "bridge_zero"):
             if getattr(model.defs, key) is not None:
                 issues.add(("defs", key), f"{key} is house-wide: set it in defs.yaml")
         local = build_defs(model.defs, issues, base=shared)
@@ -693,7 +714,7 @@ def build_page(
                 issues.add(("elements", i, "id"), f"duplicate element id {element.id!r}")
             locs[element.id] = ("elements", i)
             elements.append(element)
-    elements = _connect(elements, builder.pending, issues, locs)
+    elements = _connect(elements, builder.pending, issues, locs, defs.style.junctions)
     elements = _enclose(elements, builder.paddings, issues, locs)
     for i, system in enumerate(model.annunciator):
         builder.system(system, ("annunciator", i))
@@ -913,8 +934,10 @@ def _connect(
     pending: Sequence[_PendingLine],
     issues: Issues,
     locs: Mapping[str, Loc],
+    junctions: bool = True,
 ) -> list[Element]:
-    """Resolve line endpoints to points and mark junction nodes."""
+    """Resolve line endpoints to points and mark junction nodes (unless ``junctions``
+    is off)."""
     by_id = {e.id: e for e in elements}
     attached: dict[str, list[str]] = {}
     points: dict[str, tuple[Point, ...]] = {}
@@ -936,7 +959,7 @@ def _connect(
             e = replace(e, points=points[e.id])
         elif isinstance(e, NodeElement) and e.id in attached:
             lines = tuple(attached[e.id])
-            e = replace(e, junction=len(lines) >= JUNCTION_DEGREE, lines=lines)
+            e = replace(e, junction=junctions and len(lines) >= JUNCTION_DEGREE, lines=lines)
         out.append(e)
     return out
 
