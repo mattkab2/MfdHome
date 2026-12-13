@@ -10,7 +10,7 @@ from enum import StrEnum
 from mfdhome.layout.anchors import Box
 from mfdhome.model.binding import Status
 from mfdhome.symbols import svg
-from mfdhome.symbols.style import dotted, font, text_at
+from mfdhome.symbols.style import CHAR_WIDTH, dotted, fit, font, text_at
 from mfdhome.themes.theme import AttentionKind, Theme, TileFill
 
 #: Every tile's height (band rows and the displays that fit a band depend on it).
@@ -19,6 +19,7 @@ TILE_HEIGHT = 48.0
 #: apart, so neighbors' rings stay at least 4 apart.
 RING_OUTSET = 5.0
 BANNER_HEIGHT = 40.0
+BANNER_PAD = 16.0  # between the banner's edges and its text
 #: Width of the "as of" stamp at the right end of the banner's space.
 STAMP_WIDTH = 130.0
 #: The longest label line a tile holds (at 16 units in a monospace font, between
@@ -285,20 +286,29 @@ def banner(
     look = TileLook(status, cleared=quiet, attention=not quiet)
     # No ring: it would fall off the canvas, and the banner itself is the cue.
     parts, text_color = panel(box, look, theme, opaque=True, ring=False)
-    text_attrs = {"dominant-baseline": "middle", **font(theme, theme.label_font_size, text_color)}
+    size = theme.label_font_size
+    text_attrs = {"dominant-baseline": "middle", **font(theme, size, text_color)}
+    count = f"+{others}" if others else ""
+    # The message ends before the count, with a gap of one pad: cut short if need be.
+    room = (
+        box.right
+        - box.left
+        - 2 * BANNER_PAD
+        - (len(count) * size * CHAR_WIDTH + BANNER_PAD if count else 0)
+    )
     parts.append(
         svg.element(
             "text",
-            {"x": box.left + 16, "y": box.cy, "text-anchor": "start", **text_attrs},
-            [svg.text(message)],
+            {"x": box.left + BANNER_PAD, "y": box.cy, "text-anchor": "start", **text_attrs},
+            [svg.text(fit(message, room, size))],
         )
     )
-    if others:
+    if count:
         parts.append(
             svg.element(
                 "text",
-                {"x": box.right - 16, "y": box.cy, "text-anchor": "end", **text_attrs},
-                [f"+{others}"],
+                {"x": box.right - BANNER_PAD, "y": box.cy, "text-anchor": "end", **text_attrs},
+                [count],
             )
         )
     return attention_group(parts, look.attention, theme)

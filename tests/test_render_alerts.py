@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 import pytest
 
 from mfdhome.conditions import AnyOf, Condition, Op
+from mfdhome.layout.anchors import Box
 from mfdhome.mfd import AlertState, Phase
 from mfdhome.model import (
     AlertDef,
@@ -22,6 +23,8 @@ from mfdhome.model import (
 from mfdhome.render import render_element, render_page
 from mfdhome.render.alerts import AlertView, Banner, SystemView
 from mfdhome.render.page import attention_css
+from mfdhome.symbols.style import CHAR_WIDTH, fit
+from mfdhome.symbols.tile import banner
 from mfdhome.themes import EINK_COLOR, EINK_MONO, LCD, MIRROR, Target, Theme
 from tests.support import ha_state
 
@@ -227,3 +230,21 @@ def test_element_status_from_system() -> None:
         line, LIVE, LCD, view(warn=Phase.ACTIVE_ACKED)
     )
     assert LCD.color(Status.NORMAL) in render_element(line, LIVE, LCD, view())
+
+
+def test_fit_cuts_with_an_ellipsis() -> None:
+    assert fit("BATTERY LOW", 200, 20) == "BATTERY LOW"  # 16 characters fit
+    assert fit("BATTERY CRITICAL", 120, 20) == "BATTERY C…"  # 10 fit: 9 and the ellipsis
+    assert fit("ANY", 5, 20) == ""
+
+
+def test_a_long_banner_message_ends_before_the_count() -> None:
+    message = "BATTERY CRITICAL: HOUSE SHUTDOWN NEAR"
+    size = LCD.label_font_size
+    width = 30 * size * CHAR_WIDTH + 64  # room for 30 characters and the count
+    drawn = banner(Box(0, 0, width, 40), message, 1, Status.WARNING, LCD)
+    assert message not in drawn and "BATTERY CRITICAL: HOUSE" in drawn and "…" in drawn
+    shown = drawn.split('text-anchor="start"')[1].split(">", 1)[1].split("<", 1)[0]
+    # 16 pad, the message, a 16 gap, "+1", 16 pad
+    assert 16 + len(shown) * size * CHAR_WIDTH + 16 + 2 * size * CHAR_WIDTH + 16 <= width
+    assert message in banner(Box(0, 0, 2 * width, 40), message, 1, Status.WARNING, LCD)
