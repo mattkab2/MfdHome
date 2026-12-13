@@ -233,7 +233,7 @@ def test_level_errors(tmp_path: Path) -> None:
       - {id: b, system: B, message: B, levels: [
           {severity: warning, when: [{entity: sensor.x, lt: 1}]},
           {severity: warning, when: [{entity: sensor.x, lt: 2}]}]}
-      - {id: c, system: B, message: C, levels: [{severity: advisory, when: []}]}
+      - {id: c, system: B, message: C, levels: [{severity: notice, when: []}]}
       - {id: d, system: B, message: D, levels: [
           {severity: warning, short: TWELVE CHARS, when: [{entity: sensor.x, lt: 1}]}]}
       - {id: e, system: B, message: E}
@@ -265,18 +265,100 @@ def test_a_caution_escalates_after_its_time(tmp_path: Path) -> None:
     assert later["warm"] == AlertState(Phase.ACTIVE_UNACKED, T0, severity=W)
 
 
-def test_only_a_caution_escalates(tmp_path: Path) -> None:
+def test_a_warning_never_escalates(tmp_path: Path) -> None:
     body = """\
     systems: {F: {label: F}}
     alerts:
       - {id: a, severity: warning, system: F, message: A, escalate: 5m, when: []}
       - {id: b, severity: advisory, system: F, message: B, escalate: 5m, when: []}
+      - {id: c, system: F, message: C, escalate: 5m,
+         levels: [{severity: warning, when: []}]}
     """
     with pytest.raises(ConfigError) as info:
         load_levels(tmp_path, body)
     msgs = [f"{i.loc}: {i.message}" for i in info.value.issues]
-    assert msgs.count("alerts[0].escalate: only a caution escalates (to a warning)") == 1
-    assert "alerts[1].escalate: only a caution escalates (to a warning)" in msgs
+    error = "a warning can't escalate (only an advisory or a caution)"
+    assert msgs == [f"alerts[0].escalate: {error}", f"alerts[2].escalate: {error}"]
+
+
+# --- advisories that escalate ----------------------------------------------------
+
+A = Severity.ADVISORY
+RADON = AlertDef("radon", A, "AQI", "RADON ELEVATED", TRUE)
+DOOR = AlertDef("door", A, "SEC", "DOOR OPEN", TRUE, escalate=timedelta(hours=2))
+
+
+def test_an_advisory_level_rises_to_a_caution_that_asks_for_an_ack() -> None:
+    house = House(RADON)
+    house.step(0, A)
+    assert house.shown() == (Phase.ACTIVE_UNACKED, A)  # no attention: an advisory
+    house.step(1, C)
+    assert house.shown() == (Phase.ACTIVE_UNACKED, C) and house.state.since == T0
+    house.ack(2)
+    house.step(3, A)
+    assert house.shown() == (Phase.ACTIVE_ACKED, A)  # followed down, silently
+    house.step(4, C)
+    assert house.shown() == (Phase.ACTIVE_UNACKED, C)  # rising again asks again
+    house.ack(5)
+    house.step(6, A)
+    house.step(7, None)
+    assert house.kinds() == [
+        ("raised", None),
+        ("escalated", C),
+        ("acked", C),
+        ("escalated", C),
+        ("acked", C),
+        ("cleared", None),  # back at advisory: the log reads END
+    ]
+    texts = [event_text(r) for r in reversed(log_rows(house.events, {"radon": RADON}))]
+    assert texts == ["START", "ESCALATED", "ACK WORKSHOP", "ESCALATED", "ACK WORKSHOP", "END"]
+
+
+def test_an_escalated_advisory_latches_at_its_peak() -> None:
+    house = House(RADON)
+    house.step(0, A)
+    house.step(1, C)
+    house.step(2, None)
+    assert house.shown() == (Phase.CLEARED_UNACKED, C)
+    texts = [event_text(r) for r in reversed(log_rows(house.events, {"radon": RADON}))]
+    assert texts == ["START", "ESCALATED", "CLEARED"]
+
+
+def test_an_advisory_that_never_rises_behaves_as_before() -> None:
+    house = House(RADON)
+    house.step(0, A)
+    house.step(1, None)
+    assert house.shown() == (Phase.INACTIVE, A)
+    assert house.kinds() == [("raised", None), ("cleared", None)]
+
+
+def test_an_advisory_escalates_one_step_after_its_time() -> None:
+    board: Board = {"door": AlertState(Phase.ACTIVE_UNACKED, T0)}
+    assert evaluate_alerts([DOOR], {}, board, at(119)) == {"door": A}
+    assert evaluate_alerts([DOOR], {}, board, at(120)) == {"door": C}  # not a warning
+    assert evaluate_alerts([DOOR], {}, board, at(600)) == {"door": C}
+    later = step(board, [DOOR], evaluate_alerts([DOOR], {}, board, at(120)), at(120))
+    assert later["door"] == AlertState(Phase.ACTIVE_UNACKED, T0, severity=C)
+
+
+def test_advisory_levels_load(tmp_path: Path) -> None:
+    body = """\
+    systems: {AQI: {label: AQI}}
+    alerts:
+      - id: radon
+        system: AQI
+        message: RADON ELEVATED
+        short: RADON
+        levels:
+          - {severity: advisory, when: [{entity: sensor.radon, gt: 2.7}]}
+          - {severity: caution, message: RADON HIGH, short: RADON HI,
+             when: [{entity: sensor.radon, ge: 4}]}
+    """
+    radon = load_levels(tmp_path, body)["radon"]
+    assert radon.severity is A
+    assert evaluate_alerts([radon], soc("3", "sensor.radon")) == {"radon": A}
+    assert evaluate_alerts([radon], soc("4", "sensor.radon")) == {"radon": C}
+    assert radon.label_at(C) == "RADON HI" and radon.message_at(C) == "RADON HIGH"
 
 
 def test_clear_keeps_an_alert_raised_until_it_holds(tmp_path: Path) -> None:

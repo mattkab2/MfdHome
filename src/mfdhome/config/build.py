@@ -1223,8 +1223,10 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
             if link not in model.links:
                 known = ", ".join(model.links) or "none"
                 issues.add((*loc, "requires", j), f"unknown link {link!r}; expected: {known}")
-        if a.escalate is not None and severity is not Severity.CAUTION:
-            issues.add((*loc, "escalate"), "only a caution escalates (to a warning)")
+        if a.escalate is not None and severity is Severity.WARNING:
+            issues.add(
+                (*loc, "escalate"), "a warning can't escalate (only an advisory or a caution)"
+            )
         labels = [((*loc, "short" if a.short else "message"), alert.label)]
         labels += [((*loc, "levels", j, "short"), lv.short) for j, lv in enumerate(levels)]
         for where, label in labels:

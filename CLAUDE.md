@@ -250,10 +250,14 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   instance's label, level shorts included, is over 8 characters). The
   runtime knows nothing of instances.
 - **Severity lives on the board** (0.6): an alert is raised at a level
-  (`levels`: a caution and/or a warning condition; `escalate: 30m` makes a
-  caution a warning once active that long). Rising escalates: a new ACK and
-  an ESCALATED event; the highest severity shows until acknowledged, then
-  it follows its level down silently. Advisories never escalate. `for:`
+  (`levels`: one condition per severity; `escalate: 30m` shows an advisory
+  or caution one step up once active that long). Rising escalates: a new
+  ACK and an ESCALATED event; the highest severity shows until
+  acknowledged, then it follows its level down silently. **Advisories may
+  escalate** (0.13, reversing 0.6): one alert follows one thing from
+  information to attention (radon above 2.7, a caution at 4); while it
+  shows an advisory it behaves as one (no ACK, START/END). A warning
+  never escalates. `for:`
   holds every change, escalation included. States and history events store
   a severity only where it differs from the definition's; every reader goes
   through `mfd.alerts.shown`. `clear:` keeps an active alert raised until it

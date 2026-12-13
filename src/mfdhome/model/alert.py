@@ -25,6 +25,12 @@ class Severity(StrEnum):
         return list(Severity).index(self)
 
     @property
+    def above(self) -> Severity:
+        """The next severity up (a warning's is itself)."""
+        order = list(Severity)
+        return order[min(self.rank + 1, len(order) - 1)]
+
+    @property
     def needs_ack(self) -> bool:
         """Cautions and warnings latch until acknowledged and ask for attention;
         advisories clear on their own and never do."""
@@ -72,7 +78,8 @@ class AlertDef:
     of its own, sharing ``tile`` with the alert's other instances. An alert
     with ``levels`` is raised at the highest one whose condition holds; then
     ``severity`` is its lowest and ``condition`` holds when any level's does.
-    A caution with ``escalate`` becomes a warning once active that long. With
+    With ``escalate`` (an advisory or a caution), it shows at least one
+    severity above its lowest once active that long. With
     ``clear``, an active alert stays raised until ``clear`` holds. While any link
     it ``requires`` is down, it is frozen as it is.
     """

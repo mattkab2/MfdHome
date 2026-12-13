@@ -601,9 +601,9 @@ class SystemModel(Strict):
 
 
 class LevelModel(ExprModel):
-    """One of an alert's levels: a caution or warning while its condition holds."""
+    """One of an alert's levels: a severity while its condition holds."""
 
-    severity: Literal["caution", "warning"]
+    severity: Literal["advisory", "caution", "warning"]
     message: str | None = None
     short: str | None = None
 

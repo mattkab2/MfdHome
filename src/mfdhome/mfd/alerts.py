@@ -100,8 +100,9 @@ def evaluate_alerts(
     now: datetime | None = None,
 ) -> dict[str, Severity]:
     """The level of every alert whose condition currently holds: its severity, or
-    with ``levels`` the highest one holding; a warning once an alert with
-    ``escalate`` has been active that long on ``board`` (at ``now``). An alert
+    with ``levels`` the highest one holding; at least one severity above its
+    lowest once an alert with ``escalate`` has been active that long on
+    ``board`` (at ``now``). An alert
     with ``clear`` that is active on ``board`` stays raised until its ``clear``
     condition holds, at its lowest level (an unacknowledged peak still shows:
     see ``step``). Age conditions are judged at ``now``."""
@@ -117,8 +118,8 @@ def evaluate_alerts(
         since, active = current.since, current.phase in _ACTIVE
         if level is None and active and alert.clear and not holds(alert.clear, ctx):
             level = alert.severity
-        if level and alert.escalate and now and active and since:
-            level = Severity.WARNING if now - since >= alert.escalate else level
+        if level and alert.escalate and now and active and since and now - since >= alert.escalate:
+            level = max(level, alert.severity.above, key=lambda s: s.rank)
         if level is not None:
             out[alert.id] = level
     return out

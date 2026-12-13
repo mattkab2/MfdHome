@@ -1074,9 +1074,8 @@ disconnected.
 ### Levels
 
 `levels` replaces `severity` and the condition: the alert is raised at the
-highest level whose condition holds. Levels are cautions or warnings (an
-advisory never escalates), one per severity; each may have its own `message`
-and `short`.
+highest level whose condition holds. Levels may be advisories, cautions
+or warnings, one per severity; each may have its own `message` and `short`.
 
 ```yaml
 - id: battery
@@ -1097,8 +1096,37 @@ and `short`.
 | Its level falls, acknowledged | It follows its level down, silently |
 | It clears, unacknowledged | It latches at the highest severity reached |
 
-A caution can also escalate with time: `escalate: 30m` makes it a warning
-once it has been active that long (from when it was raised).
+An alert can start as an advisory and rise, following one thing from
+information to attention instead of two alerts with separate bands:
+
+```yaml
+- id: radon
+  system: AQI
+  message: RADON ELEVATED
+  short: RADON
+  levels:
+    - {severity: advisory, when: [{entity: sensor.radon_1y, gt: 2.7}]}
+    - {severity: caution, message: RADON HIGH, short: RADON HI,
+       when: [{entity: sensor.radon_1y, ge: 4}]}
+```
+
+While it shows an advisory it behaves as one: no acknowledgement, no
+banner, START and END in the log. Once it rises it needs acknowledging,
+latches at the highest severity reached, and once acknowledged follows its
+level down silently (back at advisory, its end reads END). An alert that
+never rises above advisory behaves exactly as an advisory always has.
+
+An advisory or a caution can also escalate with time: `escalate: 30m`
+shows it one severity above its lowest level (an advisory as a caution, a
+caution as a warning) once it has been active that long (from when it was
+raised). A warning can't escalate.
+
+```yaml
+- id: door_open
+  severity: advisory
+  escalate: 2h               # a caution once open that long
+  ...
+```
 
 `for:` holds every change, escalation included: a reading hovering at a
 level's limit doesn't escalate over and over. Parameterized alerts take
@@ -1114,7 +1142,7 @@ never negative; `escalate` is longer than 0.
 |---|---|
 | `for:` + `levels` | The hold delays every change: raising, escalating to a higher level, following a level down |
 | `for:` + `escalate` | The `escalate` clock starts at the raise (after its hold); the escalation then waits out another hold. `for: 30m`, `escalate: 2h`: a warning 3 h after the condition began |
-| `escalate` + `levels` | The caution level escalates with time even while only the caution condition holds |
+| `escalate` + `levels` | Escalates one step above the lowest level, with time, even while only the lowest level's condition holds; a higher level that holds still wins |
 | `clear:` + its condition | The condition wins: the alert clears once its condition stops holding *and* `clear` holds |
 | `clear:` + `levels` | Held only by `clear`, the alert sits at its lowest level (an unacknowledged peak still shows) |
 | `requires` + `for:` | A link going down discards a hold in progress; it starts afresh once the link is back |
@@ -1122,8 +1150,8 @@ never negative; `escalate` is longer than 0.
 | Overlapping levels | The highest holding level wins; write each level's condition for its own severity (nothing can check that a warning limit is beyond the caution one) |
 
 Load errors: `severity` with `levels` (or neither); two levels of one
-severity; an advisory level; `escalate` on anything but a caution; an
-unknown link in `requires`; a condition on both the alert and an instance.
+severity; `escalate` on a warning (or on `levels` whose lowest is a
+warning); an unknown link in `requires`; a condition on both the alert and an instance.
 
 ### Logged state changes
 
@@ -1166,7 +1194,9 @@ An element colored by time does it through such an alert:
 
 A **warning** is a hazard to people or property happening now. A **caution**
 needs attention soon or means something isn't as it should be. An
-**advisory** is information that clears itself. Every alert on a sensor that
+**advisory** is information that clears itself; with `levels` or
+`escalate` it can rise to a caution when the same thing gets worse or lasts
+(see "Levels"). Every alert on a sensor that
 can bounce gets a `for:` hold time. Status (what a symbol shows now) is kept
 separate from alerts (what latches and needs acknowledging). On security and
 life-safety systems a sensor that stops reporting is a caution, not just gray.
