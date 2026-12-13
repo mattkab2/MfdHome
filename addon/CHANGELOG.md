@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.1 (unreleased)
+## 0.13.1
 
 - **Severity dots keep their places:** advisory at the bottom, caution in
   the middle, warning at the top. A lone advisory dot was centered and read
