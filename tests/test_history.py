@@ -6,8 +6,9 @@ from pathlib import Path
 
 from mfdhome.conditions import TRUE
 from mfdhome.mfd import EMPTY_BOARD, Board, acknowledge, step
-from mfdhome.mfd.history import AlertEvent, EventKind, board_events, prune
+from mfdhome.mfd.history import AlertEvent, EventKind, board_events, event_data, prune
 from mfdhome.model import AlertDef, Severity, snapshot_from_ha_states
+from mfdhome.model.alert import Level
 from mfdhome.server.history import HistoryStore
 from mfdhome.server.runtime import Runtime
 from tests.support import ha_state, load_test_config
@@ -152,3 +153,31 @@ def test_board_is_frozen_while_home_assistant_is_away() -> None:
     kinds = [(e.kind, e.at) for e in runtime.history if e.alert_id is None]
     assert kinds == [(EventKind.CONNECTION_LOST, at(2)), (EventKind.CONNECTION_RESTORED, at(4))]
     assert runtime.board == lit  # the same alerts, not re-raised
+
+
+def test_event_data_follows_the_severity_shown() -> None:
+    radon = AlertDef(
+        "radon",
+        Severity.ADVISORY,
+        "AQI",
+        "RADON ELEVATED",
+        TRUE,
+        short="RADON",
+        levels=(
+            Level(Severity.ADVISORY, TRUE),
+            Level(Severity.CAUTION, TRUE, "RADON HIGH", "RADON HI"),
+        ),
+    )
+    known = {"radon": radon}
+    up = event_data(AlertEvent(T0, EventKind.ESCALATED, "radon", severity=Severity.CAUTION), known)
+    assert up is not None
+    assert (up["kind"], up["severity"], up["message"], up["short"]) == (
+        "escalated",
+        "caution",
+        "RADON HIGH",
+        "RADON HI",
+    )
+    start = event_data(AlertEvent(T0, EventKind.RAISED, "radon"), known)
+    assert start is not None and (start["severity"], start["short"]) == ("advisory", "RADON")
+    assert event_data(AlertEvent(T0, EventKind.CONNECTION_LOST), known) is None
+    assert event_data(AlertEvent(T0, EventKind.RAISED, "gone"), known) is None

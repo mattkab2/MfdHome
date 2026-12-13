@@ -94,6 +94,17 @@ mfdhome serve CONFIG --port 8099 --board var/board.json
   `--history` file (`var/history.jsonl`, one JSON event per line) and kept
   for `--history-days` days (default 14). Only changes are recorded, so an
   alert that stays raised adds nothing until it clears.
+- **Alert events in Home Assistant:** every raise, escalation, clear and
+  acknowledgement is also fired in Home Assistant as an `mfdhome_alert`
+  event, for automations to send notifications (mfdhome itself sends none).
+  Its data: `kind` (`raised`, `escalated`, `cleared`, `acked`), `alert` (the
+  id, `leak.kit` for an instance), `system`, `severity` (the one shown),
+  `message` and `short` (at that severity), `life_safety`, `by` (the display
+  that acknowledged) and `at` (ISO time). Events made while Home Assistant
+  is unreachable (acknowledgements; alerts are frozen) are fired once it's
+  back, the newest 100 kept; a restart loses them. Firing events needs an
+  admin token: a refusal is logged. `examples/ha/notify.yaml` is a package
+  that routes them by severity to a phone.
 - **Acknowledging:** tap the banner to acknowledge the alert it names, or tap
   a tile to acknowledge its alert (a system tile: all of that system's).
   Acknowledgements count for the whole house.

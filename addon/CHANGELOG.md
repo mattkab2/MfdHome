@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.2 (unreleased)
+
+- **Alert events in Home Assistant:** every raise, escalation, clear and
+  acknowledgement is fired as an `mfdhome_alert` event (alert, system,
+  severity shown, message, label, who acknowledged), so Home Assistant
+  automations can send notifications. Events made while Home Assistant is
+  unreachable are sent on reconnect. `examples/ha/notify.yaml` routes them
+  to a phone by severity.
+
 ## 0.13.1
 
 - **Severity dots keep their places:** advisory at the bottom, caution in

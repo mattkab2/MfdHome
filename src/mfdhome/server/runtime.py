@@ -8,7 +8,7 @@ server supplies ``datetime.now(UTC)``.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta, tzinfo
 
 from mfdhome.config.inventory import entity_uses
@@ -24,7 +24,15 @@ from mfdhome.mfd.alerts import (
     step,
 )
 from mfdhome.mfd.display import Display
-from mfdhome.mfd.history import AlertEvent, EventKind, board_events, prune, state_events
+from mfdhome.mfd.history import (
+    HA_EVENT_TYPE,
+    AlertEvent,
+    EventKind,
+    board_events,
+    event_data,
+    prune,
+    state_events,
+)
 from mfdhome.mfd.keys import Action, KeyActions, key_actions, slot_index
 from mfdhome.model.page import LogElement
 from mfdhome.model.state import StateSnapshot
@@ -43,6 +51,9 @@ from mfdhome.themes.target import Target
 from mfdhome.themes.theme import Theme
 
 logger = logging.getLogger(__name__)
+
+#: Sends an event to Home Assistant: (event type, data). Must not block.
+type Publish = Callable[[str, dict[str, object]], None]
 
 #: How long alert history is kept by default.
 HISTORY_DAYS = 14
@@ -66,7 +77,9 @@ class Runtime:
 
     ``history`` is every event in the last ``keep`` (oldest first), loaded from
     ``history_store`` and appended to it as the board changes. Log times are
-    shown in ``tz`` (``None``: the machine's local time).
+    shown in ``tz`` (``None``: the machine's local time). ``publish``, when set,
+    receives each alert's change as an ``mfdhome_alert`` event for Home Assistant
+    (routing notifications is left to HA).
     """
 
     def __init__(
@@ -97,6 +110,7 @@ class Runtime:
         self.locked = dict.fromkeys(config.displays, False)
         self.log_page = dict.fromkeys(config.displays, 0)  # 0: newest; reset on page change
         self.version = 0  # counts config reloads
+        self.publish: Publish | None = None
 
     def reload(self, config: Config) -> None:
         """Serve ``config`` from now on, keeping what still applies.
@@ -390,7 +404,12 @@ class Runtime:
         if board == self.board:
             return False
         known = self.config.alerts.by_id()
-        self.record(board_events(self.board, board, now, known, by))
+        events = board_events(self.board, board, now, known, by)
+        self.record(events)
+        if self.publish is not None:
+            for event in events:
+                if (data := event_data(event, known)) is not None:
+                    self.publish(HA_EVENT_TYPE, data)
         self.board = board
         if self.store is not None:
             self.store.save(board)

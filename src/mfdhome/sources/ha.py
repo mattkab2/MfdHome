@@ -6,7 +6,8 @@ works on snapshots. While disconnected the snapshot is empty, so every bound
 element renders as unavailable rather than showing old values.
 
 The access token is only ever sent in the auth message: it is never logged and
-never leaves this process.
+never leaves this process. Events going the other way (``fire_event``, for
+notifications) wait in a queue while disconnected.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import asyncio
 import itertools
 import logging
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from typing import Any
 
@@ -34,6 +36,8 @@ type Wanted = Collection[tuple[str, Statistic]]
 STATS_EVERY = 300.0
 STATS_CHECK = 30.0
 _CALENDAR = {"today": "day", "week": "week", "month": "month"}
+#: Events kept for firing while disconnected; the oldest go first beyond this.
+OUTBOX_LIMIT = 100
 
 
 def statistic_request(request_id: int, entity_id: str, stat: Statistic) -> dict[str, Any]:
@@ -109,6 +113,10 @@ class HomeAssistant:
         self._statistics = statistics
         self._states: dict[str, EntityState] = {}
         self._stat_requests: dict[int, tuple[str, Statistic]] = {}
+        self._outbox: deque[tuple[str, dict[str, Any]]] = deque(maxlen=OUTBOX_LIMIT)
+        self._outbox_ready = asyncio.Event()
+        self._fired: set[int] = set()  # fire_event requests awaiting their result
+        self._ids = itertools.count(100)
         self.connected = False
 
     def __repr__(self) -> str:  # never show the token
@@ -118,6 +126,12 @@ class HomeAssistant:
     def snapshot(self) -> StateSnapshot:
         """The current entity states (empty while disconnected)."""
         return self._states
+
+    def fire_event(self, event_type: str, data: Mapping[str, Any]) -> None:
+        """Fire ``event_type`` in Home Assistant with ``data``: now if connected, else
+        once reconnected (the newest ``OUTBOX_LIMIT`` are kept). Never blocks."""
+        self._outbox.append((event_type, dict(data)))
+        self._outbox_ready.set()
 
     async def run(self, on_change: OnChange) -> None:
         """Mirror HA forever, reconnecting with exponential backoff.
@@ -161,7 +175,9 @@ class HomeAssistant:
             # Subscribe before fetching, so no change can slip between the two.
             await ws.send_json({"id": 1, "type": "subscribe_events", "event_type": "state_changed"})
             await ws.send_json({"id": 2, "type": "get_states"})
+            self._ids = itertools.count(100)
             poll = asyncio.create_task(self._poll_statistics(ws))
+            send = asyncio.create_task(self._send_events(ws))
             try:
                 async for msg in ws:
                     if msg.type is not aiohttp.WSMsgType.TEXT:
@@ -169,12 +185,29 @@ class HomeAssistant:
                     await self._handle(msg.json(), on_change)
             finally:
                 poll.cancel()
+                send.cancel()
                 self._stat_requests.clear()
+                self._fired.clear()
+
+    async def _send_events(self, ws: aiohttp.ClientWebSocketResponse) -> None:
+        """Fire queued events in order; one that fails to send goes back to the front."""
+        while True:
+            await self._outbox_ready.wait()
+            while self._outbox:
+                event_type, data = self._outbox.popleft()
+                request_id = next(self._ids)
+                self._fired.add(request_id)
+                message = {"type": "fire_event", "event_type": event_type, "event_data": data}
+                try:
+                    await ws.send_json({"id": request_id, **message})
+                except BaseException:
+                    self._outbox.appendleft((event_type, data))
+                    raise
+            self._outbox_ready.clear()
 
     async def _poll_statistics(self, ws: aiohttp.ClientWebSocketResponse) -> None:
         """Ask for the wanted statistics every ``STATS_EVERY`` seconds, and as soon as
         the wanted set changes (a config reload). Results arrive in ``_handle``."""
-        ids = itertools.count(100)
         fetched: frozenset[tuple[str, Statistic]] = frozenset()
         last = -STATS_EVERY
         while True:
@@ -182,7 +215,7 @@ class HomeAssistant:
             if wanted and (wanted != fetched or time.monotonic() - last >= STATS_EVERY):
                 fetched, last = wanted, time.monotonic()
                 for entity_id, stat in sorted(wanted):
-                    request_id = next(ids)
+                    request_id = next(self._ids)
                     self._stat_requests[request_id] = (entity_id, stat)
                     await ws.send_json(statistic_request(request_id, entity_id, stat))
             await asyncio.sleep(STATS_CHECK)
@@ -190,7 +223,11 @@ class HomeAssistant:
     async def _handle(self, message: Mapping[str, Any], on_change: OnChange) -> None:
         kind = message.get("type")
         requested = self._stat_requests.pop(message.get("id", -1), None)
-        if kind == "result" and requested is not None:
+        if kind == "result" and message.get("id") in self._fired:
+            self._fired.discard(message["id"])
+            if not message.get("success"):  # e.g. a token without admin rights
+                logger.warning("Home Assistant refused an event: %s", message.get("error"))
+        elif kind == "result" and requested is not None:
             source, stat = requested
             result = message.get("result") if message.get("success") else None
             states = dict(self._states)

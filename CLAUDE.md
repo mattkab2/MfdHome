@@ -88,6 +88,8 @@ examples/
   scenarios/   # A quiet example house and looping scenarios for
                # 'serve --scenario' (grid outage, water leak, break-in,
                # network outage, spiky loads)
+  ha/          # Home Assistant package routing mfdhome_alert events to a
+               # phone (notify.yaml)
   esphome/     # ESPHome config for the E1003 panel and mfd_framebuffer.h
                # (QOI decoded straight into the it8951 framebuffer; built
                # and tested on the host by tests/test_esphome_decoder.py)
@@ -409,7 +411,10 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
 - **Alert history** records only changes (raise, clear, acknowledge, and
   Home Assistant connection lost/restored) to `var/history.jsonl`, kept 14
   days by default. **Alerts are frozen while Home Assistant is
-  disconnected.** Alerts may have a **`for:` hold time** (must hold that
+  disconnected.** Each alert change (raise, escalate, clear, acknowledge) is
+  also fired in Home Assistant as an `mfdhome_alert` event (0.13.2), queued
+  while disconnected; **notifications are routed by HA automations, never
+  by mfdhome** (`examples/ha/notify.yaml`). Alerts may have a **`for:` hold time** (must hold that
   long to raise, and stop holding that long to clear).
 - **Add-on:** this repository is its own add-on repository (public on
   GitHub; the house config stays in its private repo). The Supervisor builds
