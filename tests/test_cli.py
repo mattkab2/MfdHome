@@ -45,6 +45,27 @@ def test_check_config_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     assert "canvas.height: Field required" in capsys.readouterr().err
 
 
+def test_check_warns_of_arrows_hidden_under_frames(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "pages").mkdir()
+    floor = (
+        "- {id: floor, type: group, at: [100, 50], layout: {grid: {columns: 1, padding: 30}},\n"
+        "   items: [{id: t, type: gauge, bind: {value: sensor.t}}]}\n"
+    )
+    riser = "- {id: riser, type: line, from: [130, 60], to: [130, 200], flow: {when: []%s}}\n"
+    page = "page: p\ntitle: P\ncanvas: {width: 400, height: 300}\nelements:\n"
+    path = tmp_path / "pages" / "p.yaml"
+    path.write_text(page + floor + riser % "")
+    assert main(["check", str(tmp_path)]) == 0  # a warning, not a failure
+    out = capsys.readouterr().out
+    assert "warning: page 'p': line 'riser': its flow arrow is hidden under group 'floor'" in out
+    for fix in (", arrow: false", ", arrow: {along: 0.95}"):
+        path.write_text(page + floor + riser % fix)
+        assert main(["check", str(tmp_path)]) == 0
+        assert "warning" not in capsys.readouterr().out
+
+
 def test_entity_uses_cover_bindings_rules_alerts_and_groups() -> None:
     uses = entity_uses(load_config(CONFIG))
     grid = uses["sensor.grid_power"]

@@ -23,6 +23,7 @@ from mfdhome.config import ConfigError, load_config
 from mfdhome.config.inventory import entity_uses, statistics
 from mfdhome.config.load import load_scenario
 from mfdhome.model.state import StateSnapshot, snapshot_from_ha_states
+from mfdhome.render.page import hidden_arrows
 from mfdhome.render.panels import PANELS
 from mfdhome.render.raster import rasterize
 from mfdhome.server.addon import read_options, serve_args, sync_config
@@ -124,6 +125,9 @@ def cmd_check(args: argparse.Namespace) -> int:
         print(exc, file=sys.stderr)
         return 1
     print(f"config ok: {len(config.pages)} pages, {len(config.alerts.alerts)} alerts")
+    for page_id, page in config.pages.items():
+        for note in hidden_arrows(page, THEMES["lcd"]):
+            print(f"warning: page {page_id!r}: {note}")
     snapshot: StateSnapshot | None = None
     if args.states:
         snapshot = load_fixture(args.states)

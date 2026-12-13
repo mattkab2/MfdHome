@@ -25,6 +25,7 @@ from mfdhome.model.page import (
     EnclosureElement,
     Frame,
     GroupElement,
+    LineDraw,
     LineElement,
     LogElement,
     Name,
@@ -47,7 +48,7 @@ from mfdhome.symbols import svg
 from mfdhome.symbols.floorplan import room, wall
 from mfdhome.symbols.format import format_value
 from mfdhome.symbols.geometry import element_box
-from mfdhome.symbols.line import Flow, arrow_reach, line, tag_plate
+from mfdhome.symbols.line import Flow, arrow_center, arrow_reach, line, tag_plate
 from mfdhome.symbols.registry import LINE_BACK, SymbolInput, get_symbol
 from mfdhome.symbols.style import dotted, font
 from mfdhome.symbols.tile import (
@@ -218,14 +219,9 @@ def _render_line(element: LineElement, c: _Ctx) -> tuple[str, str, str]:
     def readout_anchor(r: Readout) -> Anchor:
         return default_anchor(r.along, two_way and r.channel == LINE_BACK)
 
-    # The flow arrow sits level with the first readout, on the other side of the
-    # line; with no readout but a service tag, in the other half from the tag.
-    # A two-way line's forward arrow sits on its first readout's side instead,
-    # its backward arrow on the other side, each beneath its direction's readout.
+    # A two-way line's forward arrow sits on its first readout's side, its
+    # backward arrow on the other side, each beneath its direction's readout.
     readout = element.readouts[0] if element.readouts else None
-    arrow_at = readout.along if readout else None
-    if readout is None and element.tag is not None:
-        arrow_at = 0.75 if element.tag.along < 0.5 else 0.25
     avoid = None
     if two_way and readout is None:
         avoid = _toward(default_anchor(0.5, backward=True))
@@ -246,12 +242,13 @@ def _render_line(element: LineElement, c: _Ctx) -> tuple[str, str, str]:
         theme,
         element.draw,
         element.id,
-        arrow_at=arrow_at,
+        arrow_at=_arrow_at(element),
         arrow_avoid=avoid,
         back=back,
         joined=(element.points[0] in nodes, element.points[-1] in nodes)
         if element.points
         else (False, False),
+        arrows=element.flow is None or element.flow.arrow,
     )
 
     def box_at(along: float) -> Box:
@@ -279,6 +276,47 @@ def _render_line(element: LineElement, c: _Ctx) -> tuple[str, str, str]:
     )
     body = parts.body + tag + "".join(_draw_labels(labels, box_at, gap, theme))
     return parts.casing, parts.bore, body
+
+
+def _arrow_at(element: LineElement) -> float | None:
+    """Where along ``element`` its flow arrow goes: where its ``flow`` places it;
+    else level with the first readout (on the other side of the line); with no
+    readout but a service tag, in the other half from the tag; else ``None``
+    (the middle of the longest segment)."""
+    if element.flow is not None and element.flow.along is not None:
+        return element.flow.along
+    if element.readouts:
+        return element.readouts[0].along
+    if element.tag is not None:
+        return 0.75 if element.tag.along < 0.5 else 0.25
+    return None
+
+
+def hidden_arrows(page: Page, theme: Theme) -> list[str]:
+    """Lines on ``page`` whose flow arrow would fall under a group frame drawn over
+    the lines (where it can't be seen), each as a message for ``check``."""
+    frames = [
+        (e.id, box)
+        for e in page.elements
+        if isinstance(e, GroupElement) and e.over_lines and e.frame is Frame.OUTLINE
+        if (box := element_box(e)) is not None
+    ]
+    out = []
+    for e in page.elements:
+        if not isinstance(e, LineElement) or e.flow is None or not e.flow.arrow:
+            continue
+        if len(e.points) < 2:
+            continue
+        half = (theme.casing_width if e.draw is LineDraw.CASED else theme.line_width) / 2
+        x, y = arrow_center(e.points, _arrow_at(e), half)
+        for group, box in frames:
+            if box.left <= x <= box.right and box.top <= y <= box.bottom:
+                out.append(
+                    f"line {e.id!r}: its flow arrow is hidden under group {group!r}'s frame;"
+                    " move it with 'flow: {arrow: {along: ...}}' or drop it with"
+                    " 'flow: {arrow: false}'"
+                )
+    return out
 
 
 def _toward(anchor: Anchor) -> Point:

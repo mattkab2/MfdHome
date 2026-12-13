@@ -524,7 +524,8 @@ class _ElementBuilder:
                 if f.while_ is None
                 else self.exprs.conjunction(f.while_, (*loc, "flow", "while"), bound)
             )
-            flow = FlowSpec(f.from_, f.threshold, when, f.reverse, back, gate)
+            arrow, along = f.arrow is not None, f.arrow.along if f.arrow else None
+            flow = FlowSpec(f.from_, f.threshold, when, f.reverse, back, gate, arrow, along)
         self.pending.append(
             _PendingLine(
                 model.id,

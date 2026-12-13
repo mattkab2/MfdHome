@@ -109,7 +109,9 @@ class FlowSpec:
     arrow. From a condition: while ``when`` holds (a thermostat's action, a
     valve's state), for lines with no rate to read. ``reverse`` flips the
     direction either way. ``gate`` stops flow from a rate while it fails
-    (a feeder with its relay open), whatever the rate reads.
+    (a feeder with its relay open), whatever the rate reads. ``arrow`` off
+    drops the harpoons (the core still shows flow); ``along`` places them at
+    that fraction of the line's length (``None``: by the readouts or tag).
     """
 
     channel: str = "rate"
@@ -118,6 +120,8 @@ class FlowSpec:
     reverse: bool = False
     back: str | None = None
     gate: AnyOf | None = None
+    arrow: bool = True
+    along: float | None = None
 
 
 @dataclass(frozen=True)

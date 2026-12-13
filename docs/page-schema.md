@@ -390,6 +390,19 @@ default readout positions), sliding along the leg if needed so it never wraps
 a bend. A line without readouts gets it in the other half from its tag, or
 at the middle of its longest leg.
 
+Where the harpoon adds nothing (a short run between two pieces of
+equipment) or would sit under a group's frame, `arrow` in `flow` drops or
+places it. The solid core still shows flow, and readouts keep their places:
+
+```yaml
+flow: {when: [{use: main_running}], arrow: false}          # no harpoon (both, on a two-way line)
+flow: {when: [{use: main_running}], arrow: {along: 0.8}}   # centered at 0.8 of the line's length
+```
+
+`along` slides along the leg like the default placement. `mfdhome check`
+warns about a harpoon that falls under the frame of a group drawn over the
+lines.
+
 #### Ports
 
 An endpoint `element.port` attaches the line to an element:

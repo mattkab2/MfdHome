@@ -140,6 +140,13 @@ def _arrow_spot(
     return point_along((a, b), 0.5)
 
 
+def arrow_center(pts: Sequence[Point], at: float | None, half: float) -> Point:
+    """The center, on the line, of the flow arrow beside a line ``2 * half`` wide
+    placed at ``at`` (see ``_arrow_spot``)."""
+    width = max(2 * half, ARROW_MIN_WIDTH)
+    return _arrow_spot(pts, at, width * ARROW_LENGTH, half + width * ARROW_GAP)[0]
+
+
 def _arrow(
     pts: Sequence[Point],
     flow: Flow,
@@ -328,6 +335,7 @@ def line(
     arrow_avoid: Point | None = None,
     back: Flow | None = None,
     joined: tuple[bool, bool] = (False, False),
+    arrows: bool = True,
 ) -> LineParts:
     """Render a line.
 
@@ -345,10 +353,11 @@ def line(
     (default: the middle of the longest segment) on the side away from
     ``arrow_avoid`` (see ``_arrow``). ``back``
     (a two-way line's other direction) draws a second harpoon level with it on
-    the other side; the core is solid while either flows.
-    ``joined`` flags ends (first, last) that meet other lines at a node: a
-    core runs half its width past them, so cores meeting at a corner leave
-    no notch. ``line_id`` keeps hatch pattern ids unique on the page. ``half_width``
+    the other side; the core is solid while either flows. ``arrows`` off
+    draws no harpoons (the core still shows flow). ``joined`` flags ends
+    (first, last) that meet other lines at a node: a core runs half its
+    width past them, so cores meeting at a corner leave no notch.
+    ``line_id`` keeps hatch pattern ids unique on the page. ``half_width``
     includes a wave's amplitude, so arrows and labels clear its crests.
     """
     if len(pts) < 2:
@@ -396,9 +405,9 @@ def line(
         attrs = {"stroke": color, "stroke-width": width, **_pattern(status, theme, width)}
         parts = [_polyline(path, attrs)]
         half = width / 2 + swing
-    if flow is not None:
+    if flow is not None and arrows:
         parts.append(_arrow(pts, flow, half, color, arrow_at, arrow_avoid))
-    if back is not None:
+    if back is not None and arrows:
         parts.append(_arrow(pts, back, half, color, arrow_at, arrow_avoid, opposite=True))
     return LineParts(shell, bore, "".join(parts), half)
 
