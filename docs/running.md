@@ -81,8 +81,10 @@ actions:                         # buttons on /demo (not with 'loop'); steps tim
       - {at: 2s, advance: 10m}
 ```
 
-The starting states' report times are dropped, so nothing in a house dump
-goes stale as the scenario runs. Offline (`--states`, `--scenario`), the
+The scenario's clock starts at the starting states' newest report (a dump's
+`last_seen` times read as they did when it was taken); their report times
+are then dropped, so nothing in a house dump goes stale as the scenario
+runs. Offline (`--states`, `--scenario`), the
 board and history stay in memory unless `--board` or `--history` is given.
 
 Steps play in real time, so hold times (`for:`), latching, the banner, ACK

@@ -328,7 +328,9 @@ def cmd_serve(
             scenario = load_scenario(scenario_path)
             if args.freeze:
                 scenario = replace(scenario, base=frozen_states(config))
-            source = ScenarioSource(scenario, speed=args.speed)
+            # as of the states' newest report, as simulate and render judge a dump
+            start = render_time(scenario.base, None)
+            source = ScenarioSource(scenario, speed=args.speed, start=start)
         else:
             url, token = ha_credentials()
     except ConfigError as exc:
