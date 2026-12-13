@@ -36,7 +36,7 @@ from mfdhome.server.images import PanelImages
 from mfdhome.server.runtime import HISTORY_DAYS, Runtime
 from mfdhome.server.store import BoardStore
 from mfdhome.sources.ha import HomeAssistant
-from mfdhome.sources.scenario import StateSource
+from mfdhome.sources.scenario import ScenarioSource, StateSource, Step
 from mfdhome.themes.builtin import THEMES
 
 logger = logging.getLogger(__name__)
@@ -57,6 +57,32 @@ body.offline::after {{ content: "OFFLINE"; position: fixed; top: 8px; right: 12p
 </style></head>
 <body data-display="{display}"><div id="screen">{svg}</div>
 <script src="/static/client.js"></script></body></html>
+"""
+
+
+DEMO = """<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mfdhome demo</title>
+<style>
+body {{ margin: 0; background: #1d2021; color: #ebdbb2; font: 15px monospace;
+  display: flex; gap: 12px; padding: 12px; box-sizing: border-box; }}
+nav {{ display: flex; flex-direction: column; gap: 8px; min-width: 12em; }}
+button {{ font: inherit; padding: 10px; background: #3c3836; color: #ebdbb2;
+  border: 1px solid #665c54; cursor: pointer; text-align: left; }}
+button:active {{ background: #504945; }}
+button.reset {{ margin-top: 16px; border-color: #fb4934; }}
+main {{ display: flex; flex-wrap: wrap; gap: 12px; align-content: flex-start; flex: 1; }}
+figure {{ margin: 0; }}
+figcaption {{ color: #928374; }}
+iframe {{ border: 1px solid #504945; width: 46vw; display: block; }}
+</style></head>
+<body><nav>{buttons}
+<button class="reset" onclick="post('reset')">RESET</button></nav>
+<main>{displays}</main>
+<script>
+function post(path) {{ fetch('/demo/' + path + '{query}', {{method: 'POST'}}); }}
+</script></body></html>
 """
 
 
@@ -136,9 +162,13 @@ async def _favicon(_request: web.Request) -> web.Response:
 
 
 def create_app(
-    runtime: Runtime, display_token: str | None = None, clock: Clock = _now
+    runtime: Runtime,
+    display_token: str | None = None,
+    clock: Clock = _now,
+    scenario: ScenarioSource | None = None,
 ) -> web.Application:
-    """The web app for ``runtime``. ``app["hub"]`` is the :class:`Hub`."""
+    """The web app for ``runtime``. ``app["hub"]`` is the :class:`Hub`. With a
+    ``scenario``, ``/demo`` shows its actions as buttons beside every display."""
     hub = Hub(runtime, clock)
 
     def authorized(request: web.Request) -> None:
@@ -233,6 +263,41 @@ def create_app(
             await hub.handle(display_id, {"type": "ack", "alerts": list(zone.alerts)})
         return web.Response(status=204)
 
+    def scenario_of(request: web.Request) -> ScenarioSource:
+        authorized(request)
+        if scenario is None:
+            raise web.HTTPNotFound(text="no scenario: serve --scenario or --demo")
+        return scenario
+
+    async def demo(request: web.Request) -> web.Response:
+        source = scenario_of(request)
+        token = request.query.get("token", "")
+        query = f"?token={escape(token)}" if display_token else ""
+        buttons = "".join(
+            f"<button onclick=\"post('action/{escape(name)}')\">{escape(b.label)}</button>"
+            for name, b in source.scenario.actions.items()
+        )
+        displays = "".join(
+            f'<figure><figcaption>{escape(d.id)}</figcaption><iframe src="/display/'
+            f'{escape(d.id)}{query}" style="aspect-ratio: {d.width} / {d.height}"></iframe>'
+            "</figure>"
+            for d in runtime.config.displays.values()
+        )
+        html = DEMO.format(buttons=buttons, displays=displays, query=query)
+        return web.Response(text=html, content_type="text/html")
+
+    async def demo_action(request: web.Request) -> web.Response:
+        name = request.match_info["name"]
+        if not scenario_of(request).press(name):
+            raise web.HTTPNotFound(text=f"no action {name!r}")
+        return web.Response(status=204)
+
+    async def demo_reset(request: web.Request) -> web.Response:
+        scenario_of(request).reset()
+        runtime.reset()
+        await hub.push(force=True)
+        return web.Response(status=204)
+
     async def client_js(_request: web.Request) -> web.Response:
         return web.Response(text=CLIENT_JS, content_type="application/javascript")
 
@@ -248,6 +313,9 @@ def create_app(
     app.router.add_post(r"/display/{display}/touch/{x:\d+}/{y:\d+}", touch)
     app.router.add_get("/display/{display}", page)
     app.router.add_get("/display/{display}/ws", socket)
+    app.router.add_get("/demo", demo)
+    app.router.add_post("/demo/action/{name}", demo_action)
+    app.router.add_post("/demo/reset", demo_reset)
     app.router.add_get("/static/client.js", client_js)
     app.router.add_get("/favicon.ico", _favicon)
     return app
@@ -366,37 +434,57 @@ async def serve(
     source: StateSource | None = None,
     host: str = "0.0.0.0",
     port: int = 8099,
-    board_path: str = "var/board.json",
-    history_path: str = "var/history.jsonl",
+    board_path: str | None = "var/board.json",
+    history_path: str | None = "var/history.jsonl",
     history_days: int = HISTORY_DAYS,
     display_token: str | None = None,
     pull: Callable[[], None] | None = None,
     pull_every: float = 0.0,
+    events: bool = False,
 ) -> None:
     """Run everything: state source, runtime, refresh loop, config watch and web
     server.
 
     States come from ``source`` if given (a states file or scenario, for
-    developing without Home Assistant), otherwise from Home Assistant, which
-    then also receives each alert's change as an ``mfdhome_alert`` event. ``pull``
-    updates the config's repository, every ``pull_every`` seconds.
+    developing without Home Assistant), otherwise from Home Assistant. With
+    ``events``, Home Assistant also receives each alert's change as an
+    ``mfdhome_alert`` event (the add-on's: a second server would notify twice).
+    A scenario brings its own clock (``speed``, ``advance``), acknowledgements,
+    captions and the ``/demo`` page. The board and history are kept in memory
+    where their path is ``None``. ``pull`` updates the config's repository,
+    every ``pull_every`` seconds.
 
     Only a port in use (or no state source) stops it: a config that doesn't load
     is shown on the displays until it does (:func:`initial_config`).
     """
     runtime = Runtime(
         initial_config(config_dir),
-        BoardStore(board_path),
-        HistoryStore(history_path),
+        BoardStore(board_path) if board_path else None,
+        HistoryStore(history_path) if history_path else None,
         timedelta(days=history_days),
     )
-    app = create_app(runtime, display_token)
+    scenario = source if isinstance(source, ScenarioSource) else None
+    clock = scenario.clock if scenario else _now
+    speed = scenario.speed if scenario else 1.0  # the tick and settling run at its pace
+    app = create_app(runtime, display_token, clock, scenario)
     runner = web.AppRunner(app)
     await runner.setup()
     changed = asyncio.Event()
 
     async def on_change(_ids: frozenset[str] | None) -> None:
+        if scenario is not None:
+            runtime.caption = scenario.caption
         changed.set()
+
+    if scenario is not None:
+
+        def on_step(step: Step) -> None:  # acknowledge once the step's states apply
+            if step.ack is not None:
+                now = clock()
+                runtime.update(scenario.snapshot, now, scenario.connected)
+                runtime.acknowledge_step(step.ack, step.by, now)
+
+        scenario.on_step = on_step
 
     async with aiohttp.ClientSession() as session:
         if source is None:
@@ -405,7 +493,8 @@ async def serve(
             source = HomeAssistant(
                 ha_url, ha_token, session, statistics=lambda: statistics(runtime.config)
             )
-            runtime.publish = source.fire_event  # alert changes as HA events
+            if events:
+                runtime.publish = source.fire_event  # alert changes as HA events
         states = source
         await web.TCPSite(runner, host, port).start()
         logger.info("serving %d displays on http://%s:%d", len(runtime.config.displays), host, port)
@@ -416,6 +505,8 @@ async def serve(
                     app["hub"],
                     lambda: states.snapshot,
                     changed,
+                    tick=30.0 / speed,
+                    settle=0.2 / speed,
                     connected=lambda: states.connected,
                 ),
                 watch_config(

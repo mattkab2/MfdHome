@@ -69,7 +69,8 @@ src/mfdhome/
   fonts/       # Bundled DejaVu Sans Mono (with its license), used by rasterization
   simulate.py  # A scenario through the runtime on a simulated clock, with
                # expectations (`mfdhome simulate`)
-  cli.py       # `mfdhome check | alerts | dump-states | simulate | render | serve | addon`
+  cli.py       # `mfdhome check | alerts | dump-states | simulate | render | serve |
+               # relay | addon`
                # (see docs/running.md)
   config/      # Loading + validating page definition files (YAML, see
                # docs/page-schema.md). pydantic stays inside this package.
@@ -82,6 +83,7 @@ addon/         # The Home Assistant add-on (manifest, Dockerfile building the
                # root makes this repo its add-on repository. The root Dockerfile
                # (and docker/install.sh, shared) builds a standalone image.
 examples/
+  demo/        # 'serve --demo': the example house's buttons and stories
   starter/     # Minimal config a new house copies (docs/new-house.md), with
                # states.json to run it offline; tests keep it fully bound
   config/      # Example config: defs, alerts, displays, pages (status,
@@ -449,7 +451,15 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   drives the server's `Runtime` on a simulated clock (the 30 s tick, every
   step and expectation), once, until holds and escalations settle; readings
   don't age (report times are dropped). Scenario `expect:` entries make it
-  a test; the example scenarios carry them.
+  a test; the example scenarios carry them. **Demos** (0.14.2): a
+  `ScenarioSource` owns the clock (`--speed`, `advance:` jumps it on; it
+  never runs backwards, even on RESET), applies `ack:` steps after their
+  states, and sets `Runtime.caption` (a strip across the top, part of the
+  signature). Its `actions:` are buttons on `/demo` (no `loop` then);
+  `serve --demo` is `examples/config` + `examples/demo/demo.yaml`.
+  `--freeze` starts a scenario from HA's states now; `mfdhome relay`
+  forwards a port (the add-on over a VPN). **Only the add-on fires
+  `mfdhome_alert` events** (`--events`), so a second server never notifies.
 - **Media are told apart by service tags** on lines (`CW`, `HW`, `GAS`,
   `SA`, `RA`); color and pattern stay reserved for status. Numeric
   comparisons may compare against another value plus an offset (a room

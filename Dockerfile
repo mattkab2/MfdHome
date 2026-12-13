@@ -9,6 +9,7 @@ RUN apk add --no-cache git openssh-client
 
 COPY pyproject.toml poetry.lock README.md LICENSE /opt/mfdhome/
 COPY src /opt/mfdhome/src
+COPY examples /opt/mfdhome/examples
 COPY docker/install.sh /opt/mfdhome/docker/install.sh
 RUN /opt/mfdhome/docker/install.sh
 

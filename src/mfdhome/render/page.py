@@ -64,6 +64,7 @@ from mfdhome.symbols.tile import (
     stamp,
     tile,
 )
+from mfdhome.symbols.tile import caption as draw_caption
 from mfdhome.themes.target import Target
 from mfdhome.themes.theme import AttentionKind, Theme
 
@@ -574,6 +575,7 @@ def render_page(
     alerts: AlertView = NO_ALERTS,
     controls: Controls | None = None,
     as_of: str | None = None,
+    caption: str | None = None,
 ) -> str:
     """Render ``page`` with ``state`` for ``target`` as a standalone SVG document.
 
@@ -583,7 +585,8 @@ def render_page(
     adds the soft keys to that strip, with the banner between them. ``as_of``
     (a short text such as "AS OF 14:05", or two lines split by a newline,
     supplied by the caller) is drawn at the right end of the banner's space,
-    which the banner then leaves free.
+    which the banner then leaves free. ``caption`` (a demo's narration) is drawn
+    in a strip across the top, over the page.
 
     On a display proportionally taller than the page (see ``canvas_height``),
     the canvas grows to fill it: the page keeps the top, the bottom strip moves
@@ -629,6 +632,10 @@ def render_page(
         children.append(svg.element("g", {"id": "banner"}, [drawn]))
     if controls is not None:
         children.append(svg.element("g", {"id": "controls"}, [soft_keys(strip, controls, theme)]))
+    if caption:
+        children.append(
+            svg.element("g", {"id": "caption"}, [draw_caption(page.width, caption, theme)])
+        )
     css = attention_css(theme)
     if css and f'class="{ATTENTION_CLASS}"' in "".join(children):
         children.insert(0, svg.element("style", {}, [css]))

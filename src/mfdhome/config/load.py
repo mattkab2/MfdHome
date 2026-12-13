@@ -29,12 +29,13 @@ from mfdhome.config.schema import (
     DisplaysModel,
     PageModel,
     ScenarioModel,
+    ScenarioStepModel,
 )
 from mfdhome.mfd.display import Display
 from mfdhome.model.page import Page, TextElement
 from mfdhome.model.state import EntityState
 from mfdhome.sources.fixture import load_fixture
-from mfdhome.sources.scenario import Expectation, Scenario, Step
+from mfdhome.sources.scenario import Button, Expectation, Scenario, Step
 
 logger = logging.getLogger(__name__)
 
@@ -250,24 +251,7 @@ def load_scenario(path: str | Path) -> Scenario:
         except (OSError, ValueError) as exc:
             message = f"cannot read {states_path}: {exc}"
             raise ConfigError([Issue(path, None, "states", message)]) from exc
-    steps = tuple(
-        sorted(
-            (
-                Step(
-                    s.at,
-                    {e: EntityState(v.state, dict(v.attributes or {})) for e, v in s.set.items()},
-                    frozenset(s.remove),
-                    s.connected,
-                    frozenset(e for e, v in s.set.items() if v.attributes is None),
-                    tuple(s.ack) if isinstance(s.ack, list) else s.ack,
-                    s.by,
-                    s.caption,
-                )
-                for s in model.steps
-            ),
-            key=lambda step: step.at,
-        )
-    )
+    steps = tuple(sorted((_step(s) for s in model.steps), key=lambda step: step.at))
     expect = tuple(
         sorted(
             (
@@ -283,4 +267,25 @@ def load_scenario(path: str | Path) -> Scenario:
             key=lambda e: e.at,
         )
     )
-    return Scenario(base, steps, model.loop, expect)
+    actions = {
+        name: Button(
+            a.label or name.replace("_", " ").upper(),
+            tuple(sorted((_step(s) for s in a.steps), key=lambda step: step.at)),
+        )
+        for name, a in model.actions.items()
+    }
+    return Scenario(base, steps, model.loop, expect, actions)
+
+
+def _step(s: ScenarioStepModel) -> Step:
+    return Step(
+        s.at,
+        {e: EntityState(v.state, dict(v.attributes or {})) for e, v in s.set.items()},
+        frozenset(s.remove),
+        s.connected,
+        frozenset(e for e, v in s.set.items() if v.attributes is None),
+        tuple(s.ack) if isinstance(s.ack, list) else s.ack,
+        s.by,
+        s.caption,
+        s.advance,
+    )

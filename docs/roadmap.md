@@ -230,7 +230,7 @@ rest ship as 0.14.x.
      lists its instances; its condition shows `{entity}` where each
      fills one): system, id, severity, tile, hold, condition. So a house
      doesn't keep a copy.
-2. **`mfdhome simulate CONFIG SCENARIO`**: runs a scenario through the
+2. **`mfdhome simulate CONFIG SCENARIO`** (0.14.1, released): runs a scenario through the
    runtime on a simulated clock (a 30 s tick, as the server) and prints each
    change (raise, escalate, clear, acknowledge, connection) and what the
    banner names. Scenario steps gain `ack:` (`banner`, `all` or ids;
@@ -239,27 +239,28 @@ rest ship as 0.14.x.
    miss. One pass (no loop), until the last step or expectation plus the
    config's longest hold or escalation, or `--until`. The example
    scenarios gain expectations and run as tests.
-3. **Demo**, run in a browser on the presenter's laptop:
-   - `serve --scenario … --speed N`: the scenario's clock drives alerts
-     and the tick; `ack:` steps acknowledge live.
+3. **Demo** (0.14.2), run in a browser on the presenter's laptop:
+   - `serve --scenario … --speed N`: the scenario's clock drives alerts,
+     the tick and settling; `ack:` steps acknowledge live; `advance: 1h`
+     moves the clock on, so holds and escalation show at once. Starting
+     states' report times are dropped (a house dump doesn't go stale).
    - Captions: a strip across the top of the page, over it (the bottom
-     strip holds the banner and keys); an input to rendering, like
-     controls.
-   - Story scenarios for the example house (a grid outage draining the
-     battery to a runtime warning, a leak, a network failure cascading);
-     `serve --demo` plays them in turn, looping; the standalone image
-     ships `examples/`.
-   - **Control page** (`/demo`): buttons from a scenario's `actions:`
-     (each a list of steps timed from the press, e.g. grid loss, a sensor
-     battery running out, a door left open) plus Reset (the quiet house,
-     an empty board and history), beside the displays (browser displays
-     live; e-paper ones as their PNG, with their keys). An `advance: 1h`
-     step moves the clock on, so holds and escalation show at once
-     (synthetic states only: a dump's report times would go stale).
-   - Taking the panel along (docs only, `running.md`): a laptop hotspot
-     with the panel's Wi-Fi name and password, and the panel flashed with
-     `server` pointing at the laptop (substitution override), flashed back
-     after.
+     strip holds the banner and keys).
+   - **Demo page** (`/demo`): a scenario's `actions:` as buttons (steps
+     timed from the press) plus RESET, beside every display (iframes of
+     their live pages). `serve --demo`: the example house with three
+     narrated stories (grid outage to a critical battery, a leak, one
+     network fault, one alert) and GRID LOSS, SENSOR BATTERY DIES, DOOR
+     LEFT OPEN. The standalone image ships `examples/`. Dropped from the
+     plan: stories playing on their own in a loop (buttons instead).
+   - `serve --freeze`: a scenario from Home Assistant's states now (the
+     real house, frozen). `mfdhome relay HOST`: forward port 8099 to the
+     add-on over a VPN, so a panel away from home shows the house live.
+   - Only the add-on fires `mfdhome_alert` events (`serve --events`), so a
+     second server against the same Home Assistant never notifies twice.
+   - Taking the panel along (docs, `running.md`): hotspot or venue Wi-Fi,
+     `server` overridden at flash time, then `--demo`, `relay` or
+     `--freeze`.
 4. **`mfdhome record CONFIG SCENARIO`**: renders each display at each
    change (`Runtime.signature`) to PNG frames and an animated GIF (frame
    times follow simulated time; browser displays in full color), to share

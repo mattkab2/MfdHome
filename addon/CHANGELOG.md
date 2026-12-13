@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.14.2 (unreleased)
+
+- **Demo:** `mfdhome serve --demo` serves the example house with a demo
+  page (`/demo`): buttons for three narrated stories and quick events
+  beside every display, RESET for the quiet house. Any scenario's
+  `actions:` (steps timed from the press) become buttons.
+- **Scenarios in `serve`:** `--speed N`; steps acknowledge (`ack:`), show
+  captions across the top of every display (`caption:`) and move the clock
+  on (`advance: 1h`, so holds and escalation show at once). Starting
+  states' report times are dropped, so a house dump doesn't go stale.
+  Offline, the board and history stay in memory unless `--board`/`--history`
+  is given.
+- **`serve --freeze`:** start a scenario from Home Assistant's states now.
+- **`mfdhome relay HOST`:** forward port 8099 to another mfdhome server
+  (the house's add-on over a VPN), for a panel on another network.
+- **Alert events only with `--events`:** the add-on and the image set it;
+  a second `serve` against the same Home Assistant no longer notifies twice.
+
 ## 0.14.1 (unreleased)
 
 - **`mfdhome simulate CONFIG SCENARIO`:** runs a scenario once through the
