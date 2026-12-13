@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.14.3 (unreleased)
+## 0.14.3
 
 - **`mfdhome record CONFIG SCENARIO`:** plays a scenario (as `simulate`)
   to each display's PNG frames and an animated GIF, a frame per change,
