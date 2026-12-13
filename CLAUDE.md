@@ -486,10 +486,10 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
    key, symbol or channel is missing from page-schema.md), 0.10 house
    pages, 0.11 resilient startup, 0.12 house data (`bridge_zero`,
    statistics values, `older_than`, fraction thresholds, offline render at
-   the dump's time); next 0.13 house feedback (junction dots off, flow
+   the dump's time), 0.13 house feedback (junction dots off, flow
    arrows off or placed per line, advisories escalate, severity dots
-   and a CLR column on 108 x 48 tiles, a sorted band), 0.14 simulation
-   and demo, 0.15 customization (glyphs,
+   and a CLR column on 108 x 48 tiles, a sorted band); next 0.14
+   simulation and demo, then 0.15 customization (glyphs,
    `mirror` everywhere, port offsets, `style:`). 1.0 = friends can install
    and test it; config formats may still break. Time of day stays in Home
    Assistant (Schedule helpers).
@@ -507,8 +507,8 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
 - An alert timeline page (rows per system across a time window) as a
   graphical companion to the log, if the log proves hard to scan.
 - A Pi Zero client for the PNG and key routes.
-- Tuning against the E1003's pixels once it arrives: `hatch_spacing`, dot
-  spacing and `core_inset` at 1872×1404 in 16 grays.
+- Tuning against the E1003's pixels (on hand, not yet mounted):
+  `hatch_spacing`, dot spacing and `core_inset` at 1872×1404 in 16 grays.
 
 ## Open decisions (ask before settling)
 
