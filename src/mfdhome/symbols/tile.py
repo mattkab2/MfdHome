@@ -29,7 +29,8 @@ TILE_LINE_STEP = 1.05
 #: Width of the columns down a tile's left side (severity dots) and right side
 #: (the CLR mark); the label is centered on the tile between them.
 TILE_COLUMN = 19.0
-#: Severity dots: diameter, and spacing between centers (stacked bottom-up).
+#: Severity dots: diameter, and spacing between centers. Each severity has its
+#: slot: advisory at the bottom, caution in the middle, warning at the top.
 DOT_SIZE = 7.0
 DOT_STEP = 12.0
 #: A system plate is a soft key's size, its corners cut by ``PLATE_CHAMFER``.
@@ -180,10 +181,12 @@ def tile_lines(label: str) -> list[str] | None:
 
 
 def _dots(box: Box, look: TileLook, color: str, theme: Theme) -> list[str]:
-    """``look.dots`` severity dots stacked bottom-up in the tile's left column, the
-    lowest ``look.filled`` filled, the rest hollow."""
+    """``look.dots`` severity dots in the tile's left column, each in its
+    severity's slot (advisory bottom, caution middle, warning top), so a lone
+    dot reads as an advisory by where it sits; the lowest ``look.filled``
+    filled, the rest hollow."""
     cx = box.left + TILE_COLUMN / 2
-    bottom = box.cy + DOT_STEP * (look.dots - 1) / 2
+    bottom = box.cy + DOT_STEP
     ring = theme.symbol_stroke_width * 0.75
     out = []
     for i in range(look.dots):
