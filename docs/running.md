@@ -42,6 +42,7 @@ argument or `MFD_CONFIG`. Start one from `examples/starter/`:
 | `mfdhome serve CONFIG` | Runs the live display server (see below). |
 | `mfdhome serve CONFIG --states FILE` | The same, from a fixed states dump instead of Home Assistant. |
 | `mfdhome serve CONFIG --scenario FILE` | The same, replaying a scripted scenario instead of Home Assistant. |
+| `mfdhome simulate CONFIG FILE` | Runs a scenario once through the alerts on a simulated clock and prints what raises, escalates, clears, is acknowledged and shows in the banner; exits 1 if an `expect:` fails (see "Testing alerts"). `--until 2h` stops early; `--start TIME` (ISO 8601) sets the clock (default: the states' newest report). |
 | `mfdhome addon` | What the container runs: reads the add-on's options (`/data/options.json`), pulls the config repository into `/config`, then serves it with the board and history in `/data` (see [addon/DOCS.md](../addon/DOCS.md)). |
 
 Add `-v` before the command for debug logging.
@@ -65,6 +66,10 @@ steps:
   - {at: 2m, connected: false}   # Home Assistant goes away (alerts freeze)
   - {at: 130s, connected: true}
   - {at: 3m, remove: [sensor.grid_power]}                          # an entity disappears
+  - {at: 4m, ack: banner, by: tablet}   # acknowledge: banner | all | [alert ids]; by: default scenario
+  - {at: 5m, caption: Power is back}    # shown from here on (demo)
+expect:                          # for 'mfdhome simulate'
+  - {at: 30s, lit: [grid_lost], banner: grid_lost}
 ```
 
 Steps play in real time, so hold times (`for:`), latching, the banner, ACK
@@ -78,6 +83,34 @@ by side):
 ```bash
 mfdhome serve examples/config --scenario examples/scenarios/grid_outage.yaml
 ```
+
+### Testing alerts
+
+`mfdhome simulate CONFIG FILE` plays a scenario through the same runtime
+the server runs (holds, latching, escalation, links, acknowledgements),
+updated at each step and on the server's 30 s tick, without waiting for
+real time. It runs once (no `loop`), until the last step or expectation
+and whatever holds and escalations are still running (not those already
+running in the starting states: a house dump's 24 h hold), and prints one
+line per change:
+
+```
+   0:00:20  RAISED    WARNING  grid_lost: GRID POWER LOST
+   0:00:20  BANNER    grid_lost
+   0:01:30  RAISED    CAUTION  battery: BATTERY LOW
+   0:02:00  CONNECTION LOST
+```
+
+`expect:` entries make a scenario a test, checked at `at` after that
+moment's steps: `lit` lists exactly the alerts lit (active, or cleared and
+not yet acknowledged; `[]` for none), `includes` some that must be among
+them, `banner` the alert the banner names (`null`: no banner). Alerts
+already lit in the starting states count: against a house dump, list them
+or use `includes`. Any miss is
+printed and `simulate` exits 1. Readings don't age in a simulation: write a
+sensor going quiet as `unavailable` or `remove`. `serve` ignores `expect`
+(and, for now, `ack` and `caption`).
+The example scenarios carry expectations and run as tests.
 
 ## Serving displays
 

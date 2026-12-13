@@ -20,3 +20,7 @@ steps:
       binary_sensor.grid_connected: "on"
       sensor.grid_power: {state: "2400", attributes: {unit_of_measurement: W}}
       sensor.battery_power: {state: "900", attributes: {unit_of_measurement: W}}
+expect:                             # for 'mfdhome simulate' (serve ignores it)
+  - {at: 30s, lit: [grid_lost], banner: grid_lost}
+  - {at: 125s, lit: [grid_lost, battery]}   # frozen while Home Assistant is away
+  - {at: 190s, lit: [grid_lost, battery], banner: grid_lost}  # cleared, latched until ACK

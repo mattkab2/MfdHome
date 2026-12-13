@@ -34,7 +34,7 @@ from mfdhome.mfd.display import Display
 from mfdhome.model.page import Page, TextElement
 from mfdhome.model.state import EntityState
 from mfdhome.sources.fixture import load_fixture
-from mfdhome.sources.scenario import Scenario, Step
+from mfdhome.sources.scenario import Expectation, Scenario, Step
 
 logger = logging.getLogger(__name__)
 
@@ -259,10 +259,28 @@ def load_scenario(path: str | Path) -> Scenario:
                     frozenset(s.remove),
                     s.connected,
                     frozenset(e for e, v in s.set.items() if v.attributes is None),
+                    tuple(s.ack) if isinstance(s.ack, list) else s.ack,
+                    s.by,
+                    s.caption,
                 )
                 for s in model.steps
             ),
             key=lambda step: step.at,
         )
     )
-    return Scenario(base, steps, model.loop)
+    expect = tuple(
+        sorted(
+            (
+                Expectation(
+                    e.at,
+                    None if e.lit is None else frozenset(e.lit),
+                    frozenset(e.includes),
+                    e.banner,
+                    "banner" in e.model_fields_set,
+                )
+                for e in model.expect
+            ),
+            key=lambda e: e.at,
+        )
+    )
+    return Scenario(base, steps, model.loop, expect)

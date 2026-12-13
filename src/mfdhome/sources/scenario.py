@@ -13,7 +13,7 @@ import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
-from typing import Protocol
+from typing import Literal, Protocol
 
 from mfdhome.model.state import EntityState, StateSnapshot
 
@@ -41,9 +41,14 @@ class StateSource(Protocol):
         ...
 
 
+#: What a step acknowledges: the alert the banner names, everything, or these ids.
+type Ack = Literal["banner", "all"] | tuple[str, ...]
+
+
 @dataclass(frozen=True)
 class Step:
-    """At ``at`` into the scenario: set and remove entities, and maybe (dis)connect.
+    """At ``at`` into the scenario: set and remove entities, and maybe (dis)connect;
+    then maybe acknowledge (``ack``, on behalf of ``by``) and change the caption.
 
     Entities in ``keep`` keep the attributes they had (the step gave only a
     state, as most Home Assistant changes do); the others take the step's.
@@ -54,15 +59,33 @@ class Step:
     remove: frozenset[str] = frozenset()
     connected: bool | None = None
     keep: frozenset[str] = frozenset()
+    ack: Ack | None = None
+    by: str = "scenario"
+    caption: str | None = None
+
+
+@dataclass(frozen=True)
+class Expectation:
+    """What should hold ``at`` into a scenario: exactly the alerts in ``lit`` lit
+    (``None``: not checked), at least those in ``includes``, and, when
+    ``check_banner``, the banner naming ``banner`` (``None``: no banner)."""
+
+    at: timedelta
+    lit: frozenset[str] | None = None
+    includes: frozenset[str] = frozenset()
+    banner: str | None = None
+    check_banner: bool = False
 
 
 @dataclass(frozen=True)
 class Scenario:
-    """A starting snapshot and timed steps (sorted by time); ``loop`` restarts it."""
+    """A starting snapshot and timed steps (sorted by time); ``loop`` restarts it.
+    ``expect`` (sorted by time) is for ``mfdhome simulate``."""
 
     base: StateSnapshot = field(default_factory=dict)
     steps: tuple[Step, ...] = ()
     loop: timedelta | None = None
+    expect: tuple[Expectation, ...] = ()
 
 
 def state_at(scenario: Scenario, elapsed: timedelta) -> tuple[StateSnapshot, bool]:

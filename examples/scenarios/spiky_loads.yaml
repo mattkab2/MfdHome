@@ -37,3 +37,5 @@ steps:
     set: {sensor.gateway_port_5_rx: "940"}
   - at: 500s
     set: {sensor.gateway_port_5_rx: "412.6"}
+expect:                             # for 'mfdhome simulate' (serve ignores it)
+  - {at: 9m, lit: []}               # spikes stay under every hold

@@ -21,3 +21,6 @@ steps:
       alarm_control_panel.house: disarmed
       binary_sensor.back_door: "off"
       binary_sensor.hall_motion: "off"
+expect:                             # for 'mfdhome simulate' (serve ignores it)
+  - {at: 110s, lit: [alarm_triggered], banner: alarm_triggered}
+  - {at: 190s, lit: [alarm_triggered]}  # latched until acknowledged

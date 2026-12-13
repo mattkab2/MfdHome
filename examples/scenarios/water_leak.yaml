@@ -24,3 +24,6 @@ steps:
       binary_sensor.leak_water_heater: "off"
       valve.main_water: open
       sensor.water_pressure: {state: "58", attributes: {unit_of_measurement: psi}}
+expect:                             # for 'mfdhome simulate' (serve ignores it)
+  - {at: 45s, lit: [leak.wh, water_shutoff_closed], banner: leak.wh}
+  - {at: 160s, lit: [leak.wh, water_shutoff_closed]}  # low pressure cleared within its hold
