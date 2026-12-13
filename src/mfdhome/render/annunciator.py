@@ -13,11 +13,13 @@ from mfdhome.model.state import StateSnapshot
 from mfdhome.render.alerts import AlertView, TileView
 from mfdhome.symbols import svg
 from mfdhome.symbols.tile import (
+    BAND_TILE,
+    PANEL_TILE,
     PLATE_HEIGHT,
     PLATE_WIDTH,
     RING_OUTSET,
     TILE_HEIGHT,
-    TILE_WIDTH,
+    TileStyle,
     plate,
     tile,
 )
@@ -52,7 +54,8 @@ _RANK = {Status.ACTIVE: 0, Status.CAUTION: 1, Status.WARNING: 2}
 def fit(tiles: list[TileView], room: int) -> list[TileView]:
     """At most ``room`` tiles. Dark tiles give way first, from the end; if lit ones
     still don't fit, the last slot counts the rest (``+N``), drawn like the worst
-    of them, so a lit alert is never hidden without a trace."""
+    of them (cleared only if every one at that severity is), so a lit alert is
+    never hidden without a trace."""
     tiles = list(tiles)
     while len(tiles) > room and (dark := [i for i, t in enumerate(tiles) if not t.look.status]):
         del tiles[dark[-1]]
@@ -60,12 +63,28 @@ def fit(tiles: list[TileView], room: int) -> list[TileView]:
         return tiles[: max(room, 0)]
     kept, rest = tiles[: room - 1], tiles[room - 1 :]  # every one lit now
     worst = max(rest, key=lambda t: _RANK.get(t.look.status or Status.ACTIVE, 0)).look
-    look = replace(worst, attention=any(t.look.attention for t in rest))
+    attention = any(t.look.attention for t in rest)
+    cleared = all(t.look.cleared for t in rest if t.look.status is worst.status)
+    dots = max(t.look.dots for t in rest)
+    look = replace(worst, cleared=cleared, attention=attention, dots=dots)
     return [*kept, TileView(f"+{len(rest)}", look, tuple(a for t in rest for a in t.alerts))]
 
 
-def _tile(x: float, y: float, view: TileView, theme: Theme) -> str:
-    return tile(x, y, view.label, view.look, theme, view.alerts)
+def by_severity(tiles: list[TileView]) -> list[TileView]:
+    """Lit tiles first, worst first (unacknowledged before acknowledged, active before
+    cleared), then dark ones; alerts.yaml order otherwise (a stable sort)."""
+
+    def key(t: TileView) -> tuple[int, bool, bool]:
+        if t.look.status is None:
+            return (1, False, False)
+        return (-1 - _RANK.get(t.look.status, 0), not t.look.attention, t.look.cleared)
+
+    return sorted(tiles, key=key)
+
+
+def _tile(placed: Placed, style: TileStyle, theme: Theme) -> str:
+    view = placed.view
+    return tile(placed.x, placed.y, view.label, view.look, theme, view.alerts, style)
 
 
 def _system_label(view: AlertView, system: str) -> str:
@@ -89,8 +108,9 @@ class Placed:
 
 @dataclass(frozen=True)
 class SystemPlacement:
-    """Where one system goes: its plate's center and label, its tiles, and in the
-    alert panel its frame (in the band, a lead from the plate when its tiles wrap)."""
+    """Where one system goes: its plate's center and label, its tiles (drawn in
+    ``style``), and in the alert panel its frame (in the band, a lead from the
+    plate when its tiles wrap)."""
 
     system: str
     plate: Point
@@ -98,17 +118,22 @@ class SystemPlacement:
     tiles: tuple[Placed, ...]
     frame: Box | None = None
     lead: tuple[Point, ...] = ()
+    style: TileStyle = PANEL_TILE
 
 
 def band_layout(
     box: Box, systems: tuple[str, ...], view: AlertView, state: StateSnapshot
 ) -> list[SystemPlacement]:
-    """Where the band's systems go in ``box``: each system's plate, then its tiles.
+    """Where the band's systems go in ``box``: each system's plate, then its tiles,
+    worst first (``by_severity``).
 
     Each system starts a row while rows remain for the rest; after that, a short
     one shares a row if it fits whole. A long one wraps under its own tiles, a
-    lead from its plate. Systems that find no room are left out."""
-    pitch_x, pitch_y = TILE_WIDTH + BAND_GAP, TILE_HEIGHT + TILE_GAP
+    lead from its plate, but only into rows no later system needs: past that it
+    is ``fit`` (dark tiles give way, lit ones are counted). Systems that find no
+    room are left out."""
+    width = BAND_TILE.width
+    pitch_x, pitch_y = width + BAND_GAP, TILE_HEIGHT + TILE_GAP
     columns = int((box.right - box.left - 2 * RING_OUTSET + BAND_GAP) // pitch_x)
     rows = int((box.bottom - box.top + TILE_GAP) // pitch_y)
     x0 = box.cx - (columns - 1) * pitch_x / 2
@@ -119,18 +144,17 @@ def band_layout(
 
     out = []
     row, column = -1, columns
-    for n, system in enumerate(systems):
-        views = view.tiles(system, state)
-        if not views:
-            continue
-        spare_rows = len(systems) - n <= rows - row - 1
-        if column + 1 + len(views) > columns or spare_rows:
+    shown = [(s, by_severity(found)) for s in systems if (found := view.tiles(s, state))]
+    for n, (system, views) in enumerate(shown):
+        later = len(shown) - n - 1
+        if column + 1 + len(views) > columns or later < rows - row - 1:
             row, column = row + 1, 0
         if row >= rows:
             continue
-        views = fit(views, columns - column - 1 + (rows - row - 1) * (columns - 1))
+        spare = max(rows - row - 1 - later, 0)  # rows below that no later system needs
+        views = fit(views, columns - column - 1 + spare * (columns - 1))
         x, y = at(row, column)
-        x += (TILE_WIDTH - PLATE_WIDTH) / 2 + BAND_GAP - PLATE_GAP  # beside its first tile
+        x += (width - PLATE_WIDTH) / 2 + BAND_GAP - PLATE_GAP  # beside its first tile
         first, start = column, row
         tiles = []
         for v in views:
@@ -140,12 +164,12 @@ def band_layout(
             tiles.append(Placed(*at(row, column), v))
         lead: tuple[Point, ...] = ()
         if row > start:  # wrapped: lead from the plate to the next row
-            end = at(start + 1, first + 1)[0] - TILE_WIDTH / 2 - PLATE_GAP
+            end = at(start + 1, first + 1)[0] - width / 2 - PLATE_GAP
             down = at(start + 1, 0)[1]
             lead = ((x, y + PLATE_HEIGHT / 2), (x, down), (end, down))
         column += 1
         label = _system_label(view, system)
-        out.append(SystemPlacement(system, (x, y), label, tuple(tiles), lead=lead))
+        out.append(SystemPlacement(system, (x, y), label, tuple(tiles), lead=lead, style=BAND_TILE))
     return out
 
 
@@ -160,7 +184,7 @@ def band(
         if placed.lead:
             parts.insert(0, svg.polyline(list(placed.lead), _stroke(theme)))
         parts.append(plate(*placed.plate, placed.label, theme))
-        parts.extend(_tile(t.x, t.y, t.view, theme) for t in placed.tiles)
+        parts.extend(_tile(t, placed.style, theme) for t in placed.tiles)
     return "".join(parts), tuple(p.system for p in placements)
 
 
@@ -212,6 +236,6 @@ def alert_panel(
         for p in placements
         if (f := p.frame) is not None
     ]
-    tiles = [_tile(t.x, t.y, t.view, theme) for p in placements for t in p.tiles]
+    tiles = [_tile(t, p.style, theme) for p in placements for t in p.tiles]
     plates = [plate(*p.plate, p.label, theme) for p in placements]
     return "".join(frames + tiles + plates)

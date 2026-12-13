@@ -368,3 +368,81 @@ class TestTwoWay:
         page.write_text(body.replace("{threshold: 1}", "{when: [{entity: sensor.x, eq: on}]}"))
         with pytest.raises(ConfigError, match=r"a condition can't drive a two-way line"):
             load_page(page, Defs())
+
+
+class TestArrowOption:
+    """``flow: {arrow: false}`` drops the harpoon; ``arrow: {along: f}`` places it."""
+
+    STATE = snapshot_from_ha_states([ha_state("sensor.p", "500"), ha_state("sensor.q", "300")])
+
+    def render(self, flow: FlowSpec, back: bool = False) -> str:
+        bind = {"rate": EntityRef("sensor.p")}
+        if back:
+            bind["rate_back"] = EntityRef("sensor.q")
+        element = LineElement(
+            "l",
+            ((0.0, 0.0), (200.0, 0.0)),
+            bind=bind,
+            flow=flow,
+            readouts=(Readout("rate", along=0.2),),
+        )
+        return render_element(element, self.STATE, LCD)
+
+    def test_off_keeps_the_core_and_readouts(self) -> None:
+        svg = self.render(FlowSpec(arrow=False))
+        assert "<polygon" not in svg and "<line" not in svg  # no head, no shaft
+        assert f'stroke="{LCD.color(ACTIVE)}" stroke-width="4"' in svg  # the core flows
+        assert ">500<" in svg
+        assert self.text_at(svg) == self.text_at(self.render(FlowSpec()))
+
+    def test_off_drops_both_harpoons_of_a_two_way_line(self) -> None:
+        both = self.render(FlowSpec(back="rate_back"), back=True)
+        assert both.count("<polygon") == 2
+        none = self.render(FlowSpec(back="rate_back", arrow=False), back=True)
+        assert "<polygon" not in none
+        assert self.text_at(none) == self.text_at(both)
+
+    def test_along_places_it_and_leaves_readouts_where_they_were(self) -> None:
+        placed = self.render(FlowSpec(along=0.8))
+        assert points(placed)[0] == (175, 9)  # centered at 160, 30 long: tip at 175
+        assert self.text_at(placed) == self.text_at(self.render(FlowSpec()))
+
+    def test_along_never_wraps_a_bend(self) -> None:
+        element = LineElement(
+            "l",
+            ((0.0, 0.0), (100.0, 0.0), (100.0, 100.0)),
+            bind={"rate": EntityRef("sensor.p")},
+            flow=FlowSpec(along=0.49),
+        )
+        tip_x = points(render_element(element, self.STATE, LCD))[0][0]
+        assert tip_x <= 100 - LCD.casing_width / 2  # slid back along the first leg
+
+    @staticmethod
+    def text_at(svg: str) -> list[str]:
+        return re.findall(r'<text x="([-\d.]+)" y="([-\d.]+)"', svg)
+
+
+def test_yaml_arrow_forms(tmp_path: Path) -> None:
+    path = tmp_path / "p.yaml"
+    path.write_text(
+        textwrap.dedent(
+            """\
+            page: p
+            title: P
+            canvas: {width: 400, height: 200}
+            elements:
+              - {id: a, type: line, from: [0, 0], to: [100, 0], flow: {arrow: false, when: []}}
+              - {id: b, type: line, from: [0, 50], to: [100, 50], bind: {rate: sensor.p},
+                 flow: {arrow: {along: 0.8}}}
+              - {id: c, type: line, from: [0, 90], to: [100, 90], bind: {rate: sensor.p},
+                 flow: {arrow: {along: 1.5}}}
+            """
+        )
+    )
+    with pytest.raises(ConfigError) as info:
+        load_page(path)
+    assert [str(i.loc) for i in info.value.issues] == ["elements[2].flow.arrow.along"]
+    path.write_text(path.read_text().rsplit("  - {id: c", 1)[0])
+    lines = {e.id: e for e in load_page(path).elements if isinstance(e, LineElement)}
+    assert lines["a"].flow is not None and not lines["a"].flow.arrow
+    assert lines["b"].flow is not None and lines["b"].flow.along == 0.8

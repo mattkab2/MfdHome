@@ -206,7 +206,7 @@ alerts:
     severity: advisory
     system: HVAC
     message: INDOOR HUMIDITY OUT OF RANGE
-    short: HUMIDITY
+    short: HUMID
     for: 1h
     any:
       - {entity: climate.main, attribute: current_humidity, lt: 25}
@@ -288,7 +288,7 @@ alerts:
     severity: advisory
     system: NET
     message: MESH REPEATER OFFLINE
-    short: REPEATER
+    short: RPTR
     when:
       - {entity: binary_sensor.meshcore_4d5e6f7a8b_online_yard, eq: off}
       - {entity: sensor.meshcore_a1b2c3_node_status, eq: online}

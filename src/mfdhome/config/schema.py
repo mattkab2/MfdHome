@@ -297,6 +297,13 @@ class TagModel(Strict):
     along: Annotated[float, Field(ge=0.0, le=1.0)] = 0.25
 
 
+class ArrowModel(Strict):
+    """Where a line's flow arrow goes: ``along`` its length (0 to 1; default: by
+    its readouts or tag)."""
+
+    along: Annotated[float, Field(ge=0.0, le=1.0)] | None = None
+
+
 class FlowModel(Strict):
     """Flow arrow rule; ``flow: true`` is shorthand for the defaults.
 
@@ -305,7 +312,8 @@ class FlowModel(Strict):
     ``when``-style list) gates flow from a rate: none while it fails, such as
     a feeder with its relay open. On a two-way line (``rate_back`` bound) the
     threshold applies to both directions, and a condition isn't allowed.
-    ``reverse`` flips the direction.
+    ``reverse`` flips the direction. ``arrow: false`` drops the harpoon (the
+    core still shows flow); ``arrow: {along: 0.8}`` places it.
     """
 
     from_: str = Field(default="rate", alias="from")
@@ -314,6 +322,10 @@ class FlowModel(Strict):
     when: list[TermModel] | None = None
     while_: list[TermModel] | None = Field(default=None, alias="while")
     reverse: bool = False
+    arrow: Annotated[
+        ArrowModel | None,
+        BeforeValidator(lambda v: {} if v is True else None if v is False else v),
+    ] = ArrowModel()
 
     @model_validator(mode="after")
     def _rate_or_condition(self) -> Self:
@@ -535,6 +547,14 @@ class StaleGroupModel(Strict):
     entities: list[EntityId] = Field(min_length=1)
 
 
+class StyleModel(Strict):
+    """House-wide drawing choices: junction dots (``dot`` or ``none``) and the
+    severity dots on alert tiles."""
+
+    junctions: Literal["dot", "none"] = "dot"
+    severity_dots: bool = True
+
+
 class StaleModel(Strict):
     """How long entities may go unreported before their data counts as stale."""
 
@@ -563,8 +583,9 @@ class AveragingModel(Strict):
 class DefsModel(Strict):
     """Shared definitions: thresholds, state maps, conditions, staleness limits,
     averaging overrides and zero bridging (entity -> how long a 0 after a non-zero
-    reading counts as that reading)."""
+    reading counts as that reading) and the house's drawing ``style``."""
 
+    style: StyleModel | None = None
     stale_after: StaleModel | None = None
     averaging: AveragingModel | None = None
     bridge_zero: dict[EntityId, Duration] | None = None
@@ -580,9 +601,9 @@ class SystemModel(Strict):
 
 
 class LevelModel(ExprModel):
-    """One of an alert's levels: a caution or warning while its condition holds."""
+    """One of an alert's levels: a severity while its condition holds."""
 
-    severity: Literal["caution", "warning"]
+    severity: Literal["advisory", "caution", "warning"]
     message: str | None = None
     short: str | None = None
 

@@ -287,7 +287,7 @@ def test_frame_draws_over_lines_unless_told_otherwise(tmp_path: Path) -> None:
 
     def order(elements: str) -> bool:
         svg = render_page(load_page(page(tmp_path, elements)), {}, LCD, Target("t", 1000, 600))
-        return svg.index('<g id="duct">') < svg.index('<g id="array">')
+        return svg.index('<g id="duct"') < svg.index('<g id="array">')
 
     assert order(crossing)  # the line passes under the frame
     assert not order(crossing.replace("  type: group\n", "  type: group\n  over_lines: false\n"))

@@ -230,10 +230,18 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   black background; the LCD theme uses Gruvbox `bg0_h`.
 - **Alerts live in `alerts.yaml`** (systems + alerts), using the same condition
   format as status rules but entity references only.
-- **Annunciator tiles have a fixed size** (96 x 48, 0.11) and are positioned
+- **Annunciator tiles have a fixed size** (108 x 48, 0.13) and are positioned
   manually or with `tile_grid`. Manual placement must always remain possible.
-- **Every alert is a tile** reading its `short` label (at most 8
-  characters, checked at load), grouped under a **system plate**: a
+  Alert tiles carry **severity dots** down the left (one to three: the
+  highest severity the alert can reach, filled up to the one shown; dark in
+  the dim color) and a cleared tile reads **CLR rotated in a right-hand
+  column**; system tiles have no dots. Labels are centered, **7 characters
+  a line**, an alert without `each` wrapping at a space onto a second line
+  (checked at load). The alert panel's, the band's and system tiles each
+  have a `TileStyle` (width, dots, CLR column or corner): they match today,
+  kept apart so the band can go back to 96-wide plain tiles in one line.
+- **Every alert is a tile** reading its `short` label, grouped under a
+  **system plate**: a
   soft-key-sized chamfered plate naming the system in the theme's plate
   color (`#444` on `eink_gray`, fg4 on the LCD), with no status of its own.
   Dark alerts are shown (what's monitored). The `alert_panel` element (the
@@ -247,13 +255,17 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   (`leak.bsm`: own latch, one ACK each, own log rows), sharing one tile:
   dark it reads the alert's `short`, lit it becomes a tile per lit instance
   (`LEAK BSM`; on two lines, `LEAK` over `BSM`, for every instance when any
-  instance's label, level shorts included, is over 8 characters). The
+  instance's label, level shorts included, is over 7 characters). The
   runtime knows nothing of instances.
 - **Severity lives on the board** (0.6): an alert is raised at a level
-  (`levels`: a caution and/or a warning condition; `escalate: 30m` makes a
-  caution a warning once active that long). Rising escalates: a new ACK and
-  an ESCALATED event; the highest severity shows until acknowledged, then
-  it follows its level down silently. Advisories never escalate. `for:`
+  (`levels`: one condition per severity; `escalate: 30m` shows an advisory
+  or caution one step up once active that long). Rising escalates: a new
+  ACK and an ESCALATED event; the highest severity shows until
+  acknowledged, then it follows its level down silently. **Advisories may
+  escalate** (0.13, reversing 0.6): one alert follows one thing from
+  information to attention (radon above 2.7, a caution at 4); while it
+  shows an advisory it behaves as one (no ACK, START/END). A warning
+  never escalates. `for:`
   holds every change, escalation included. States and history events store
   a severity only where it differs from the definition's; every reader goes
   through `mfd.alerts.shown`. `clear:` keeps an active alert raised until it
@@ -366,7 +378,11 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   keeps the top, the bottom strip moves to the display's bottom, and an
   annunciator band fills the space between: the alerts of the page's own
   systems (`annunciator:` in the page, most relevant first), a plate and
-  its tiles per row (nine slots 14 apart; two rows on the E1003).
+  its tiles per row (eight slots 14 apart; two rows on the E1003). **The
+  band sorts** each system's tiles (lit first, worst first; dark in
+  alerts.yaml order), unlike the alert panel's fixed order; a long system
+  wraps only into rows no later system needs, so dark tiles give way and
+  lit ones are counted (`+N`), never a later system's row.
   `eink_gray` is `eink_mono` with structure and no data in dark gray and dim
   in light gray, for 4- and 16-gray panels.
 - **Averaging for slow displays:** a display's `average` window (panels:
@@ -467,9 +483,12 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
    friend-ready docs (new-house guide, starter config, standalone image,
    time of day, docs/releasing.md; tests/test_docs.py fails when a schema
    key, symbol or channel is missing from page-schema.md), 0.10 house
-   pages, 0.11 resilient startup; next 0.12 house data (`bridge_zero`,
+   pages, 0.11 resilient startup, 0.12 house data (`bridge_zero`,
    statistics values, `older_than`, fraction thresholds, offline render at
-   the dump's time), 0.13 simulation and demo, 0.14 customization (glyphs,
+   the dump's time); next 0.13 house feedback (junction dots off, flow
+   arrows off or placed per line, advisories escalate, severity dots
+   and a CLR column on 108 x 48 tiles, a sorted band), 0.14 simulation
+   and demo, 0.15 customization (glyphs,
    `mirror` everywhere, port offsets, `style:`). 1.0 = friends can install
    and test it; config formats may still break. Time of day stays in Home
    Assistant (Schedule helpers).

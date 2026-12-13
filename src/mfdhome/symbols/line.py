@@ -65,11 +65,15 @@ class LineParts:
     """A rendered line, split into layers.
 
     ``casing`` (the outer strokes of cased lines) is drawn beneath every
-    line's ``body``, so hollow pipes merge cleanly where they meet.
-    ``half_width`` is half the drawn width, for placing labels clear of it.
+    line's ``bore`` (the hollow, or a warning's hatching), and every bore
+    beneath every line's ``body`` (core, plain stroke, arrows), so pipes merge
+    cleanly where they meet: no wall end crosses an open bore, and no blank
+    bore cuts into a flowing core. ``half_width`` is half the drawn width, for
+    placing labels clear of it.
     """
 
     casing: str
+    bore: str
     body: str
     half_width: float
 
@@ -134,6 +138,13 @@ def _arrow_spot(
                 return (ax + dx * u, ay + dy * u), (dx, dy)
     a, b = max(segments, key=lambda s: math.dist(*s), default=(pts[0], pts[-1]))
     return point_along((a, b), 0.5)
+
+
+def arrow_center(pts: Sequence[Point], at: float | None, half: float) -> Point:
+    """The center, on the line, of the flow arrow beside a line ``2 * half`` wide
+    placed at ``at`` (see ``_arrow_spot``)."""
+    width = max(2 * half, ARROW_MIN_WIDTH)
+    return _arrow_spot(pts, at, width * ARROW_LENGTH, half + width * ARROW_GAP)[0]
 
 
 def _arrow(
@@ -214,6 +225,18 @@ def _pattern(status: Status, theme: Theme, width: float) -> dict[str, svg.AttrVa
         dash, gap = (width * k for k in PLAIN_CAUTION_DASH)
         return {"stroke-dasharray": f"{svg.fmt(dash)} {svg.fmt(gap)}"}
     return {}
+
+
+def _reach(pts: Sequence[Point], ends: tuple[bool, bool], by: float) -> list[Point]:
+    """``pts`` with the ends flagged in ``ends`` (first, last) carried ``by`` further
+    along their segment, like a square cap there only."""
+    out = list(pts)
+    for flagged, end, inner in ((ends[0], 0, 1), (ends[1], -1, -2)):
+        (ex, ey), (ix, iy) = out[end], out[inner]
+        length = math.dist((ex, ey), (ix, iy))
+        if flagged and length > 0:
+            out[end] = (ex + (ex - ix) / length * by, ey + (ey - iy) / length * by)
+    return out
 
 
 def _offset(pts: Sequence[Point], distance: float) -> list[Point]:
@@ -311,6 +334,8 @@ def line(
     arrow_at: float | None = None,
     arrow_avoid: Point | None = None,
     back: Flow | None = None,
+    joined: tuple[bool, bool] = (False, False),
+    arrows: bool = True,
 ) -> LineParts:
     """Render a line.
 
@@ -328,12 +353,15 @@ def line(
     (default: the middle of the longest segment) on the side away from
     ``arrow_avoid`` (see ``_arrow``). ``back``
     (a two-way line's other direction) draws a second harpoon level with it on
-    the other side; the core is solid while either flows.
+    the other side; the core is solid while either flows. ``arrows`` off
+    draws no harpoons (the core still shows flow). ``joined`` flags ends
+    (first, last) that meet other lines at a node: a core runs half its
+    width past them, so cores meeting at a corner leave no notch.
     ``line_id`` keeps hatch pattern ids unique on the page. ``half_width``
     includes a wave's amplitude, so arrows and labels clear its crests.
     """
     if len(pts) < 2:
-        return LineParts("", "", 0.0)
+        return LineParts("", "", "", 0.0)
     color = theme.color(status)
     runs = _wave_runs(pts) if draw is LineDraw.WAVY else [list(s) for s in pairwise(pts)]
     path = [runs[0][0], *(p for run in runs for p in run[1:])]
@@ -346,18 +374,20 @@ def line(
         else:
             shell = _polyline(path, {"stroke": color, "stroke-width": outer})
         hollow = max(outer - 2 * theme.casing_wall, MIN_HOLLOW)
+        parts: list[str] = []
         if status is Status.WARNING:
-            parts = _hatch(line_id, runs, hollow, color, theme)
+            bore = "".join(_hatch(line_id, runs, hollow, color, theme))
         else:
-            parts = [_polyline(path, {"stroke": theme.background, "stroke-width": hollow})]
+            bore = _polyline(path, {"stroke": theme.background, "stroke-width": hollow})
             core = hollow - 2 * theme.core_inset
+            core_path = _reach(path, joined, core / 2)
             if core > 0 and status is Status.CAUTION:
                 # Dashed core: caution, whether or not anything flows (the arrow
                 # shows flow). Dashes scale with the pipe so they stay legible.
                 dash, gap = (outer * k for k in CAUTION_DASH)
                 parts.append(
                     _polyline(
-                        path,
+                        core_path,
                         {
                             "stroke": color,
                             "stroke-width": core,
@@ -367,19 +397,19 @@ def line(
                 )
             elif core > 0 and (flow is not None or back is not None):
                 # Solid core: something is flowing. A blank pipe means no flow.
-                parts.append(_polyline(path, {"stroke": color, "stroke-width": core}))
+                parts.append(_polyline(core_path, {"stroke": color, "stroke-width": core}))
         half = outer / 2 + swing
     else:
         width = theme.line_width
-        shell = ""
+        shell = bore = ""
         attrs = {"stroke": color, "stroke-width": width, **_pattern(status, theme, width)}
         parts = [_polyline(path, attrs)]
         half = width / 2 + swing
-    if flow is not None:
+    if flow is not None and arrows:
         parts.append(_arrow(pts, flow, half, color, arrow_at, arrow_avoid))
-    if back is not None:
+    if back is not None and arrows:
         parts.append(_arrow(pts, back, half, color, arrow_at, arrow_avoid, opposite=True))
-    return LineParts(shell, "".join(parts), half)
+    return LineParts(shell, bore, "".join(parts), half)
 
 
 def arrow_reach(half: float) -> float:

@@ -48,16 +48,25 @@ class TestFit:
         assert more.look == TileLook(Status.WARNING, attention=True)  # worst, and unacknowledged
         assert fit(tiles, 0) == []
 
+    def test_a_count_is_cleared_only_when_all_its_worst_are(self) -> None:
+        def cleared(label: str, status: Status) -> TileView:
+            return TileView(label, TileLook(status, cleared=True), (label,))
+
+        tiles = [lit("a", Status.ACTIVE), cleared("b", Status.CAUTION), lit("c", Status.CAUTION)]
+        assert not fit(tiles, 2)[1].look.cleared  # c is still active
+        tiles[2] = cleared("c", Status.CAUTION)
+        assert fit(tiles, 2)[1].look.cleared
+
 
 def test_tiles_show_each_alert_in_order() -> None:
     tiles = view(MIXED).tiles("LEAK", fixture_state("status_mixed"))
     assert [(t.label, t.look) for t in tiles] == [
-        ("LEAK", TileLook(Status.WARNING, cleared=True, attention=True)),  # latched
+        ("LEAK", TileLook(Status.WARNING, cleared=True, attention=True, dots=3, filled=3)),
     ]
     no_data = view(MIXED).tiles("FIRE", {})
     assert [(t.label, t.look) for t in no_data] == [
-        ("SMOKE", TileLook(None, unavailable=True)),  # nothing it reads has data
-        ("OFFLINE", TileLook(None, unavailable=True)),
+        ("SMOKE", TileLook(None, unavailable=True, dots=3)),  # nothing it reads has data
+        ("OFFLINE", TileLook(None, unavailable=True, dots=2)),
     ]
 
 

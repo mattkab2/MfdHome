@@ -32,7 +32,7 @@ argument or `MFD_CONFIG`. Start one from `examples/starter/`:
 
 | Command | What it does |
 |---|---|
-| `mfdhome check CONFIG` | Validates the config and reports every problem with file and line. |
+| `mfdhome check CONFIG` | Validates the config and reports every problem with file and line. Also warns (without failing) about flow arrows hidden under a group's frame. |
 | `mfdhome check CONFIG --ha` | Also lists every bound entity that doesn't exist in Home Assistant, with where it's used. |
 | `mfdhome check CONFIG --states FILE` | The same, against a saved states dump instead of a live HA. |
 | `mfdhome dump-states -o states.json --scrub` | Saves HA's current states as a fixture. `--scrub` keeps only the attributes pages read (units, device and state classes, thermostat and water heater temperatures, setpoints and action, positions), drops names, and drops people and location domains. `--config DIR` also stores the statistics that config reads (`stat`, `window`). |

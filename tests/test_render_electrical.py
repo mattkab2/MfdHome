@@ -86,7 +86,6 @@ def test_backup_feed_is_blank_when_islanded() -> None:
     """No grid power through the open ATS: a hollow pipe, no core, no arrow."""
     page = config_page("electrical")
     islanded = render_page(page, fixture_state("electrical_islanded"), LCD, TABLET)
-    feed = _group(islanded, "backup_feed")
-    assert feed.count("<polyline") == 1 and "<polygon" not in feed
+    assert '<g id="backup_feed"/>' in islanded  # hollow (in the bores) only
     normal = render_page(page, fixture_state("electrical_normal"), LCD, TABLET)
-    assert _group(normal, "backup_feed").count("<polyline") == 2  # hollow + core
+    assert _group(normal, "backup_feed").count("<polyline") == 1  # core

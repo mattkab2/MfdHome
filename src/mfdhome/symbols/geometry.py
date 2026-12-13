@@ -14,7 +14,7 @@ from mfdhome.model.page import (
     TileElement,
 )
 from mfdhome.symbols.registry import get_symbol
-from mfdhome.symbols.tile import tile_box
+from mfdhome.symbols.tile import SYSTEM_TILE, tile_box
 
 
 def element_box(element: Element) -> Box | None:
@@ -23,7 +23,7 @@ def element_box(element: Element) -> Box | None:
         case SymbolElement():
             return get_symbol(element.type).bounds(element.at, element.orientation, element.params)
         case TileElement():
-            return tile_box(*element.at)
+            return tile_box(*element.at, SYSTEM_TILE)
         case NodeElement():
             return Box.point(*element.at)
         case GroupElement() | EnclosureElement():

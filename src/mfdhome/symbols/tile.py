@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 
 from mfdhome.layout.anchors import Box
 from mfdhome.model.binding import Status
@@ -12,7 +13,7 @@ from mfdhome.symbols import svg
 from mfdhome.symbols.style import dotted, font, text_at
 from mfdhome.themes.theme import AttentionKind, Theme, TileFill
 
-TILE_WIDTH = 96.0
+#: Every tile's height (band rows and the displays that fit a band depend on it).
 TILE_HEIGHT = 48.0
 #: The e-paper attention ring's distance outside a tile; tiles sit at least 14
 #: apart, so neighbors' rings stay at least 4 apart.
@@ -20,13 +21,17 @@ RING_OUTSET = 5.0
 BANNER_HEIGHT = 40.0
 #: Width of the "as of" stamp at the right end of the banner's space.
 STAMP_WIDTH = 130.0
-#: The longest label line a tile holds (at 16 units in a monospace font); a label
-#: may have two lines (a parameterized alert's short over its instance's).
-TILE_CHARS = 8
+#: The longest label line a tile holds (at 16 units in a monospace font, between
+#: its two side columns); a label may have two lines (see ``tile_lines``).
+TILE_CHARS = 7
 #: Line spacing of a two-line label, relative to the font size.
 TILE_LINE_STEP = 1.05
-#: How far a cleared two-line label moves down, clear of the CLR mark.
-CLEARED_DROP = 5.0
+#: Width of the columns down a tile's left side (severity dots) and right side
+#: (the CLR mark); the label is centered on the tile between them.
+TILE_COLUMN = 19.0
+#: Severity dots: diameter, and spacing between centers (stacked bottom-up).
+DOT_SIZE = 7.0
+DOT_STEP = 12.0
 #: A system plate is a soft key's size, its corners cut by ``PLATE_CHAMFER``.
 PLATE_WIDTH = 100.0
 PLATE_HEIGHT = 40.0
@@ -41,17 +46,51 @@ class TileLook:
 
     ``status`` is the lit color role, or ``None`` for a dark tile. ``cleared``
     means latched but no longer active. ``attention`` means unacknowledged.
+    ``dots`` is how many severity dots it shows (the highest severity its
+    alerts can reach: 1 advisory to 3 warning; 0: none), ``filled`` how many
+    of them are filled (the severity shown; 0 while dark).
     """
 
     status: Status | None
     cleared: bool = False
     attention: bool = False
     unavailable: bool = False
+    dots: int = 0
+    filled: int = 0
 
 
-def tile_box(x: float, y: float) -> Box:
-    """Bounding box of a tile centered at (x, y)."""
-    return Box(x - TILE_WIDTH / 2, y - TILE_HEIGHT / 2, x + TILE_WIDTH / 2, y + TILE_HEIGHT / 2)
+class ClearedMark(StrEnum):
+    """Where a cleared tile's CLR goes: rotated in a column down the right side,
+    or small in the top-right corner (a two-line label moving down clear of it)."""
+
+    COLUMN = "column"
+    CORNER = "corner"
+
+
+@dataclass(frozen=True)
+class TileStyle:
+    """How a kind of tile is drawn: its ``width``, whether it shows severity
+    ``dots`` (when its look has any) and where its CLR mark goes. Alert tiles in
+    the alerts panel and in the band, and system tiles, each have one, so they
+    can be styled apart (they match today)."""
+
+    width: float = 108.0
+    dots: bool = True
+    cleared: ClearedMark = ClearedMark.COLUMN
+
+
+#: The alert panel's tiles (the alerts page), the band's, and system tiles.
+PANEL_TILE = TileStyle()
+BAND_TILE = TileStyle()
+SYSTEM_TILE = TileStyle(dots=False)
+#: How far a cleared two-line label moves down, clear of a corner CLR mark.
+CLEARED_DROP = 5.0
+
+
+def tile_box(x: float, y: float, style: TileStyle = PANEL_TILE) -> Box:
+    """Bounding box of a tile in ``style`` centered at (x, y)."""
+    half = style.width / 2
+    return Box(x - half, y - TILE_HEIGHT / 2, x + half, y + TILE_HEIGHT / 2)
 
 
 def attention_group(
@@ -125,37 +164,91 @@ def panel(
     return parts, text_color
 
 
+def tile_lines(label: str) -> list[str] | None:
+    """The lines a tile draws ``label`` on: as given when split by a newline; one
+    line while it fits (``TILE_CHARS``); else two, split at the space that leaves
+    the longer line shortest. ``None`` when it doesn't fit two lines."""
+    if "\n" in label:
+        lines = label.split("\n")
+    elif len(label) <= TILE_CHARS:
+        lines = [label]
+    else:
+        splits = [[label[:i], label[i + 1 :]] for i, c in enumerate(label) if c == " "]
+        lines = min(splits, key=lambda s: max(map(len, s)), default=[label])
+    fits = len(lines) <= 2 and all(len(line) <= TILE_CHARS for line in lines)
+    return lines if fits else None
+
+
+def _dots(box: Box, look: TileLook, color: str, theme: Theme) -> list[str]:
+    """``look.dots`` severity dots stacked bottom-up in the tile's left column, the
+    lowest ``look.filled`` filled, the rest hollow."""
+    cx = box.left + TILE_COLUMN / 2
+    bottom = box.cy + DOT_STEP * (look.dots - 1) / 2
+    ring = theme.symbol_stroke_width * 0.75
+    out = []
+    for i in range(look.dots):
+        cy = bottom - i * DOT_STEP
+        if i < look.filled:
+            out.append(svg.circle(cx, cy, DOT_SIZE / 2, {"fill": color}))
+        else:
+            attrs: svg.Attrs = {"fill": "none", "stroke": color, "stroke-width": ring}
+            out.append(svg.circle(cx, cy, (DOT_SIZE - ring) / 2, attrs))
+    return out
+
+
+def _cleared_mark(box: Box, style: TileStyle, color: str, theme: Theme) -> str:
+    small = font(theme, theme.font_size * 0.75, color)
+    if style.cleared is ClearedMark.CORNER:
+        attrs: svg.Attrs = {
+            "x": box.right - 6,
+            "y": box.top + 6,
+            "text-anchor": "end",
+            "dominant-baseline": "hanging",
+            **small,
+        }
+        return svg.element("text", attrs, [CLEARED_MARK])
+    cx, cy = box.right - TILE_COLUMN / 2, box.cy
+    attrs = {
+        "x": cx,
+        "y": cy,
+        "text-anchor": "middle",
+        "dominant-baseline": "middle",
+        "transform": f"rotate(-90 {svg.fmt(cx)} {svg.fmt(cy)})",
+        **small,
+    }
+    return svg.element("text", attrs, [CLEARED_MARK])
+
+
 def tile(
-    x: float, y: float, label: str, look: TileLook, theme: Theme, ack: Sequence[str] = ()
+    x: float,
+    y: float,
+    label: str,
+    look: TileLook,
+    theme: Theme,
+    ack: Sequence[str] = (),
+    style: TileStyle = PANEL_TILE,
 ) -> str:
-    """Render an annunciator tile centered at (x, y); its label is at the theme's
-    text size, like the soft keys', so up to ``TILE_CHARS`` characters fit on each of
-    its lines (one, or two split by a newline). A tap on it acknowledges the ``ack``
-    alerts (those it stands for)."""
-    box = tile_box(x, y)
+    """Render an annunciator tile in ``style`` centered at (x, y); its label is at
+    the theme's text size, like the soft keys', centered on the tile, up to
+    ``TILE_CHARS`` characters on each of its lines (see ``tile_lines``). Severity
+    dots fill the left column (dark: in the dim color); a cleared tile's CLR mark
+    goes where the style puts it. A tap on it acknowledges the ``ack`` alerts
+    (those it stands for)."""
+    box = tile_box(x, y, style)
     parts, text_color = panel(box, look, theme, opaque=False, ring=True)
     cleared = look.status is not None and look.cleared
-    lines = label.split("\n")
+    lines = tile_lines(label) or label.split("\n")
     step = theme.font_size * TILE_LINE_STEP
-    first = y - step * (len(lines) - 1) / 2 + (CLEARED_DROP if cleared and len(lines) > 1 else 0)
+    drop = CLEARED_DROP if cleared and len(lines) > 1 and style.cleared is ClearedMark.CORNER else 0
+    first = y - step * (len(lines) - 1) / 2 + drop
     parts.extend(
         text_at(x, first + i * step, line, theme, theme.font_size, text_color)
         for i, line in enumerate(lines)
     )
+    if look.dots and style.dots:
+        parts.extend(_dots(box, look, theme.dim if look.status is None else text_color, theme))
     if cleared:
-        parts.append(
-            svg.element(
-                "text",
-                {
-                    "x": box.right - 6,
-                    "y": box.top + 6,
-                    "text-anchor": "end",
-                    "dominant-baseline": "hanging",
-                    **font(theme, theme.font_size * 0.75, text_color),
-                },
-                [CLEARED_MARK],
-            )
-        )
+        parts.append(_cleared_mark(box, style, text_color, theme))
     return attention_group(parts, look.attention, theme, ack)
 
 

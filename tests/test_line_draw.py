@@ -25,7 +25,7 @@ def polyline_points(svg: str) -> list[list[tuple[float, float]]]:
 def test_cased_by_default_with_the_casing_underneath() -> None:
     svg = render_element(LineElement("l", FLAT), {}, LCD)
     assert svg.startswith('<g data-for="l"><polyline')
-    assert f'stroke-width="{LCD.casing_width:g}"' in svg and '<g id="l">' in svg
+    assert f'stroke-width="{LCD.casing_width:g}"' in svg and '<g id="l"/>' in svg
 
 
 def test_plain_line_is_one_stroke_at_the_theme_width() -> None:
@@ -82,8 +82,8 @@ class TestWavyLine:
         assert len(shell) > 20
         assert f'stroke-width="{LCD.casing_width:g}"' in parts.casing
         # One hatch pattern per segment, each stroking that segment's wave.
-        assert parts.body.count("<pattern") == 2
-        assert parts.body.count('<polyline points="') == 2 and "url(#hatch-w-1)" in parts.body
+        assert parts.bore.count("<pattern") == 2
+        assert parts.bore.count('<polyline points="') == 2 and "url(#hatch-w-1)" in parts.bore
         assert parts.half_width == LCD.casing_width / 2 + WAVE_AMPLITUDE
 
 

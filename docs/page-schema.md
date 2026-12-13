@@ -390,6 +390,19 @@ default readout positions), sliding along the leg if needed so it never wraps
 a bend. A line without readouts gets it in the other half from its tag, or
 at the middle of its longest leg.
 
+Where the harpoon adds nothing (a short run between two pieces of
+equipment) or would sit under a group's frame, `arrow` in `flow` drops or
+places it. The solid core still shows flow, and readouts keep their places:
+
+```yaml
+flow: {when: [{use: main_running}], arrow: false}          # no harpoon (both, on a two-way line)
+flow: {when: [{use: main_running}], arrow: {along: 0.8}}   # centered at 0.8 of the line's length
+```
+
+`along` slides along the leg like the default placement. `mfdhome check`
+warns about a harpoon that falls under the frame of a group drawn over the
+lines.
+
 #### Ports
 
 An endpoint `element.port` attaches the line to an element:
@@ -436,7 +449,13 @@ A connection point that isn't equipment, such as a bus junction:
 
 When three or more lines attach to a node, a junction dot is drawn on top of
 them. When every line meeting there has no data, the dot is a ring in the
-no-data color instead.
+no-data color instead. `style: {junctions: none}` in `defs.yaml` (see
+"Defs") turns the dots off house-wide.
+
+Pipes join cleanly with or without a dot: every line's walls are drawn
+first, then every line's hollow, then cores, so no wall end crosses an open
+pipe and an idle pipe never cuts into a flowing one. A core runs on to the
+node's center, so cores meeting at a corner leave no notch.
 
 ### Text
 
@@ -447,8 +466,10 @@ no-data color instead.
 ### Tiles
 
 A system tile shows one system from `alerts.yaml` (the worst of its alerts;
-the alert panel shows them one by one). Tiles have a fixed
-size (96 x 48, labels up to 8 characters) and are centered at `at`:
+the alert panel shows them one by one). Tiles have a fixed size (108 x 48)
+and are centered at `at`. A label has up to 7 characters a line; a longer
+one wraps at a space onto a second line (`GRID TIE` reads `GRID` over
+`TIE`), and one that still doesn't fit is a load error:
 
 ```yaml
 - {id: grid_tile, type: tile, at: [224, 232], system: GRID, label: GRID TIE}   # label optional
@@ -472,7 +493,7 @@ What a tile shows:
 |---|---|
 | Dark | Nothing lit. |
 | Lit | The worst active or latched severity in the system. Advisories light in the active color. |
-| CLR | Every lit alert at that severity has cleared but is unacknowledged. |
+| CLR | Every lit alert at that severity has cleared but is unacknowledged: CLR reads up the tile's right side. |
 | Attention cue | Shown while a caution or warning is unacknowledged: flash, pulse or ring, depending on the theme. |
 | Unavailable | Dotted: every entity the system's alerts read has no data. |
 
@@ -528,6 +549,16 @@ column while they fit. `at` is the box's top-left corner:
 - A tile is dark while its alert is inactive (dotted when nothing the alert
   reads has data), and lit, cleared (CLR) and cued like a system tile
   otherwise. Plates carry no status.
+- **Severity dots** down an alert tile's left side say how bad it can get:
+  one dot for an advisory, two for a caution, three for a warning, counting
+  its highest level (one step more with `escalate`). Lit, they fill up to
+  the severity shown, so hollow dots above the filled ones mean room to
+  escalate (BATT LO lit as a caution: two of three filled). Dark, they're
+  drawn in the dim color. A `+N` tile shows the worst it counts.
+  `style: {severity_dots: false}` in `defs.yaml` turns them off. System
+  tiles have none.
+- Tiles here keep the order of `alerts.yaml`, lit or not (the band sorts
+  them; see "Taller displays").
 - A group is 46 units tall plus 64 per tile. On a display taller than the
   page, the box reaches down to the bottom strip.
 - **When tiles don't fit** a column, dark tiles give way first, from the
@@ -860,6 +891,10 @@ because of a dead sensor unless it asks about availability.
 ## Defs
 
 ```yaml
+style:                       # house-wide drawing choices
+  junctions: none            # dot (default) | none: no dot where lines meet
+  severity_dots: false       # alert tiles' severity dots (default true)
+
 averaging:                   # house-wide; see "Displays"
   entities: {sensor.battery_soc: false}
 
@@ -903,6 +938,10 @@ group with a reading of the same device that changes on nearly every poll
 (power): the group shares its latest report from an available member. An
 entity has one limit: in `entities` or in one group.
 
+`style` holds drawing choices for the whole house, so it goes in
+`defs.yaml` only. `junctions` is about nodes (see "Nodes");
+`severity_dots` about alert tiles (see "Tiles").
+
 `bridge_zero` is for integrations that poll faster than a device refreshes
 its counters (a switch port's rate reading 0 on every other poll, so the
 live view flickers and averages read half). A reading of exactly 0 within
@@ -924,7 +963,8 @@ it.
 
 `alerts.yaml` declares the house's systems and the alerts grouped under them.
 Each alert is a tile, headed by its system's plate on the alert panel and in
-the band; tiles keep the order of the file:
+the band. On the alert panel tiles keep the order of the file; the band
+puts lit ones first:
 
 ```yaml
 systems:
@@ -936,7 +976,7 @@ alerts:
     severity: warning          # advisory | caution | warning
     system: GRID
     message: GRID POWER LOST   # the banner and the log
-    short: LOST                # the tile (at most 8 characters; default: message)
+    short: LOST                # the tile (7 characters a line; default: message)
     when: [{use: grid_lost}]   # same any/when forms as status rules
   - id: exporting
     severity: advisory
@@ -969,8 +1009,9 @@ alerts:
 - One acknowledgement covers the whole house.
 - `system` must be declared under `systems`.
 - **Tiles:** an alert's tile reads its `short` label, or its message if that
-  fits (8 characters); a longer label is a load error (`HIGH` → `HI`, `LOW`
-  → `LO` usually make it fit). The system plate
+  fits: up to 7 characters a line, wrapping at a space onto a second line
+  (`GRID DIS` reads `GRID` over `DIS`, `BATT LO` stays on one). A longer
+  label is a load error (`HIGH` → `HI`, `LOW` → `LO` usually make it fit). The system plate
   names the system, so the label needn't: `LOST` under GRID. Keep a system to
   about seven alerts so it fits a column of the alert panel.
 - While any caution or warning is unacknowledged, an annunciator banner naming
@@ -1013,10 +1054,10 @@ the first.
   (`leak.bsm`), with the alert's severity, hold time and life safety: it is
   raised, latched, acknowledged (one ACK each) and logged on its own.
 - `name` (default: `short`) ends the instance's message; `short` ends its
-  tile label: `PRESS LO` on one line while every instance's label fits (8
-  characters, level `short`s included), otherwise on two lines for all of
-  them, the alert's `short` over the instance's (`LEAK KTCH` is 9, so every
-  LEAK tile has two). Each line must fit (8 characters).
+  tile label: on one line while every instance's label fits (7 characters,
+  level `short`s included: `AC LO`), otherwise on two lines for all of them,
+  the alert's `short` over the instance's (`LEAK BSM` and `PRESS LO` are 8,
+  so those tiles have two). Each line must fit (7 characters).
 - Give the condition on the alert (instances with an `entity`) or on each
   instance, not both. Inside the alert's condition, items with no `entity`,
   `channel` or `use` test the instance's entity; a YAML anchor (`&sensors`,
@@ -1047,9 +1088,8 @@ disconnected.
 ### Levels
 
 `levels` replaces `severity` and the condition: the alert is raised at the
-highest level whose condition holds. Levels are cautions or warnings (an
-advisory never escalates), one per severity; each may have its own `message`
-and `short`.
+highest level whose condition holds. Levels may be advisories, cautions
+or warnings, one per severity; each may have its own `message` and `short`.
 
 ```yaml
 - id: battery
@@ -1070,8 +1110,37 @@ and `short`.
 | Its level falls, acknowledged | It follows its level down, silently |
 | It clears, unacknowledged | It latches at the highest severity reached |
 
-A caution can also escalate with time: `escalate: 30m` makes it a warning
-once it has been active that long (from when it was raised).
+An alert can start as an advisory and rise, following one thing from
+information to attention instead of two alerts with separate bands:
+
+```yaml
+- id: radon
+  system: AQI
+  message: RADON ELEVATED
+  short: RADON
+  levels:
+    - {severity: advisory, when: [{entity: sensor.radon_1y, gt: 2.7}]}
+    - {severity: caution, message: RADON HIGH, short: RADON HI,
+       when: [{entity: sensor.radon_1y, ge: 4}]}
+```
+
+While it shows an advisory it behaves as one: no acknowledgement, no
+banner, START and END in the log. Once it rises it needs acknowledging,
+latches at the highest severity reached, and once acknowledged follows its
+level down silently (back at advisory, its end reads END). An alert that
+never rises above advisory behaves exactly as an advisory always has.
+
+An advisory or a caution can also escalate with time: `escalate: 30m`
+shows it one severity above its lowest level (an advisory as a caution, a
+caution as a warning) once it has been active that long (from when it was
+raised). A warning can't escalate.
+
+```yaml
+- id: door_open
+  severity: advisory
+  escalate: 2h               # a caution once open that long
+  ...
+```
 
 `for:` holds every change, escalation included: a reading hovering at a
 level's limit doesn't escalate over and over. Parameterized alerts take
@@ -1087,7 +1156,7 @@ never negative; `escalate` is longer than 0.
 |---|---|
 | `for:` + `levels` | The hold delays every change: raising, escalating to a higher level, following a level down |
 | `for:` + `escalate` | The `escalate` clock starts at the raise (after its hold); the escalation then waits out another hold. `for: 30m`, `escalate: 2h`: a warning 3 h after the condition began |
-| `escalate` + `levels` | The caution level escalates with time even while only the caution condition holds |
+| `escalate` + `levels` | Escalates one step above the lowest level, with time, even while only the lowest level's condition holds; a higher level that holds still wins |
 | `clear:` + its condition | The condition wins: the alert clears once its condition stops holding *and* `clear` holds |
 | `clear:` + `levels` | Held only by `clear`, the alert sits at its lowest level (an unacknowledged peak still shows) |
 | `requires` + `for:` | A link going down discards a hold in progress; it starts afresh once the link is back |
@@ -1095,8 +1164,8 @@ never negative; `escalate` is longer than 0.
 | Overlapping levels | The highest holding level wins; write each level's condition for its own severity (nothing can check that a warning limit is beyond the caution one) |
 
 Load errors: `severity` with `levels` (or neither); two levels of one
-severity; an advisory level; `escalate` on anything but a caution; an
-unknown link in `requires`; a condition on both the alert and an instance.
+severity; `escalate` on a warning (or on `levels` whose lowest is a
+warning); an unknown link in `requires`; a condition on both the alert and an instance.
 
 ### Logged state changes
 
@@ -1139,7 +1208,9 @@ An element colored by time does it through such an alert:
 
 A **warning** is a hazard to people or property happening now. A **caution**
 needs attention soon or means something isn't as it should be. An
-**advisory** is information that clears itself. Every alert on a sensor that
+**advisory** is information that clears itself; with `levels` or
+`escalate` it can rise to a caution when the same thing gets worse or lasts
+(see "Levels"). Every alert on a sensor that
 can bounce gets a `for:` hold time. Status (what a symbol shows now) is kept
 separate from alerts (what latches and needs acknowledging). On security and
 life-safety systems a sensor that stops reporting is a caution, not just gray.
@@ -1188,11 +1259,16 @@ displays:
 proportionally taller (a 4:3 e-paper panel), the canvas grows to the
 display's shape: the page keeps the top, the bottom strip (banner, keys,
 stamp) moves to the display's bottom, and the band between holds the
-alerts of the page's `annunciator` systems, in rows of nine slots 14 apart
-(two rows on the E1003): each system's plate, then its tiles. Each system gets its own
-row while rows remain for the rest; after that, a short one shares a row if
-it fits whole, and a long one wraps under its own tiles, a line leading from
-its plate. A page without `annunciator` (the alerts page, the log) has no
+alerts of the page's `annunciator` systems, in rows of eight slots 14 apart
+(two rows on the E1003): each system's plate, then its tiles. Unlike the
+alert panel's fixed order, the band sorts each system's tiles: lit ones
+first, worst first (unacknowledged before acknowledged, active before
+cleared), then dark ones in the order of `alerts.yaml`. Each system gets
+its own row while rows remain for the rest; after that, a short one shares
+a row if it fits whole. A long one wraps under its own tiles, a line leading
+from its plate, but only into rows no later system needs; past that, dark
+tiles give way from the end (put the least telling last in `alerts.yaml`)
+and lit ones that don't fit are counted on a `+N` tile. A page without `annunciator` (the alerts page, the log) has no
 band. A display that's only slightly taller (less than a tile row's worth),
 or wider, shows the page centered with margins.
 

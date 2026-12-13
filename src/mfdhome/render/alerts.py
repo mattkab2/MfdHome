@@ -70,6 +70,7 @@ class AlertView:
     the zone log times are shown in (``None``: the machine's local time). ``now`` is
     the time the view is of, supplied by the caller: status rules judge age
     conditions (``older_than``) at it (``None``: they don't hold).
+    ``severity_dots`` gives tiles their severity dots (the house's ``style``).
     """
 
     alerts: tuple[AlertDef, ...] = ()
@@ -80,6 +81,7 @@ class AlertView:
     log_page: int = 0
     tz: tzinfo | None = UTC
     now: datetime | None = None
+    severity_dots: bool = True
 
     def phase(self, alert_id: str) -> Phase:
         """Current phase of an alert."""
@@ -120,18 +122,31 @@ class AlertView:
             if lit:
                 views.extend(self._lit(a) for a in lit)
             else:
-                look = TileLook(None, unavailable=_no_data(members, state))
+                dots = self.dots(members)
+                look = TileLook(None, unavailable=_no_data(members, state), dots=dots)
                 views.append(TileView(members[0].shared.label, look, tuple(a.id for a in members)))
         return views
 
+    def dots(self, alerts: Iterable[AlertDef], shown: Severity | None = None) -> int:
+        """How many severity dots a tile for ``alerts`` shows: the highest severity
+        they can reach (1 advisory to 3 warning), or 0 without severity dots."""
+        reach = [a.reach.rank + 1 for a in alerts]
+        if not self.severity_dots or not reach:
+            return 0
+        return max(*reach, shown.rank + 1 if shown else 0)
+
     def _lit(self, alert: AlertDef) -> TileView:
         phase = self.phase(alert.id)
+        severity = self.severity(alert)
+        dots = self.dots([alert], severity)
         look = TileLook(
-            SEVERITY_STATUS[self.severity(alert)],
+            SEVERITY_STATUS[severity],
             cleared=phase is Phase.CLEARED_UNACKED,
             attention=phase.unacknowledged and self._needs_ack(alert),
+            dots=dots,
+            filled=dots and severity.rank + 1,
         )
-        return TileView(alert.label_at(self.severity(alert)), look, (alert.id,))
+        return TileView(alert.label_at(severity), look, (alert.id,))
 
     def active_status(self, systems: tuple[str, ...], alerts: tuple[str, ...]) -> Status | None:
         """Worst *active* caution/warning among the given systems and alert ids."""
