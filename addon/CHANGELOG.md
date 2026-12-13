@@ -7,7 +7,7 @@
   so a dump's timestamps (a sensor's `last_seen`) aren't judged against
   today. With `--freeze` that is now.
 
-## 0.14.1 (unreleased)
+## 0.14.1
 
 - **Demo:** `mfdhome serve --demo` serves the example house with a demo
   page (`/demo`): buttons for three narrated stories and quick events
