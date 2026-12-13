@@ -199,11 +199,16 @@ plain, most of all on monochrome e-paper. Settled with mocks (2026-12-12).
   page-schema.md; snapshot tests per theme for dark, lit, escalatable,
   cleared, two-line and `+N` tiles.
 
-**Open, resolve before releasing 0.13: the annunciator band.** Its tiles
-share this look today. At 108 wide the band fits 8 slots instead of 9 in
-1000 units; the other choice is band tiles kept at 96 wide with no dots
-(and CLR where it is now, at the 7-character limit). Mock both on the
-E1003's two band rows before deciding.
+**The annunciator band (settled 2026-12-12, with mocks on the E1003):**
+band tiles share this look, 8 slots a row. The band sorts each system's
+tiles (lit first, worst first; dark ones in `alerts.yaml` order), unlike
+the alert panel's fixed order, and a long system wraps only into rows no
+later system needs: past that, dark tiles give way and lit ones are
+counted on `+N`. At 8 slots the house's HVAC system (8 alerts) had pushed
+AQI out of its page's band. Band, panel and system tiles each keep a
+`TileStyle`, so the band can go back to 96-wide tiles without dots in one
+line. System tiles get no dots. A `+N` tile reads CLR only when every
+alert it counts at its severity has cleared.
 
 ## 0.14 Simulation and demo
 

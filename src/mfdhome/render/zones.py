@@ -17,7 +17,7 @@ from mfdhome.model.state import StateSnapshot
 from mfdhome.render.alerts import AlertView
 from mfdhome.render.annunciator import SystemPlacement, alert_panel_layout, band_layout
 from mfdhome.render.page import band_box, banner_area, canvas_height
-from mfdhome.symbols.tile import RING_OUTSET, tile_box
+from mfdhome.symbols.tile import RING_OUTSET, SYSTEM_TILE, TileStyle, tile_box
 from mfdhome.themes.target import Target
 
 
@@ -57,9 +57,9 @@ class TouchMap:
         )
 
 
-def _tile_zone(x: float, y: float, alerts: tuple[str, ...]) -> TouchZone:
-    """A tile's zone: the tile out to its attention ring."""
-    box = tile_box(x, y)
+def _tile_zone(x: float, y: float, alerts: tuple[str, ...], style: TileStyle) -> TouchZone:
+    """A tile's zone: the tile (in ``style``) out to its attention ring."""
+    box = tile_box(x, y, style)
     pad = RING_OUTSET
     return TouchZone(Box(box.left - pad, box.top - pad, box.right + pad, box.bottom + pad), alerts)
 
@@ -74,7 +74,7 @@ def _walk(elements: Sequence[Element]) -> Iterator[Element]:
 def _placed(placements: list[SystemPlacement]) -> Iterator[TouchZone]:
     for placement in placements:
         for t in placement.tiles:
-            yield _tile_zone(t.x, t.y, t.view.alerts)
+            yield _tile_zone(t.x, t.y, t.view.alerts, placement.style)
 
 
 def touch_map(
@@ -95,7 +95,7 @@ def touch_map(
     for element in _walk(page.elements):
         if isinstance(element, TileElement):
             ids = tuple(a.id for a in alerts.in_system(element.system))
-            zones.append(_tile_zone(*element.at, ids))
+            zones.append(_tile_zone(*element.at, ids, SYSTEM_TILE))
         elif isinstance(element, AlertPanelElement):
             shown.extend(element.systems)
             zones.extend(_placed(alert_panel_layout(element, alerts, state, height - page.height)))

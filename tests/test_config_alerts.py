@@ -86,14 +86,17 @@ def test_alert_errors(tmp_path: Path) -> None:
              when: [{entity: sensor.x, eq: 1}]}
           - {id: d, severity: severe, system: GRID, message: D, when: []}
           - {id: e, severity: caution, system: GRID, message: GRID POWER LOST, when: []}
-          - {id: f, severity: caution, system: GRID, message: E, short: TWELVE CHARS,
+          - {id: f, severity: caution, system: GRID, message: E, short: THIRTEEN CHARS,
              when: []}
         """,
     )
     msgs = errors(path)
-    too_long = "is too long ({} characters, at most 8): give a shorter 'short'"
-    assert f"10: alerts[4].message: tile label 'GRID POWER LOST' {too_long.format(15)}" in msgs
-    assert f"11: alerts[5].short: tile label 'TWELVE CHARS' {too_long.format(12)}" in msgs
+    too_long = (
+        "doesn't fit a tile (at most 7 characters a line, two lines split at a space):"
+        " give a shorter 'short'"
+    )
+    assert f"10: alerts[4].message: tile label 'GRID POWER LOST' {too_long}" in msgs
+    assert f"11: alerts[5].short: tile label 'THIRTEEN CHARS' {too_long}" in msgs
     assert "4: alerts[0].when[0].channel: alerts have no channels; use 'entity'" in msgs
     assert "5: alerts[1].id: duplicate alert id 'a'" in msgs
     assert "5: alerts[1].system: unknown system 'HVAC'; expected: GRID" in msgs
@@ -155,10 +158,10 @@ def test_tiles_grid_and_alert_status(tmp_path: Path) -> None:
     page = load_page(path, defs, alerts)
     grid, solo, feed = page.elements
     assert isinstance(grid, GroupElement)  # tile_grid is a frameless, unpadded group
-    assert grid.frame is Frame.NONE and grid.size == (96, 106)
+    assert grid.frame is Frame.NONE and grid.size == (108, 106)
     assert grid.items == (
-        TileElement("ann.GRID", (68, 54), "GRID"),
-        TileElement("ann.BATT", (68, 112), "BATT"),
+        TileElement("ann.GRID", (74, 54), "GRID"),
+        TileElement("ann.BATT", (74, 112), "BATT"),
     )
     assert solo == TileElement("solo", (500, 300), "BATT", "BATT SYS")
     assert isinstance(feed, LineElement)
@@ -174,7 +177,7 @@ def test_tile_reference_errors(tmp_path: Path) -> None:
         """\
         - {id: ann, type: tile_grid, at: [0, 0], columns: 0, tiles: [GRID]}
         - {id: ann2, type: tile_grid, at: [0, 0], columns: 2, tiles: [GRID, HVAC]}
-        - {id: t, type: tile, at: [0, 0], system: WX, label: TOO LONG!}
+        - {id: t, type: tile, at: [0, 0], system: WX, label: OVERLONG}
         - id: l
           type: line
           from: [0, 0]
@@ -189,8 +192,9 @@ def test_tile_reference_errors(tmp_path: Path) -> None:
     assert "6: elements[1].tiles[1]: unknown system 'HVAC'; expected: GRID, BATT" in msgs
     assert "7: elements[2].system: unknown system 'WX'; expected: GRID, BATT" in msgs
     assert (
-        "7: elements[2].label: tile label 'TOO LONG!' is too long (9 characters, at most 8)" in msgs
-    )
+        "7: elements[2].label: tile label 'OVERLONG' doesn't fit a tile"
+        " (at most 7 characters a line, two lines split at a space)"
+    ) in msgs
     assert "12: elements[3].status.systems[0]: unknown system 'NET'; expected: GRID, BATT" in msgs
     assert "12: elements[3].status.alerts[0]: unknown alert 'nope'" in msgs
 

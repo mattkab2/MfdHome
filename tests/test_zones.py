@@ -17,13 +17,13 @@ WIDE = Target("wide", 1000, 600)
 #: A drawn tile: its group's alerts and its rectangle.
 TILE = re.compile(
     r'<g (?:class="attn" )?data-ack="([^"]+)">'
-    r'<rect x="([\d.]+)" y="([\d.]+)" width="96" height="48"'
+    r'<rect x="([\d.]+)" y="([\d.]+)" width="108" height="48"'
 )
 
 
 def drawn_tiles(svg: str) -> set[tuple[tuple[str, ...], float, float]]:
     """Each tile drawn: its alerts and its center."""
-    return {(tuple(a.split()), float(x) + 48, float(y) + 24) for a, x, y in TILE.findall(svg)}
+    return {(tuple(a.split()), float(x) + 54, float(y) + 24) for a, x, y in TILE.findall(svg)}
 
 
 def zoned_tiles(zones: TouchMap) -> set[tuple[tuple[str, ...], float, float]]:
@@ -64,7 +64,7 @@ def test_a_tile_zone_reaches_its_ring_and_the_banner_sits_between_the_keys() -> 
     board = board_from("electrical_islanded")
     zones = touch_map(config_page("electrical"), {}, view(board), E1003, keys=True, stamped=True)
     tile = next(z for z in zones.zones if z.alerts == ("grid_lost",))
-    assert tile.box.right - tile.box.left == 96 + 10 and tile.box.bottom - tile.box.top == 48 + 10
+    assert tile.box.right - tile.box.left == 108 + 10 and tile.box.bottom - tile.box.top == 48 + 10
     [banner] = [z for z in zones.zones if z.banner]
     assert banner.box == Box(200, 710, 670, 750)  # two 100-wide keys a side; the stamp 130
     quiet = touch_map(config_page("electrical"), {}, view(board_from("status_clear")), E1003)

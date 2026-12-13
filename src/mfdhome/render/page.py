@@ -56,6 +56,7 @@ from mfdhome.symbols.tile import (
     BANNER_HEIGHT,
     RING_OUTSET,
     STAMP_WIDTH,
+    SYSTEM_TILE,
     TILE_HEIGHT,
     TileLook,
     banner,
@@ -342,7 +343,7 @@ def _render_tile(element: TileElement, c: _Ctx) -> str:
         unavailable=view.unavailable,
     )
     ack = [a.id for a in alerts.in_system(element.system)]
-    return tile(element.at[0], element.at[1], label, look, theme, ack)
+    return tile(element.at[0], element.at[1], label, look, theme, ack, SYSTEM_TILE)
 
 
 def _frame(box: Box, status: Status, theme: Theme, quiet: str, fill: str = "none") -> str:

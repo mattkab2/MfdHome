@@ -89,7 +89,7 @@ from mfdhome.render.panels import PANELS
 from mfdhome.symbols.format import FORMATS, is_valid_format
 from mfdhome.symbols.geometry import element_box, find_port
 from mfdhome.symbols.registry import LINE_BACK, LINE_CHANNELS, REGISTRY, line_primary
-from mfdhome.symbols.tile import TILE_CHARS
+from mfdhome.symbols.tile import TILE_CHARS, tile_lines
 from mfdhome.themes.builtin import THEMES
 
 
@@ -640,12 +640,8 @@ class _ElementBuilder:
             case "tile":
                 if (t := validate(TileModel, raw, loc, self.issues)) is not None:
                     self.system(t.system, (*loc, "system"))
-                    if t.label is not None and len(t.label) > TILE_CHARS:
-                        self.issues.add(
-                            (*loc, "label"),
-                            f"tile label {t.label!r} is too long ({len(t.label)} characters,"
-                            f" at most {TILE_CHARS})",
-                        )
+                    if t.label is not None and tile_lines(t.label) is None:
+                        self.issues.add((*loc, "label"), _too_long(t.label))
                     built = TileElement(t.id, t.at, t.system, t.label)
             case "node":
                 if (node := validate(NodeModel, raw, loc, self.issues)) is not None:
@@ -1103,6 +1099,14 @@ def _instanced(key: str, value: Any, instance: InstanceModel, sep: str = " ") ->
     return value
 
 
+def _too_long(label: str) -> str:
+    shown = label.replace("\n", " / ")
+    return (
+        f"tile label {shown!r} doesn't fit a tile (at most {TILE_CHARS} characters a line,"
+        " two lines split at a space)"
+    )
+
+
 def _instance_sep(short: str, base: dict[str, Any], each: list[Any]) -> str:
     """How a parameterized alert's labels join the instance's: a space, or a line
     break for all of its instances when any joined label wouldn't fit a tile."""
@@ -1230,13 +1234,8 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
         labels = [((*loc, "short" if a.short else "message"), alert.label)]
         labels += [((*loc, "levels", j, "short"), lv.short) for j, lv in enumerate(levels)]
         for where, label in labels:
-            for line in label.split("\n"):
-                if len(line) > TILE_CHARS:
-                    issues.add(
-                        where,
-                        f"tile label {line!r} is too long ({len(line)} characters,"
-                        f" at most {TILE_CHARS}): give a shorter 'short'",
-                    )
+            if tile_lines(label) is None:
+                issues.add(where, _too_long(label) + ": give a shorter 'short'")
         alerts.append(alert)
     logged = []
     for i, entry in enumerate(model.log):

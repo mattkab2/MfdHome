@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.13.0 (unreleased)
+
+**Config break:** tile labels hold 7 characters a line (from 8). A label
+without a space to wrap at (`HUMIDITY`) is a load error; give a shorter
+`short`. Labels with a space wrap onto two lines (`GRID DIS`), so most
+configs load unchanged.
+
+- **Junction dots off:** `style: {junctions: none}` in `defs.yaml`. Pipes
+  now join cleanly with or without the dot: every wall, then every hollow,
+  then cores, so an idle pipe no longer cuts into a flowing core at a joint.
+- **Flow arrows off or placed:** `flow: {arrow: false}` drops a line's
+  harpoon (the core still shows flow); `flow: {arrow: {along: 0.8}}` places
+  it. `mfdhome check` warns about a harpoon hidden under a group's frame.
+- **Advisories escalate:** `levels` may start with an advisory, and
+  `escalate` works on an advisory (to a caution) as on a caution. While it
+  shows an advisory an alert behaves as one; once it rises it latches and
+  needs acknowledging.
+- **Alert tiles:** 108 x 48, severity dots down the left (how bad the alert
+  can get, filled to how bad it is), CLR rotated down the right, labels
+  centered. `style: {severity_dots: false}` turns the dots off.
+- **Sorted band:** the band on taller displays puts each system's lit tiles
+  first, worst first, 8 slots a row; a long system no longer pushes a later
+  one out of the band.
+
 ## 0.12.0
 
 - **Statistics values:** a binding or condition can read Home Assistant's

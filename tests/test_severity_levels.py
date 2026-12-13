@@ -235,7 +235,7 @@ def test_level_errors(tmp_path: Path) -> None:
           {severity: warning, when: [{entity: sensor.x, lt: 2}]}]}
       - {id: c, system: B, message: C, levels: [{severity: notice, when: []}]}
       - {id: d, system: B, message: D, levels: [
-          {severity: warning, short: TWELVE CHARS, when: [{entity: sensor.x, lt: 1}]}]}
+          {severity: warning, short: THIRTEEN CHARS, when: [{entity: sensor.x, lt: 1}]}]}
       - {id: e, system: B, message: E}
     """
     with pytest.raises(ConfigError) as info:
@@ -244,7 +244,7 @@ def test_level_errors(tmp_path: Path) -> None:
     assert any("'levels' replaces 'severity'" in m for m in msgs)
     assert any("each severity at most one level" in m for m in msgs)
     assert any(m.startswith("alerts[2].levels[0].severity: Input should be") for m in msgs)
-    assert any(m.startswith("alerts[3].levels[0].short: tile label 'TWELVE CHARS'") for m in msgs)
+    assert any(m.startswith("alerts[3].levels[0].short: tile label 'THIRTEEN CHARS'") for m in msgs)
     assert any("give 'severity' (or 'levels')" in m for m in msgs)
 
 

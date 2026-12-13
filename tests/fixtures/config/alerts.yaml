@@ -142,7 +142,7 @@ alerts:
     severity: advisory
     system: HVAC
     message: INDOOR HUMIDITY OUT OF RANGE
-    short: HUMIDITY
+    short: HUMID
     for: 1h
     any:
       - {entity: climate.main, attribute: current_humidity, lt: 25}

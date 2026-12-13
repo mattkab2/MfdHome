@@ -466,8 +466,10 @@ node's center, so cores meeting at a corner leave no notch.
 ### Tiles
 
 A system tile shows one system from `alerts.yaml` (the worst of its alerts;
-the alert panel shows them one by one). Tiles have a fixed
-size (96 x 48, labels up to 8 characters) and are centered at `at`:
+the alert panel shows them one by one). Tiles have a fixed size (108 x 48)
+and are centered at `at`. A label has up to 7 characters a line; a longer
+one wraps at a space onto a second line (`GRID TIE` reads `GRID` over
+`TIE`), and one that still doesn't fit is a load error:
 
 ```yaml
 - {id: grid_tile, type: tile, at: [224, 232], system: GRID, label: GRID TIE}   # label optional
@@ -491,7 +493,7 @@ What a tile shows:
 |---|---|
 | Dark | Nothing lit. |
 | Lit | The worst active or latched severity in the system. Advisories light in the active color. |
-| CLR | Every lit alert at that severity has cleared but is unacknowledged. |
+| CLR | Every lit alert at that severity has cleared but is unacknowledged: CLR reads up the tile's right side. |
 | Attention cue | Shown while a caution or warning is unacknowledged: flash, pulse or ring, depending on the theme. |
 | Unavailable | Dotted: every entity the system's alerts read has no data. |
 
@@ -547,6 +549,16 @@ column while they fit. `at` is the box's top-left corner:
 - A tile is dark while its alert is inactive (dotted when nothing the alert
   reads has data), and lit, cleared (CLR) and cued like a system tile
   otherwise. Plates carry no status.
+- **Severity dots** down an alert tile's left side say how bad it can get:
+  one dot for an advisory, two for a caution, three for a warning, counting
+  its highest level (one step more with `escalate`). Lit, they fill up to
+  the severity shown, so hollow dots above the filled ones mean room to
+  escalate (BATT LO lit as a caution: two of three filled). Dark, they're
+  drawn in the dim color. A `+N` tile shows the worst it counts.
+  `style: {severity_dots: false}` in `defs.yaml` turns them off. System
+  tiles have none.
+- Tiles here keep the order of `alerts.yaml`, lit or not (the band sorts
+  them; see "Taller displays").
 - A group is 46 units tall plus 64 per tile. On a display taller than the
   page, the box reaches down to the bottom strip.
 - **When tiles don't fit** a column, dark tiles give way first, from the
@@ -951,7 +963,8 @@ it.
 
 `alerts.yaml` declares the house's systems and the alerts grouped under them.
 Each alert is a tile, headed by its system's plate on the alert panel and in
-the band; tiles keep the order of the file:
+the band. On the alert panel tiles keep the order of the file; the band
+puts lit ones first:
 
 ```yaml
 systems:
@@ -963,7 +976,7 @@ alerts:
     severity: warning          # advisory | caution | warning
     system: GRID
     message: GRID POWER LOST   # the banner and the log
-    short: LOST                # the tile (at most 8 characters; default: message)
+    short: LOST                # the tile (7 characters a line; default: message)
     when: [{use: grid_lost}]   # same any/when forms as status rules
   - id: exporting
     severity: advisory
@@ -996,8 +1009,9 @@ alerts:
 - One acknowledgement covers the whole house.
 - `system` must be declared under `systems`.
 - **Tiles:** an alert's tile reads its `short` label, or its message if that
-  fits (8 characters); a longer label is a load error (`HIGH` → `HI`, `LOW`
-  → `LO` usually make it fit). The system plate
+  fits: up to 7 characters a line, wrapping at a space onto a second line
+  (`GRID DIS` reads `GRID` over `DIS`, `BATT LO` stays on one). A longer
+  label is a load error (`HIGH` → `HI`, `LOW` → `LO` usually make it fit). The system plate
   names the system, so the label needn't: `LOST` under GRID. Keep a system to
   about seven alerts so it fits a column of the alert panel.
 - While any caution or warning is unacknowledged, an annunciator banner naming
@@ -1040,10 +1054,10 @@ the first.
   (`leak.bsm`), with the alert's severity, hold time and life safety: it is
   raised, latched, acknowledged (one ACK each) and logged on its own.
 - `name` (default: `short`) ends the instance's message; `short` ends its
-  tile label: `PRESS LO` on one line while every instance's label fits (8
-  characters, level `short`s included), otherwise on two lines for all of
-  them, the alert's `short` over the instance's (`LEAK KTCH` is 9, so every
-  LEAK tile has two). Each line must fit (8 characters).
+  tile label: on one line while every instance's label fits (7 characters,
+  level `short`s included: `AC LO`), otherwise on two lines for all of them,
+  the alert's `short` over the instance's (`LEAK BSM` and `PRESS LO` are 8,
+  so those tiles have two). Each line must fit (7 characters).
 - Give the condition on the alert (instances with an `entity`) or on each
   instance, not both. Inside the alert's condition, items with no `entity`,
   `channel` or `use` test the instance's entity; a YAML anchor (`&sensors`,
@@ -1245,11 +1259,16 @@ displays:
 proportionally taller (a 4:3 e-paper panel), the canvas grows to the
 display's shape: the page keeps the top, the bottom strip (banner, keys,
 stamp) moves to the display's bottom, and the band between holds the
-alerts of the page's `annunciator` systems, in rows of nine slots 14 apart
-(two rows on the E1003): each system's plate, then its tiles. Each system gets its own
-row while rows remain for the rest; after that, a short one shares a row if
-it fits whole, and a long one wraps under its own tiles, a line leading from
-its plate. A page without `annunciator` (the alerts page, the log) has no
+alerts of the page's `annunciator` systems, in rows of eight slots 14 apart
+(two rows on the E1003): each system's plate, then its tiles. Unlike the
+alert panel's fixed order, the band sorts each system's tiles: lit ones
+first, worst first (unacknowledged before acknowledged, active before
+cleared), then dark ones in the order of `alerts.yaml`. Each system gets
+its own row while rows remain for the rest; after that, a short one shares
+a row if it fits whole. A long one wraps under its own tiles, a line leading
+from its plate, but only into rows no later system needs; past that, dark
+tiles give way from the end (put the least telling last in `alerts.yaml`)
+and lit ones that don't fit are counted on a `+N` tile. A page without `annunciator` (the alerts page, the log) has no
 band. A display that's only slightly taller (less than a tile row's worth),
 or wider, shows the page centered with margins.
 

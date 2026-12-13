@@ -63,10 +63,10 @@ def test_each_instance_is_an_alert(tmp_path: Path) -> None:
     view = load(tmp_path)
     leak = AlertTile("leak", "LEAK")
     assert [(a.id, a.message, a.label, a.tile) for a in view.alerts] == [
-        ("leak.bsm", "LEAK DETECTED: BASEMENT", "LEAK\nBSM", leak),  # LEAK KTCH: too long
+        ("leak.bsm", "LEAK DETECTED: BASEMENT", "LEAK\nBSM", leak),  # LEAK BSM: over 7
         ("leak.ktch", "LEAK DETECTED: KITCHEN", "LEAK\nKTCH", leak),
-        ("pressure.lo", "WATER PRESSURE: LOW", "PRESS LO", AlertTile("pressure", "PRESS")),
-        ("pressure.hi", "WATER PRESSURE: HIGH", "PRESS HI", AlertTile("pressure", "PRESS")),
+        ("pressure.lo", "WATER PRESSURE: LOW", "PRESS\nLO", AlertTile("pressure", "PRESS")),
+        ("pressure.hi", "WATER PRESSURE: HIGH", "PRESS\nHI", AlertTile("pressure", "PRESS")),
     ]
     assert {a.severity for a in view.alerts[:2]} == {Severity.WARNING}
     assert view.alerts[2].hold.total_seconds() == 120  # the alert's settings, per instance
@@ -90,15 +90,15 @@ def test_one_tile_dark_a_tile_per_lit_instance(tmp_path: Path) -> None:
     live = state(binary_sensor__leak_basement="off", binary_sensor__leak_kitchen="off")
     dark = view.tiles("WATER", live)
     assert [(t.label, t.look, t.alerts) for t in dark] == [
-        ("LEAK", TileLook(None), ("leak.bsm", "leak.ktch")),
-        ("PRESS", TileLook(None, unavailable=True), ("pressure.lo", "pressure.hi")),
+        ("LEAK", TileLook(None, dots=3), ("leak.bsm", "leak.ktch")),
+        ("PRESS", TileLook(None, unavailable=True, dots=2), ("pressure.lo", "pressure.hi")),
     ]
     board = step(EMPTY_BOARD, view.alerts, {"leak.bsm", "leak.ktch"}, T0)
     board = acknowledge(board, "workshop", T0, ["leak.bsm"])  # one instance at a time
     lit = AlertView(view.alerts, view.systems, board).tiles("WATER", live)
     assert [(t.label, t.look, t.alerts) for t in lit[:2]] == [
-        ("LEAK\nBSM", TileLook(Status.WARNING), ("leak.bsm",)),
-        ("LEAK\nKTCH", TileLook(Status.WARNING, attention=True), ("leak.ktch",)),
+        ("LEAK\nBSM", TileLook(Status.WARNING, dots=3, filled=3), ("leak.bsm",)),
+        ("LEAK\nKTCH", TileLook(Status.WARNING, attention=True, dots=3, filled=3), ("leak.ktch",)),
     ]
     assert board["leak.ktch"].phase is Phase.ACTIVE_UNACKED
 
@@ -146,7 +146,7 @@ def test_errors(tmp_path: Path) -> None:
         "alerts[1].each[0]: give the condition on the alert or on each instance, not both" in msgs
     )
     assert any(m.startswith("alerts[1].each[1].extra: Extra inputs") for m in msgs)
-    assert any(m.startswith("alerts[1].each[2].short: tile label 'LONGER NAME'") for m in msgs)
+    assert any(m.startswith("alerts[1].each[2].short: tile label 'B / LONGER NAME'") for m in msgs)
     assert "alerts[1].each[4].id: duplicate alert id 'b.x'" in msgs  # 'x' and 'X' collide
     assert any(m.startswith("alerts[2].message: Field required") for m in msgs)
 
