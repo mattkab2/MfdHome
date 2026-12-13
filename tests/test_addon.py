@@ -164,6 +164,7 @@ def test_serve_keeps_state_in_the_data_folder() -> None:
     assert args[args.index("--board") + 1] == "/data/board.json"
     assert args[args.index("--history") + 1] == "/data/history.jsonl"
     assert args[args.index("--port") + 1] == "8099"
+    assert "--events" in args  # only the add-on notifies through Home Assistant
 
 
 def test_addon_command_serves_the_synced_config(

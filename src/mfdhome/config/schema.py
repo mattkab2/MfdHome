@@ -747,7 +747,15 @@ class ScenarioStepModel(Strict):
     connected: bool | None = None
     ack: Literal["banner", "all"] | list[str] | None = None  # after the step's changes
     by: str = "scenario"  # who acknowledges
-    caption: str | None = None  # shown from this step on (demo)
+    caption: str | None = None  # shown from this step on (demo); "" clears it
+    advance: Duration = timedelta(0)  # move the clock on: holds and escalation play out
+
+
+class ActionModel(Strict):
+    """A button on the demo page: steps timed from the press."""
+
+    label: str | None = None  # default: the action's name
+    steps: list[ScenarioStepModel]
 
 
 class ExpectModel(Strict):
@@ -775,3 +783,10 @@ class ScenarioModel(Strict):
     loop: Duration | None = None
     steps: list[ScenarioStepModel] = []
     expect: list[ExpectModel] = []
+    actions: dict[Ident, ActionModel] = {}
+
+    @model_validator(mode="after")
+    def _no_looping_actions(self) -> Self:
+        if self.actions and self.loop is not None:
+            raise ValueError("a scenario with 'actions' doesn't 'loop'")
+        return self

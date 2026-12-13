@@ -198,4 +198,5 @@ def serve_args(config: Path, data_dir: Path) -> list[str]:
         str(data_dir / "board.json"),
         "--history",
         str(data_dir / "history.jsonl"),
+        "--events",
     ]

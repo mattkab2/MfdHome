@@ -3,7 +3,9 @@
 The runtime is the server's (holds, latching, escalation, links, the board's
 history), updated at every step and expectation and on the server's tick, so
 timing matches the live system. Readings don't age: a sensor going quiet is
-written into the scenario (``unavailable``, ``remove``).
+written into the scenario (``unavailable``, ``remove``). An ``advance`` step
+moves the clock on without playing the time between. Actions (buttons) are
+for ``serve``; a simulation leaves them out.
 """
 
 from __future__ import annotations
@@ -16,9 +18,9 @@ from mfdhome.config.load import Config
 from mfdhome.mfd.alerts import Phase, most_urgent
 from mfdhome.mfd.history import AlertEvent, EventKind
 from mfdhome.model.alert import AlertDef
-from mfdhome.model.state import EntityState, StateSnapshot
+from mfdhome.model.state import StateSnapshot
 from mfdhome.server.runtime import Runtime
-from mfdhome.sources.scenario import Expectation, Scenario, Step, state_at
+from mfdhome.sources.scenario import Expectation, Scenario, state_at, unaged
 
 #: How often the server re-evaluates without a change (``server.app.feed``).
 TICK = timedelta(seconds=30)
@@ -63,15 +65,11 @@ def unknown_ids(config: Config, scenario: Scenario) -> list[str]:
     return sorted({i for i in named if i not in known})
 
 
-def _unaged(states: StateSnapshot) -> StateSnapshot:
-    return {k: EntityState(v.state, v.attributes) for k, v in states.items()}
-
-
 def _ambient(config: Config, base: StateSnapshot, start: datetime) -> frozenset[str]:
     """Alerts already raised or holding in the starting states alone (a house dump
     with a long hold running): they don't keep a simulation going."""
     runtime = Runtime(config)
-    runtime.update(_unaged(base), start)
+    runtime.update(unaged(base), start)
     return frozenset(runtime.pending) | frozenset(runtime.board)
 
 
@@ -116,15 +114,6 @@ def _check(expect: Expectation, lit: frozenset[str], banner: str | None) -> Iter
         yield f"banner: expected {expect.banner or 'none'}, got {banner or 'none'}"
 
 
-def _acknowledge(runtime: Runtime, step: Step, now: datetime) -> None:
-    if step.ack == "banner":
-        runtime.acknowledge_banner(step.by, now)
-    elif step.ack == "all":
-        runtime.acknowledge(step.by, now)
-    elif step.ack:
-        runtime.acknowledge(step.by, now, step.ack)
-
-
 def simulate(
     config: Config,
     scenario: Scenario,
@@ -145,15 +134,17 @@ def simulate(
     lines: list[Line] = []
     failures = 0
     banner: str | None = None
-    at = timedelta(0)
+    at = advanced = timedelta(0)
     while True:
-        now = start + at
+        steps = [s for s in scenario.steps if s.at == at]
+        advanced += sum((s.advance for s in steps), timedelta(0))
+        now = start + at + advanced
         states, connected = state_at(scenario, at)
         seen = len(runtime.history)
-        runtime.update(_unaged(states) if connected else {}, now, connected)
-        steps = [s for s in scenario.steps if s.at == at]
+        runtime.update(unaged(states) if connected else {}, now, connected)
         for step in steps:
-            _acknowledge(runtime, step, now)
+            if step.ack is not None:
+                runtime.acknowledge_step(step.ack, step.by, now)
         lines += [Line(at, f'"{s.caption}"') for s in steps if s.caption is not None]
         lines += [Line(at, _event(e, known)) for e in runtime.history[seen:]]
         urgent = most_urgent(runtime.board, alerts)
@@ -170,7 +161,7 @@ def simulate(
         if until is not None and until > at:
             upcoming.append(until)
         elif until is None and at >= last and (settles := _settles(runtime, alerts, now, ambient)):
-            upcoming.append(settles - start)
+            upcoming.append(settles - start - advanced)
         if not upcoming:
             break
         at = min(min(upcoming), at + tick)

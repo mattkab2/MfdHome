@@ -321,3 +321,20 @@ def stamp(box: Box, text: str, theme: Theme) -> str:
         text_at(box.cx, first + i * step, line, theme, size, theme.text_color)
         for i, line in enumerate(lines)
     )
+
+
+#: Height of a caption strip (demo narration) across the top of the canvas.
+CAPTION_HEIGHT = 32.0
+
+
+def caption(width: float, text: str, theme: Theme) -> str:
+    """A caption across the top of a ``width``-wide canvas, over the page: the
+    theme's background, a rule beneath in its structure color, the text centered."""
+    rule = theme.structure or theme.dim
+    return "".join(
+        [
+            svg.rect(0, 0, width, CAPTION_HEIGHT, {"fill": theme.background}),
+            svg.line(0, CAPTION_HEIGHT, width, CAPTION_HEIGHT, {"stroke": rule, "stroke-width": 1}),
+            text_at(width / 2, CAPTION_HEIGHT / 2, text, theme, theme.font_size, theme.text_color),
+        ]
+    )

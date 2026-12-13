@@ -41,7 +41,9 @@ argument or `MFD_CONFIG`. Start one from `examples/starter/`:
 | `mfdhome render CONFIG DISPLAY` | Renders one display once, to `DISPLAY.png` for e-paper panels or `DISPLAY.svg` otherwise. `--states FILE` renders a saved states dump (alerts included) as of its newest report, so a dump taken a while ago doesn't render as stale; `--now TIME` (ISO 8601) renders as of another time. `--page` picks a page, `-o` names the file. |
 | `mfdhome serve CONFIG` | Runs the live display server (see below). |
 | `mfdhome serve CONFIG --states FILE` | The same, from a fixed states dump instead of Home Assistant. |
-| `mfdhome serve CONFIG --scenario FILE` | The same, replaying a scripted scenario instead of Home Assistant. |
+| `mfdhome serve CONFIG --scenario FILE` | The same, replaying a scripted scenario instead of Home Assistant; `--speed 10` plays it ten times faster, `--freeze` starts it from Home Assistant's states now (see "Demos"). |
+| `mfdhome serve --demo` | The example house with its demo page, `/demo` (see "Demos"). |
+| `mfdhome relay HOST` | Forwards this machine's port 8099 to the mfdhome server at `HOST` (`HOST:PORT` for another port; `--port` to listen elsewhere), e.g. the house's add-on over a VPN (see "Demos"). |
 | `mfdhome simulate CONFIG FILE` | Runs a scenario once through the alerts on a simulated clock and prints what raises, escalates, clears, is acknowledged and shows in the banner; exits 1 if an `expect:` fails (see "Testing alerts"). `--until 2h` stops early; `--start TIME` (ISO 8601) sets the clock (default: the states' newest report). |
 | `mfdhome addon` | What the container runs: reads the add-on's options (`/data/options.json`), pulls the config repository into `/config`, then serves it with the board and history in `/data` (see [addon/DOCS.md](../addon/DOCS.md)). |
 
@@ -67,10 +69,21 @@ steps:
   - {at: 130s, connected: true}
   - {at: 3m, remove: [sensor.grid_power]}                          # an entity disappears
   - {at: 4m, ack: banner, by: tablet}   # acknowledge: banner | all | [alert ids]; by: default scenario
-  - {at: 5m, caption: Power is back}    # shown from here on (demo)
+  - {at: 5m, caption: Power is back}    # shown from here on (demo); "" clears it
+  - {at: 6m, advance: 2h}               # the clock jumps on: holds and escalation play out
 expect:                          # for 'mfdhome simulate'
   - {at: 30s, lit: [grid_lost], banner: grid_lost}
+actions:                         # buttons on /demo (not with 'loop'); steps timed from the press
+  door_open:
+    label: DOOR LEFT OPEN        # default: the name in capitals
+    steps:
+      - {at: 0s, set: {binary_sensor.front_door: "on"}}
+      - {at: 2s, advance: 10m}
 ```
+
+The starting states' report times are dropped, so nothing in a house dump
+goes stale as the scenario runs. Offline (`--states`, `--scenario`), the
+board and history stay in memory unless `--board` or `--history` is given.
 
 Steps play in real time, so hold times (`for:`), latching, the banner, ACK
 and the log all behave as they would live. `examples/scenarios/` has a quiet
@@ -108,9 +121,46 @@ them, `banner` the alert the banner names (`null`: no banner). Alerts
 already lit in the starting states count: against a house dump, list them
 or use `includes`. Any miss is
 printed and `simulate` exits 1. Readings don't age in a simulation: write a
-sensor going quiet as `unavailable` or `remove`. `serve` ignores `expect`
-(and, for now, `ack` and `caption`).
-The example scenarios carry expectations and run as tests.
+sensor going quiet as `unavailable` or `remove`. `serve` ignores `expect`,
+and a simulation leaves out `actions`. The example scenarios carry
+expectations and run as tests.
+
+### Demos
+
+`mfdhome serve --demo` serves the example house; open
+`http://localhost:8099/demo`. Every display is beside a column of buttons:
+three narrated stories (a grid outage down to a critical battery, a leak
+closed off by the shutoff, a network fault that lights one alert), and
+GRID LOSS, SENSOR BATTERY DIES and DOOR LEFT OPEN. Captions run across the
+top of every display; RESET brings back the quiet house with an empty
+board. The buttons are the `actions` of `examples/demo/demo.yaml`; any
+scenario with `actions` gets the page (`serve CONFIG --scenario FILE`, then
+`/demo`).
+
+**The real house, frozen:** `serve CONFIG --scenario FILE --freeze` starts
+the scenario from Home Assistant's states now (`HA_URL`/`HA_TOKEN`; over a
+VPN, use Home Assistant's address, since `homeassistant.local` doesn't
+cross it), with the statistics the config reads. Its `states:` file isn't
+read. Alerts lit at home start lit and unacknowledged: begin the scenario
+with `{at: 0s, ack: all}` to start quiet.
+
+**Taking the panel along:** the panel fetches from the `server` its firmware
+names (`examples/esphome/`) on the Wi-Fi it knows. Away from home:
+
+1. Run a hotspot on the laptop with the home Wi-Fi's name and password, or
+   flash the panel with the venue's Wi-Fi.
+2. Flash the panel with `server` set to the laptop on that network
+   (`esphome -s server http://10.42.0.1:8099 run ...`; 10.42.0.1 is
+   NetworkManager's default hotspot address); flash it back afterwards.
+3. Serve on the laptop:
+   - `mfdhome serve --demo`: the example house.
+   - `mfdhome relay <pi-address>`: the house itself, live, over a VPN to
+     home (the Pi's LAN address). The panel's keys and touches act on the
+     house: an acknowledgement is real.
+   - `mfdhome serve CONFIG --scenario FILE --freeze`: the house as it is
+     now, with the scenario's buttons.
+
+Allow port 8099 through the laptop's firewall.
 
 ## Serving displays
 
@@ -129,9 +179,12 @@ mfdhome serve CONFIG --port 8099 --board var/board.json
   `--history` file (`var/history.jsonl`, one JSON event per line) and kept
   for `--history-days` days (default 14). Only changes are recorded, so an
   alert that stays raised adds nothing until it clears.
-- **Alert events in Home Assistant:** every raise, escalation, clear and
-  acknowledgement is also fired in Home Assistant as an `mfdhome_alert`
-  event, for automations to send notifications (mfdhome itself sends none).
+- **Alert events in Home Assistant:** with `--events` (the add-on and the
+  image set it), every raise, escalation, clear and acknowledgement is also
+  fired in Home Assistant as an `mfdhome_alert` event, for automations to
+  send notifications (mfdhome itself sends none). Only one server per house
+  should: a second one (a laptop serving against the real Home Assistant)
+  would notify twice.
   Its data: `kind` (`raised`, `escalated`, `cleared`, `acked`), `alert` (the
   id, `leak.kit` for an instance), `system`, `severity` (the one shown),
   `message` and `short` (at that severity), `life_safety`, `by` (the display
@@ -196,7 +249,8 @@ podman run -p 8099:8099 -e TZ=America/New_York \
 The image runs `mfdhome addon`: a `/data/options.json` with the add-on's
 options (`config_repo`, `deploy_key`, `config_poll`, ...) makes it clone and
 pull the config repository into `/config/house` as the add-on does (mount
-`/config` writable then).
+`/config` writable then). The image also holds the example house:
+`podman run -p 8099:8099 mfdhome mfdhome serve --demo`.
 
 ## E-paper displays
 

@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import logging
 import os
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -31,6 +33,7 @@ from mfdhome.render.raster import rasterize
 from mfdhome.server.addon import read_options, serve_args, sync_config
 from mfdhome.server.app import serve
 from mfdhome.server.images import stamp_text
+from mfdhome.server.relay import run_relay
 from mfdhome.server.runtime import HISTORY_DAYS, Runtime
 from mfdhome.simulate import simulate, unknown_ids
 from mfdhome.sources.fixture import load_fixture
@@ -283,26 +286,58 @@ def cmd_render(args: argparse.Namespace) -> int:
     return 0
 
 
+#: The example house and demo, in a source checkout or the standalone image.
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
+
+
+def frozen_states(config: str) -> StateSnapshot:
+    """Home Assistant's states now (with the statistics ``config`` reads), to start a
+    scenario from (``serve --freeze``)."""
+    try:
+        stats = statistics(load_config(config))
+    except ConfigError:
+        stats = frozenset()
+    snapshot = snapshot_from_ha_states(asyncio.run(fetch_states(stats)))
+    logger.info("froze %d states from Home Assistant", len(snapshot))
+    return snapshot
+
+
 def cmd_serve(
     args: argparse.Namespace, pull: Callable[[], None] | None = None, pull_every: float = 0.0
 ) -> int:
     """``mfdhome serve``: run the live display server (from HA, a states file or a
     scenario). ``pull`` updates the config's repository every ``pull_every`` seconds."""
     config = args.config or os.environ.get("MFD_CONFIG")
+    scenario_path = args.scenario
+    if args.demo:
+        if args.config or args.states or args.scenario:
+            raise SystemExit("--demo serves the example house: give no config or states")
+        if not (EXAMPLES / "demo").is_dir():
+            raise SystemExit(f"no example house at {EXAMPLES} (a source checkout or the image)")
+        config, scenario_path = str(EXAMPLES / "config"), str(EXAMPLES / "demo" / "demo.yaml")
     if not config:
         raise SystemExit("give a config directory (argument or MFD_CONFIG)")
+    if (args.freeze or args.speed != 1.0) and not scenario_path:
+        raise SystemExit("--freeze and --speed play a scenario: give --scenario")
     source: StateSource | None = None
     url = token = None
     try:
         if args.states:
             source = StaticSource(load_fixture(args.states))
-        elif args.scenario:
-            source = ScenarioSource(load_scenario(args.scenario))
+        elif scenario_path:
+            scenario = load_scenario(scenario_path)
+            if args.freeze:
+                scenario = replace(scenario, base=frozen_states(config))
+            source = ScenarioSource(scenario, speed=args.speed)
         else:
             url, token = ha_credentials()
     except ConfigError as exc:
         print(exc, file=sys.stderr)
         return 1
+    except ValueError as exc:  # a bad --speed
+        print(exc, file=sys.stderr)
+        return 1
+    live = source is None  # offline sources keep their board in memory
     asyncio.run(
         serve(
             config,
@@ -311,14 +346,24 @@ def cmd_serve(
             source=source,
             host=args.host,
             port=args.port,
-            board_path=args.board,
-            history_path=args.history,
+            board_path=args.board or ("var/board.json" if live else None),
+            history_path=args.history or ("var/history.jsonl" if live else None),
             history_days=args.history_days,
             display_token=os.environ.get("MFD_DISPLAY_TOKEN") or None,
             pull=pull,
             pull_every=pull_every,
+            events=args.events,
         )
     )
+    return 0
+
+
+def cmd_relay(args: argparse.Namespace) -> int:
+    """``mfdhome relay``: forward this machine's port to another mfdhome server."""
+    host, sep, port = args.target.rpartition(":")
+    target = (host, int(port)) if sep and port.isdigit() else (args.target, 8099)
+    with contextlib.suppress(KeyboardInterrupt):
+        asyncio.run(run_relay(*target, args.host, args.port))
     return 0
 
 
@@ -392,9 +437,29 @@ def parser() -> argparse.ArgumentParser:
     offline = serve.add_mutually_exclusive_group()
     offline.add_argument("--states", help="serve this states dump instead of Home Assistant")
     offline.add_argument("--scenario", help="replay this scenario file instead of Home Assistant")
-    serve.add_argument("--board", default="var/board.json", help="where to keep the alert board")
+    offline.add_argument(
+        "--demo", action="store_true", help="the example house with its demo page (/demo)"
+    )
     serve.add_argument(
-        "--history", default="var/history.jsonl", help="where to keep the alert history"
+        "--speed", type=float, default=1.0, help="play the scenario this many times faster"
+    )
+    serve.add_argument(
+        "--freeze",
+        action="store_true",
+        help="start the scenario from Home Assistant's states now (HA_URL/HA_TOKEN)",
+    )
+    serve.add_argument(
+        "--events",
+        action="store_true",
+        help="fire alert changes as Home Assistant events (the add-on does; one server only)",
+    )
+    serve.add_argument(
+        "--board",
+        help="where to keep the alert board (default: var/board.json; in memory offline)",
+    )
+    serve.add_argument(
+        "--history",
+        help="where to keep the alert history (default: var/history.jsonl; in memory offline)",
     )
     serve.add_argument(
         "--history-days",
@@ -403,6 +468,14 @@ def parser() -> argparse.ArgumentParser:
         help=f"days of alert history to keep (default {HISTORY_DAYS})",
     )
     serve.set_defaults(run=cmd_serve)
+
+    relay = sub.add_parser(
+        "relay", help="forward this machine's port to another mfdhome server (over a VPN)"
+    )
+    relay.add_argument("target", help="the server to forward to: HOST or HOST:PORT (port 8099)")
+    relay.add_argument("--host", default="0.0.0.0", help="address to listen on")
+    relay.add_argument("--port", type=int, default=8099)
+    relay.set_defaults(run=cmd_relay)
 
     addon = sub.add_parser("addon", help="run as a Home Assistant add-on (in its container)")
     addon.add_argument("--options", default="/data/options.json", help="the add-on's options")

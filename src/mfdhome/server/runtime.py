@@ -45,6 +45,7 @@ from mfdhome.server.history import HistoryStore
 from mfdhome.server.store import BoardStore
 from mfdhome.sources.averaging import Samples, averaged
 from mfdhome.sources.bridging import Bridges, bridge_zeros
+from mfdhome.sources.scenario import Ack
 from mfdhome.sources.staleness import mark_stale
 from mfdhome.themes.builtin import THEMES
 from mfdhome.themes.target import Target
@@ -111,6 +112,7 @@ class Runtime:
         self.log_page = dict.fromkeys(config.displays, 0)  # 0: newest; reset on page change
         self.version = 0  # counts config reloads
         self.publish: Publish | None = None
+        self.caption: str | None = None  # a demo's narration, across the top
 
     def reload(self, config: Config) -> None:
         """Serve ``config`` from now on, keeping what still applies.
@@ -194,9 +196,28 @@ class Runtime:
         self._prune(now)
         return changed
 
+    def reset(self) -> None:
+        """Forget the board, history, holds, samples and connection: a demo starting
+        over. Pages and locks stay; stores, if any, are emptied too."""
+        self.board, self.history, self.pending = {}, [], {}
+        self._logged, self._bridges = {}, {}
+        self.samples = _samples(self.config)
+        self.connected, self._was_connected = None, False
+        self.caption = None
+        if self.store is not None:
+            self.store.save({})
+        if self.history_store is not None:
+            self.history_store.replace([])
+
     def acknowledge(self, by: str, now: datetime, ids: Iterable[str] | None = None) -> bool:
         """Acknowledge ``ids`` (everything if ``None``) on behalf of display ``by``."""
         return self._set_board(acknowledge(self.board, by, now, ids), now, by)
+
+    def acknowledge_step(self, ack: Ack, by: str, now: datetime) -> bool:
+        """A scenario step's acknowledgement: the banner's alert, ``all``, or these ids."""
+        if ack == "banner":
+            return self.acknowledge_banner(by, now)
+        return self.acknowledge(by, now, None if ack == "all" else ack)
 
     def acknowledge_banner(self, by: str, now: datetime) -> bool:
         """Acknowledge the alert the banner names (the most urgent caution/warning)."""
@@ -324,7 +345,8 @@ class Runtime:
         optional "as of" stamp. ``page`` renders another of its pages as a key
         would open it, without switching to it."""
         page_id, state, theme, target, view, controls = self._inputs(display_id, now, page)
-        return render_page(self.config.pages[page_id], state, theme, target, view, controls, as_of)
+        page_def = self.config.pages[page_id]
+        return render_page(page_def, state, theme, target, view, controls, as_of, self.caption)
 
     def touch_map(
         self,
@@ -379,6 +401,7 @@ class Runtime:
             self._log_page(display_id, page_id),
             tuple(sorted(self.board.items(), key=lambda item: item[0])),
             len(self.history),
+            self.caption,
         )
 
     def record(self, events: list[AlertEvent]) -> None:
