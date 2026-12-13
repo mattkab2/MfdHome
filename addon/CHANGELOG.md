@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.0 (unreleased)
+## 0.13.0
 
 **Config break:** tile labels hold 7 characters a line (from 8). A label
 without a space to wrap at (`HUMIDITY`) is a load error; give a shorter
