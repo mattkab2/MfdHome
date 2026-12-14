@@ -1,6 +1,6 @@
 [project]
 name = "mfdhome"
-version = "0.14.3"
+version = "0.14.4"
 description = "Multifunction-display style house status pages for Home Assistant"
 license = "MIT"
 license-files = ["LICENSE"]
