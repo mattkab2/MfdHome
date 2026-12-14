@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.14.4 (unreleased)
+## 0.14.4
 
 - **Severity dots show only the severities a tile can reach:** one dot per
   severity in its slot (advisory bottom, caution middle, warning top), not
