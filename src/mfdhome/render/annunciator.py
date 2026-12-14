@@ -65,7 +65,7 @@ def fit(tiles: list[TileView], room: int) -> list[TileView]:
     worst = max(rest, key=lambda t: _RANK.get(t.look.status or Status.ACTIVE, 0)).look
     attention = any(t.look.attention for t in rest)
     cleared = all(t.look.cleared for t in rest if t.look.status is worst.status)
-    dots = max(t.look.dots for t in rest)
+    dots = frozenset().union(*(t.look.dots for t in rest))
     look = replace(worst, cleared=cleared, attention=attention, dots=dots)
     return [*kept, TileView(f"+{len(rest)}", look, tuple(a for t in rest for a in t.alerts))]
 

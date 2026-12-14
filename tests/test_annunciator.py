@@ -61,12 +61,18 @@ class TestFit:
 def test_tiles_show_each_alert_in_order() -> None:
     tiles = view(MIXED).tiles("LEAK", fixture_state("status_mixed"))
     assert [(t.label, t.look) for t in tiles] == [
-        ("LEAK", TileLook(Status.WARNING, cleared=True, attention=True, dots=3, filled=3)),
+        (
+            "LEAK",
+            TileLook(Status.WARNING, cleared=True, attention=True, dots=frozenset({2}), filled=3),
+        ),
     ]
     no_data = view(MIXED).tiles("FIRE", {})
     assert [(t.label, t.look) for t in no_data] == [
-        ("SMOKE", TileLook(None, unavailable=True, dots=3)),  # nothing it reads has data
-        ("OFFLINE", TileLook(None, unavailable=True, dots=2)),
+        (
+            "SMOKE",
+            TileLook(None, unavailable=True, dots=frozenset({2})),
+        ),  # nothing it reads has data
+        ("OFFLINE", TileLook(None, unavailable=True, dots=frozenset({1}))),
     ]
 
 

@@ -550,13 +550,14 @@ column while they fit. `at` is the box's top-left corner:
   reads has data), and lit, cleared (CLR) and cued like a system tile
   otherwise. Plates carry no status.
 - **Severity dots** down an alert tile's left side say how bad it can get:
-  one dot for an advisory, two for a caution, three for a warning, counting
-  its highest level (one step more with `escalate`). Each severity has its
-  slot: advisory at the bottom, caution in the middle, warning at the top,
-  so a lone dot sits low. Lit, they fill up to
-  the severity shown, so hollow dots above the filled ones mean room to
-  escalate (BATT LO lit as a caution: two of three filled). Dark, they're
-  drawn in the dim color. A `+N` tile shows the worst it counts.
+  one dot for each severity it can show (its levels, or its severity, and
+  one step above its lowest with `escalate`), each in its slot: advisory
+  at the bottom, caution in the middle, warning at the top. A warning-only
+  alert (LEAK) has one dot, at the top; a caution that escalates (BATT LO)
+  has two, middle and top. Lit, the dots up to the severity shown are
+  filled, so a hollow dot above them means room to escalate. Dark, they're
+  drawn in the dim color. A `+N` tile has the dots of every tile it counts,
+  filled to the worst.
   `style: {severity_dots: false}` in `defs.yaml` turns them off. System
   tiles have none.
 - Tiles here keep the order of `alerts.yaml`, lit or not (the band sorts
@@ -1066,7 +1067,7 @@ the first.
   (`leak.bsm`), with the alert's severity, hold time and life safety: it is
   raised, latched, acknowledged (one ACK each) and logged on its own.
 - An instance's `severity` and `for:` replace the alert's (not with
-  `levels`). The shared tile's dots show the highest any instance can reach.
+  `levels`). The shared tile has a dot for every severity any instance can show.
 - `name` (default: `short`) ends the instance's message; `short` ends its
   tile label: on one line while every instance's label fits (7 characters,
   level `short`s included: `AC LO`), otherwise on two lines for all of them,

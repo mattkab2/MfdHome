@@ -48,16 +48,16 @@ class TileLook:
 
     ``status`` is the lit color role, or ``None`` for a dark tile. ``cleared``
     means latched but no longer active. ``attention`` means unacknowledged.
-    ``dots`` is how many severity dots it shows (the highest severity its
-    alerts can reach: 1 advisory to 3 warning; 0: none), ``filled`` how many
-    of them are filled (the severity shown; 0 while dark).
+    ``dots`` are the severity slots it shows a dot in (0 advisory, 1 caution,
+    2 warning: the severities its alerts can show; empty: none), ``filled``
+    fills those below it (the severity shown plus one; 0 while dark).
     """
 
     status: Status | None
     cleared: bool = False
     attention: bool = False
     unavailable: bool = False
-    dots: int = 0
+    dots: frozenset[int] = frozenset()
     filled: int = 0
 
 
@@ -182,15 +182,15 @@ def tile_lines(label: str) -> list[str] | None:
 
 
 def _dots(box: Box, look: TileLook, color: str, theme: Theme) -> list[str]:
-    """``look.dots`` severity dots in the tile's left column, each in its
+    """A dot in the tile's left column for each of ``look.dots``, in its
     severity's slot (advisory bottom, caution middle, warning top), so a lone
-    dot reads as an advisory by where it sits; the lowest ``look.filled``
+    dot reads as its severity by where it sits; those below ``look.filled``
     filled, the rest hollow."""
     cx = box.left + TILE_COLUMN / 2
     bottom = box.cy + DOT_STEP
     ring = theme.symbol_stroke_width * 0.75
     out = []
-    for i in range(look.dots):
+    for i in sorted(look.dots):
         cy = bottom - i * DOT_STEP
         if i < look.filled:
             out.append(svg.circle(cx, cy, DOT_SIZE / 2, {"fill": color}))

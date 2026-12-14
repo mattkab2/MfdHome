@@ -37,10 +37,6 @@ class Severity(StrEnum):
         return self is not Severity.ADVISORY
 
 
-def _rank(severity: Severity) -> int:
-    return severity.rank
-
-
 @dataclass(frozen=True)
 class System:
     """A house system that alerts are grouped under (one annunciator tile each)."""
@@ -108,11 +104,11 @@ class AlertDef:
         return self.short or self.message
 
     @property
-    def reach(self) -> Severity:
-        """The highest severity it can show: its highest level, or one step above
-        its lowest with ``escalate``."""
-        highest = max((lv.severity for lv in self.levels), default=self.severity, key=_rank)
-        return max(highest, self.severity.above, key=_rank) if self.escalate else highest
+    def severities(self) -> frozenset[Severity]:
+        """Every severity it can show: its levels' (or its own), and with
+        ``escalate`` the one above its lowest."""
+        own = frozenset(lv.severity for lv in self.levels) or frozenset({self.severity})
+        return own | {self.severity.above} if self.escalate else own
 
     def _level(self, severity: Severity) -> Level | None:
         return next((lv for lv in self.levels if lv.severity is severity), None)

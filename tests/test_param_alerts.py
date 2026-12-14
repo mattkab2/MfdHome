@@ -90,15 +90,23 @@ def test_one_tile_dark_a_tile_per_lit_instance(tmp_path: Path) -> None:
     live = state(binary_sensor__leak_basement="off", binary_sensor__leak_kitchen="off")
     dark = view.tiles("WATER", live)
     assert [(t.label, t.look, t.alerts) for t in dark] == [
-        ("LEAK", TileLook(None, dots=3), ("leak.bsm", "leak.ktch")),
-        ("PRESS", TileLook(None, unavailable=True, dots=2), ("pressure.lo", "pressure.hi")),
+        ("LEAK", TileLook(None, dots=frozenset({2})), ("leak.bsm", "leak.ktch")),
+        (
+            "PRESS",
+            TileLook(None, unavailable=True, dots=frozenset({1})),
+            ("pressure.lo", "pressure.hi"),
+        ),
     ]
     board = step(EMPTY_BOARD, view.alerts, {"leak.bsm", "leak.ktch"}, T0)
     board = acknowledge(board, "workshop", T0, ["leak.bsm"])  # one instance at a time
     lit = AlertView(view.alerts, view.systems, board).tiles("WATER", live)
     assert [(t.label, t.look, t.alerts) for t in lit[:2]] == [
-        ("LEAK\nBSM", TileLook(Status.WARNING, dots=3, filled=3), ("leak.bsm",)),
-        ("LEAK\nKTCH", TileLook(Status.WARNING, attention=True, dots=3, filled=3), ("leak.ktch",)),
+        ("LEAK\nBSM", TileLook(Status.WARNING, dots=frozenset({2}), filled=3), ("leak.bsm",)),
+        (
+            "LEAK\nKTCH",
+            TileLook(Status.WARNING, attention=True, dots=frozenset({2}), filled=3),
+            ("leak.ktch",),
+        ),
     ]
     assert board["leak.ktch"].phase is Phase.ACTIVE_UNACKED
 
