@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.4 (unreleased)
+
+- **Severity dots show only the severities a tile can reach:** one dot per
+  severity in its slot (advisory bottom, caution middle, warning top), not
+  every slot up to the highest. A warning-only alert (a leak) has one dot,
+  at the top; a caution that escalates has two, middle and top.
+
 ## 0.14.3
 
 - **`mfdhome record CONFIG SCENARIO`:** plays a scenario (as `simulate`)

@@ -1,8 +1,9 @@
-"""Alert tiles (0.13): 108 x 48, severity dots down the left (the highest severity an
-alert can reach, filled to the one shown), CLR rotated down the right, labels of up
-to 7 characters a line, wrapping at a space."""
+"""Alert tiles (0.13): 108 x 48, severity dots down the left (one in the slot of each
+severity the alert can show, 0.14.4, filled to the one shown), CLR rotated down the
+right, labels of up to 7 characters a line, wrapping at a space."""
 
 import re
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -11,7 +12,7 @@ from syrupy.assertion import SnapshotAssertion
 from mfdhome.conditions import TRUE
 from mfdhome.mfd import AlertState, Phase
 from mfdhome.model import AlertDef, Level, Page, Severity
-from mfdhome.model.alert import System
+from mfdhome.model.alert import AlertTile, System
 from mfdhome.model.page import AlertPanelElement
 from mfdhome.render import render_page
 from mfdhome.render.alerts import AlertView
@@ -37,7 +38,7 @@ def alert(
 
 ALERTS = (
     # ONE: one of each look
-    alert("dark", "ONE", C, "DARK"),  # two hollow dots, dim
+    alert("dark", "ONE", C, "DARK"),  # one hollow dot, dim, in the caution slot
     alert("door", "ONE", A, "DOOR", escalate=timedelta(hours=2)),  # lit advisory, room to rise
     alert(
         "radon",
@@ -79,26 +80,39 @@ def test_tiles_snapshot(theme: str, svg_snapshot: SnapshotAssertion) -> None:
     assert render(theme) == svg_snapshot
 
 
-def looks(system: str) -> list[tuple[str, int, int]]:
+def looks(system: str) -> list[tuple[str, frozenset[int], int]]:
     return [(t.label, t.look.dots, t.look.filled) for t in view().tiles(system, {})]
 
 
-def test_dots_count_the_reach_and_fill_to_the_severity_shown() -> None:
+def test_a_dot_for_each_severity_it_can_show_filled_to_the_one_shown() -> None:
+    a, c, w = 0, 1, 2  # slots
     assert looks("ONE") == [
-        ("DARK", 2, 0),
-        ("DOOR", 2, 1),  # an advisory that escalates can reach a caution
-        ("RADON HI", 2, 2),
-        ("BATT LO", 3, 2),  # a caution that escalates: two of three
-        ("LEAK", 3, 3),
-        ("GRID DIS", 3, 3),
+        ("DARK", frozenset({c}), 0),
+        ("DOOR", frozenset({a, c}), 1),  # an advisory that escalates can show a caution
+        ("RADON HI", frozenset({a, c}), 2),
+        ("BATT LO", frozenset({c, w}), 2),  # a caution that escalates: no advisory dot
+        ("LEAK", frozenset({w}), 3),  # a warning only: one dot, in the warning slot
+        ("GRID DIS", frozenset({w}), 3),
     ]
+
+
+def test_a_shared_tile_has_every_instances_dots() -> None:
+    """Instances with their own severity (0.14) share a tile showing all of them."""
+    shared_tile = AlertTile("leak", "LEAK")
+    leak = tuple(
+        replace(alert(f"leak.{i}", "S", s, "LEAK"), tile=shared_tile)
+        for i, s in (("kit", W), ("dry", C))
+    )
+    shared = AlertView(leak, {"S": System("S", "S")}, {}).tiles("S", {})
+    assert [t.look.dots for t in shared] == [frozenset({1, 2})]
 
 
 def test_a_plus_n_tile_shows_the_worst_it_counts() -> None:
     svg = render()
     more = re.search(r'<g class="attn" data-ack="(m\d )+m\d">(.*?)</g>', svg)
     assert more is not None and ">+" in more.group(2)
-    assert more.group(2).count("<circle") == 2  # the worst counted is a caution
+    assert more.group(2).count("<circle") == 2  # the advisory and caution slots
+    assert more.group(2).count('fill="none"') == 0  # the worst counted is a caution
 
 
 def test_cleared_reads_clr_rotated_in_the_right_column() -> None:
@@ -108,7 +122,7 @@ def test_cleared_reads_clr_rotated_in_the_right_column() -> None:
 
 def test_dots_off() -> None:
     assert "<circle" not in render(dots=False)
-    assert {t.look.dots for t in view(False).tiles("ONE", {})} == {0}
+    assert {t.look.dots for t in view(False).tiles("ONE", {})} == {frozenset()}
 
 
 def test_label_lines() -> None:
@@ -143,15 +157,15 @@ def test_band_and_panel_tiles_are_styled_apart(monkeypatch: pytest.MonkeyPatch) 
     assert 'width="108" height="48"' in panel and "<circle" in panel and "rotate(" in panel
 
 
-@pytest.mark.parametrize("dots", [1, 2, 3])
-def test_each_severity_has_its_dot_slot(dots: int) -> None:
+@pytest.mark.parametrize("dots", [{0}, {1}, {2}, {1, 2}, {0, 1, 2}])
+def test_each_severity_has_its_dot_slot(dots: set[int]) -> None:
     """Advisory at the bottom, caution in the middle, warning at the top (0.13.1), so
-    a lone advisory dot doesn't sit centered like a caution's."""
+    a lone dot reads as its severity by where it sits."""
     from mfdhome.model import Status
     from mfdhome.symbols.tile import DOT_STEP, TileLook, tile, tile_box
 
-    drawn = tile(0, 0, "X", TileLook(Status.ACTIVE, dots=dots, filled=dots), LCD)
+    drawn = tile(0, 0, "X", TileLook(Status.ACTIVE, dots=frozenset(dots), filled=3), LCD)
     cy = tile_box(0, 0).cy
     ys = sorted(float(y) for y in re.findall(r'<circle[^>]* cy="([\d.-]+)"', drawn))
     slots = [cy + DOT_STEP, cy, cy - DOT_STEP]  # advisory, caution, warning
-    assert ys == sorted(slots[:dots])
+    assert ys == sorted(slots[i] for i in dots)

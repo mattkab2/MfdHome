@@ -240,10 +240,11 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   format as status rules but entity references only.
 - **Annunciator tiles have a fixed size** (108 x 48, 0.13) and are positioned
   manually or with `tile_grid`. Manual placement must always remain possible.
-  Alert tiles carry **severity dots** down the left (one to three: the
-  highest severity the alert can reach, filled up to the one shown; dark in
-  the dim color; each in its severity's slot, advisory bottom, caution
-  middle, warning top, 0.13.1) and a cleared tile reads **CLR rotated in a right-hand
+  Alert tiles carry **severity dots** down the left: one for each severity
+  the alert can show (levels, or its severity, plus one step with
+  `escalate`; 0.14.4), each in its severity's slot (advisory bottom,
+  caution middle, warning top, 0.13.1), filled up to the one shown; dark in
+  the dim color and a cleared tile reads **CLR rotated in a right-hand
   column**; system tiles have no dots. Labels are centered, **7 characters
   a line**, an alert without `each` wrapping at a space onto a second line
   (checked at load). The alert panel's, the band's and system tiles each

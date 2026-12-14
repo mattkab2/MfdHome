@@ -127,13 +127,13 @@ class AlertView:
                 views.append(TileView(members[0].shared.label, look, tuple(a.id for a in members)))
         return views
 
-    def dots(self, alerts: Iterable[AlertDef], shown: Severity | None = None) -> int:
-        """How many severity dots a tile for ``alerts`` shows: the highest severity
-        they can reach (1 advisory to 3 warning), or 0 without severity dots."""
-        reach = [a.reach.rank + 1 for a in alerts]
-        if not self.severity_dots or not reach:
-            return 0
-        return max(*reach, shown.rank + 1 if shown else 0)
+    def dots(self, alerts: Iterable[AlertDef], shown: Severity | None = None) -> frozenset[int]:
+        """The dot slots of a tile for ``alerts``: every severity they can show
+        (0 advisory to 2 warning), or none without severity dots."""
+        if not self.severity_dots:
+            return frozenset()
+        can = {s.rank for a in alerts for s in a.severities}
+        return frozenset(can | {shown.rank} if shown else can)
 
     def _lit(self, alert: AlertDef) -> TileView:
         phase = self.phase(alert.id)
@@ -144,7 +144,7 @@ class AlertView:
             cleared=phase is Phase.CLEARED_UNACKED,
             attention=phase.unacknowledged and self._needs_ack(alert),
             dots=dots,
-            filled=dots and severity.rank + 1,
+            filled=severity.rank + 1 if dots else 0,
         )
         return TileView(alert.label_at(severity), look, (alert.id,))
 
