@@ -79,15 +79,18 @@ def router_box(x: float, y: float, lan: int = 0, wan: bool = False) -> Box:
     return _centered(x, y, *_router_size(lan, wan))
 
 
-def router_ports(x: float, y: float, lan: Sequence[int], wan: int | None) -> dict[str, Port]:
+def router_ports(
+    x: float, y: float, lan: Sequence[int], wan: int | None, mirror: bool = False
+) -> dict[str, Port]:
     """The numbered sockets' ports: ``wan`` in the middle of the left edge pointing
     left, and the LAN ports (``lan1``, ``lan7``, ...) down the right edge in the
-    order given, pointing right."""
+    order given, pointing right; sides swapped when ``mirror``."""
     width, _ = _router_size(len(lan), wan is not None)
     top = y - (len(lan) - 1) * LAN_PITCH / 2
-    ports = {} if wan is None else {"wan": Port((x - width / 2, y), (-1.0, 0.0))}
+    out = -1.0 if mirror else 1.0  # the LAN side
+    ports = {} if wan is None else {"wan": Port((x - out * width / 2, y), (0.0 - out, 0.0))}
     for i, n in enumerate(lan):
-        ports[f"lan{n}"] = Port((x + width / 2, top + i * LAN_PITCH), (1.0, 0.0))
+        ports[f"lan{n}"] = Port((x + out * width / 2, top + i * LAN_PITCH), (out, 0.0))
     return ports
 
 
@@ -98,19 +101,20 @@ def router(
     theme: Theme,
     lan: Sequence[int] = (),
     wan: int | None = None,
+    mirror: bool = False,
 ) -> str:
     """Render a router (a gateway): a box holding a circle crossed by four routes,
     each ending in an outward chevron, with any numbered sockets on its edges
-    (the WAN on the left, LAN ports down the right), each a square with its
-    number beside it."""
+    (the WAN on the left, LAN ports down the right; swapped when ``mirror``),
+    each a square with its number beside it."""
     marks = detail(status, theme, theme.symbol_stroke_width)
     r, c = ROUTE_RADIUS, CHEVRON
     width, height = _router_size(len(lan), wan is not None)
     parts = [_body(x, y, width, height, status, theme)]
     sockets = detail(status, theme, theme.symbol_stroke_width * 0.75)
-    for name, port in router_ports(x, y, lan, wan).items():
+    for name, port in router_ports(x, y, lan, wan, mirror).items():
         px, py = port.point
-        inward = 1.0 if name == "wan" else -1.0  # the WAN is on the left edge
+        inward = 0.0 - (port.direction or (0.0, 0.0))[0]
         square = px if inward > 0 else px - SOCKET
         parts.append(svg.rect(square, py - SOCKET / 2, SOCKET, SOCKET, {"fill": "none", **sockets}))
         number = str(wan) if name == "wan" else name.removeprefix("lan")
@@ -125,7 +129,8 @@ def router(
             )
         )
     # The routes keep to the middle, clear of the socket columns.
-    cx = x + ((SOCKET_COLUMN if wan is not None else 0.0) - (SOCKET_COLUMN if lan else 0.0)) / 2
+    shift = ((SOCKET_COLUMN if wan is not None else 0.0) - (SOCKET_COLUMN if lan else 0.0)) / 2
+    cx = x - shift if mirror else x + shift
     parts.append(svg.circle(cx, y, r, {"fill": "none", **marks}))
     inner = r - 3.0  # the routes stop short of the circle, chevrons inside it
     for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):

@@ -17,6 +17,7 @@ from mfdhome.layout.path import Point
 from mfdhome.layout.route import Port
 from mfdhome.model.binding import Status
 from mfdhome.model.page import Orientation
+from mfdhome.symbols import svg
 from mfdhome.symbols.battery import battery, battery_box
 from mfdhome.symbols.breaker import breaker, breaker_box
 from mfdhome.symbols.combiner import (
@@ -231,8 +232,7 @@ def _state_list_params(name: str, default: frozenset[str]) -> ParamsValidator:
 
 
 def _mirrorable(validate: ParamsValidator) -> ParamsValidator:
-    """``validate`` plus ``mirror``: true flips the symbol left to right. Its glyph is
-    symmetric, so only its ports move (see ``_mirrored``)."""
+    """``validate`` plus ``mirror``, true or false (see ``mirrorable``)."""
 
     def wrapped(raw: Mapping[str, object]) -> Mapping[str, object]:
         mirror = raw.get("mirror", False)
@@ -243,30 +243,68 @@ def _mirrorable(validate: ParamsValidator) -> ParamsValidator:
     return wrapped
 
 
-def _flipped(port: PortFn) -> PortFn:
-    """``port`` reflected across the vertical line through the symbol's center."""
-
-    def flipped(at: Point, orientation: Orientation) -> Port:
-        p = port(at, orientation)
-        x, y = p.point
-        direction = None if p.direction is None else (0.0 - p.direction[0], p.direction[1])
-        return Port((2 * at[0] - x, y), direction)
-
-    return flipped
+def _is_mirrored(params: Mapping[str, object]) -> bool:
+    return params.get("mirror") is True
 
 
-def _mirrored(
-    ports: Callable[[Mapping[str, object]], Mapping[str, PortFn]],
-) -> Callable[[Mapping[str, object]], Mapping[str, PortFn]]:
-    """Ports for a mirrorable symbol: ``ports(params)``, flipped when ``mirror``."""
+def _reflect(point: Point, at: Point, vertical: bool) -> Point:
+    """``point`` reflected through ``at``: top to bottom when ``vertical``, else left to
+    right (written ``0.0 - v`` so a zero stays 0.0, not -0.0)."""
+    x, y = point
+    return (x, 2 * at[1] + (0.0 - y)) if vertical else (2 * at[0] + (0.0 - x), y)
 
-    def for_params(params: Mapping[str, object]) -> Mapping[str, PortFn]:
-        named = ports(params)
-        if params.get("mirror") is not True:
-            return named
-        return {name: _flipped(port) for name, port in named.items()}
 
-    return for_params
+def mirrorable(spec: SymbolSpec, *, glyph: bool, along: bool = False) -> SymbolSpec:
+    """``spec`` taking ``mirror: true``, which reverses the symbol: left to right, or,
+    for a two-terminal symbol (``along``), along its conductor (bottom to top when
+    vertical). Ports and box follow; the glyph too when ``glyph`` (a glyph that is
+    symmetric, or carries text, keeps its own)."""
+
+    def vertical(orientation: Orientation) -> bool:
+        return along and orientation is Orientation.VERTICAL
+
+    def flipped(port: PortFn) -> PortFn:
+        def flip(at: Point, orientation: Orientation) -> Port:
+            p = port(at, orientation)
+            v = vertical(orientation)
+            direction = None if p.direction is None else _reflect(p.direction, (0.0, 0.0), v)
+            return Port(_reflect(p.point, at, v), direction)
+
+        return flip
+
+    def ports_for(params: Mapping[str, object]) -> Mapping[str, PortFn]:
+        named = spec.named_ports(params)
+        return {n: flipped(p) for n, p in named.items()} if _is_mirrored(params) else named
+
+    def box_for(at: Point, orientation: Orientation, params: Mapping[str, object]) -> Box:
+        box = spec.bounds(at, orientation, params)
+        if not _is_mirrored(params):
+            return box
+        (x1, y1), (x2, y2) = (
+            _reflect(corner, at, vertical(orientation))
+            for corner in ((box.left, box.top), (box.right, box.bottom))
+        )
+        return Box(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
+
+    def draw(inp: SymbolInput, theme: Theme) -> str:
+        drawn = spec.draw(inp, theme)
+        if not _is_mirrored(inp.params):
+            return drawn
+        x, y = inp.at
+        matrix = (
+            f"1 0 0 -1 0 {svg.fmt(2 * y)}"
+            if vertical(inp.orientation)
+            else f"-1 0 0 1 {svg.fmt(2 * x)} 0"
+        )
+        return svg.element("g", {"transform": f"matrix({matrix})"}, [drawn])
+
+    return replace(
+        spec,
+        params=_mirrorable(spec.params),
+        ports_for=ports_for,
+        box_for=box_for,
+        draw=draw if glyph else spec.draw,
+    )
 
 
 def _in_states(
@@ -438,7 +476,9 @@ def _draw_water_heater(inp: SymbolInput, theme: Theme) -> str:
 
 
 def _outlet_params(raw: Mapping[str, object]) -> Mapping[str, object]:
-    _check_known(raw, {"label", "outdoor", "inlets", "facing"})
+    if "facing" in raw:
+        raise ValueError("'facing' is now 'mirror': true (fed from the right)")
+    _check_known(raw, {"label", "outdoor", "inlets"})
     label = _label_params("OUT")({"label": raw["label"]} if "label" in raw else {})["label"]
     outdoor = raw.get("outdoor", False)
     if not isinstance(outdoor, bool):
@@ -446,23 +486,20 @@ def _outlet_params(raw: Mapping[str, object]) -> Mapping[str, object]:
     inlets = raw.get("inlets", 1)
     if isinstance(inlets, bool) or inlets not in (1, 2):
         raise ValueError("'inlets' must be 1 or 2 (hot and cold)")
-    facing = raw.get("facing", "right")
-    if facing not in ("right", "left"):
-        raise ValueError("'facing' must be right (fed from the left) or left")
-    return {"label": label, "outdoor": outdoor, "inlets": inlets, "facing": facing}
+    return {"label": label, "outdoor": outdoor, "inlets": inlets}
 
 
 def _outlet_ports(params: Mapping[str, object]) -> Mapping[str, PortFn]:
     inlets = params.get("inlets", 1)
     assert isinstance(inlets, int)
-    left = params.get("facing") == "left"
+    left = _is_mirrored(params)
     return _named_ports(lambda at: inlet_ports(*at, inlets, left))
 
 
 def _draw_outlet(inp: SymbolInput, theme: Theme) -> str:
     label, outdoor = inp.params["label"], inp.params["outdoor"]
     assert isinstance(label, str) and isinstance(outdoor, bool)
-    return outlet(*inp.at, label, outdoor, inp.status, theme, inp.params.get("facing") == "left")
+    return outlet(*inp.at, label, outdoor, inp.status, theme, _is_mirrored(inp.params))
 
 
 #: Longest sensor code that fits inside the diamond.
@@ -799,8 +836,8 @@ def _cabinet_spec(type_name: str, burner: bool, coil: bool) -> SymbolSpec:
         primary="action",
         box=lambda at, _orientation: default.box(*at),
         draw=_draw_cabinet,
-        params=_mirrorable(validate),
-        ports_for=_mirrored(_cabinet_ports),
+        params=validate,
+        ports_for=_cabinet_ports,
         box_for=lambda at, _orientation, params: _cabinet(params).box(*at),
     )
 
@@ -897,7 +934,8 @@ def _wan(params: Mapping[str, object]) -> int | None:
 
 def _router_ports(params: Mapping[str, object]) -> Mapping[str, PortFn]:
     lan, wan = _lan(params), _wan(params)
-    return _named_ports(lambda at: router_ports(*at, lan, wan))
+    mirror = _is_mirrored(params)
+    return _named_ports(lambda at: router_ports(*at, lan, wan, mirror))
 
 
 def _network_spec(
@@ -925,7 +963,7 @@ def _ats_box(at: Point, orientation: Orientation) -> Box:
     return ats_box(*at, orientation)
 
 
-REGISTRY: Mapping[str, SymbolSpec] = {
+_SPECS: Mapping[str, SymbolSpec] = {
     "electric_meter": SymbolSpec(
         type="electric_meter",
         channels=("power", "energy"),
@@ -1052,8 +1090,8 @@ REGISTRY: Mapping[str, SymbolSpec] = {
             inp.status,
             theme,
         ),
-        params=_mirrorable(_state_list_params("humidifying", DEFAULT_HUMIDIFYING_ACTIONS)),
-        ports_for=_mirrored(lambda _params: _named_ports(lambda at: humidifier_ports(*at))),
+        params=_state_list_params("humidifying", DEFAULT_HUMIDIFYING_ACTIONS),
+        ports=_named_ports(lambda at: humidifier_ports(*at)),
     ),
     "appliance": SymbolSpec(
         type="appliance",
@@ -1070,7 +1108,7 @@ REGISTRY: Mapping[str, SymbolSpec] = {
         primary="state",
         box=lambda at, _orientation: outlet_box(*at),
         draw=_draw_outlet,
-        params=_outlet_params,
+        params=_mirrorable(_outlet_params),
         ports_for=_outlet_ports,
     ),
     "sensor": SymbolSpec(
@@ -1136,10 +1174,8 @@ REGISTRY: Mapping[str, SymbolSpec] = {
         numeric=frozenset({"power"}),
         box=lambda at, _orientation: condenser_box(*at),
         draw=_draw_condenser,
-        params=_mirrorable(_state_list_params("running", DEFAULT_COMPRESSOR_ACTIONS)),
-        ports_for=_mirrored(
-            lambda _params: {"refrigerant": lambda at, _orientation: condenser_port(*at)}
-        ),
+        params=_state_list_params("running", DEFAULT_COMPRESSOR_ACTIONS),
+        ports={"refrigerant": lambda at, _orientation: condenser_port(*at)},
     ),
     "damper": SymbolSpec(
         type="damper",
@@ -1165,13 +1201,13 @@ REGISTRY: Mapping[str, SymbolSpec] = {
     ),
     "router": replace(
         _network_spec("router", router_box, router),
-        params=_router_params,
+        params=_mirrorable(_router_params),
         box_for=lambda at, _orientation, params: router_box(
             *at, len(_lan(params)), _wan(params) is not None
         ),
         ports_for=_router_ports,
         draw=lambda inp, theme: router(
-            *inp.at, inp.status, theme, _lan(inp.params), _wan(inp.params)
+            *inp.at, inp.status, theme, _lan(inp.params), _wan(inp.params), _is_mirrored(inp.params)
         ),
     ),
     "network_switch": _network_spec("network_switch", switch_box, network_switch),
@@ -1227,6 +1263,39 @@ REGISTRY: Mapping[str, SymbolSpec] = {
         params=_state_list_params("closed", DEFAULT_CLOSED_STATES),
         ports={"in": _terminal(_breaker_box, -1.0), "out": _terminal(_breaker_box, 1.0)},
     ),
+}
+
+
+#: The types that take ``mirror`` (see ``mirrorable``), by (whether the glyph flips,
+#: whether they reverse along a conductor). A symmetric glyph or one carrying text
+#: stays as drawn. ``router`` and ``outlet`` mirror themselves, text upright.
+_MIRRORED: Mapping[tuple[bool, bool], tuple[str, ...]] = {
+    (False, False): ("furnace", "air_handler", "condenser", "humidifier", "tank"),
+    (True, False): ("water_heater",),
+    (False, True): ("electric_meter", "water_meter", "gas_meter"),
+    (True, True): (
+        "generator",
+        "combiner",
+        "transfer_switch",
+        "breaker",
+        "smart_breaker",
+        "ball_valve",
+        "globe_valve",
+        "damper",
+        "check_valve",
+        "backflow_preventer",
+        "prv",
+        "pump",
+    ),
+}
+
+REGISTRY: Mapping[str, SymbolSpec] = {
+    **_SPECS,
+    **{
+        name: mirrorable(_SPECS[name], glyph=glyph, along=along)
+        for (glyph, along), names in _MIRRORED.items()
+        for name in names
+    },
 }
 
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.15.0 (unreleased)
+
+- **`mirror: true` on every symbol whose sides differ:** two-terminal
+  symbols (breakers, the transfer switch, combiner, meters, valves and
+  fittings, damper, pump, generator) run right to left, or bottom to top
+  when vertical, their glyphs turned to match (arrows, a moving valve's
+  inlet, a combiner's fuses); the water heater, tank and router swap
+  sides. Text stays upright.
+- **Config break:** an outlet's `facing: left` is now `mirror: true`
+  (`facing` is a load error naming it).
+
 ## 0.14.4
 
 - **Severity dots show only the severities a tile can reach:** one dot per

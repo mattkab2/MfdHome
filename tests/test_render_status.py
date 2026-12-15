@@ -114,8 +114,11 @@ class TestRegistry:
 
     def test_breaker_params(self) -> None:
         spec = get_symbol("breaker")
-        assert spec.params({}) == {"closed": frozenset({"on", "closed"})}
-        assert spec.params({"closed": ["ON", "Engaged"]}) == {"closed": {"on", "engaged"}}
+        assert spec.params({}) == {"closed": frozenset({"on", "closed"}), "mirror": False}
+        assert spec.params({"closed": ["ON", "Engaged"]}) == {
+            "closed": {"on", "engaged"},
+            "mirror": False,
+        }
         with pytest.raises(ValueError, match="unknown parameter 'x'"):
             spec.params({"x": 1})
         with pytest.raises(ValueError, match="list"):

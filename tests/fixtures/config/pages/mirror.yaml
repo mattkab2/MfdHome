@@ -1,0 +1,76 @@
+# Mirrored symbols: each plain and with `mirror: true`, horizontal on the left and
+# vertical on the right, with lines on their ports. Not shown on any display;
+# rendered by the tests.
+page: mirror
+title: Mirror
+canvas: {width: 1200, height: 700}
+
+elements:
+  - {id: title, type: text, at: [80, 30], text: MIRROR}
+
+  # Horizontal: plain at x 140, mirrored at x 400.
+  - {id: cv, type: check_valve, at: [140, 90]}
+  - {id: cv_m, type: check_valve, at: [400, 90], params: {mirror: true}}
+  - {id: cv_in, type: line, from: [70, 90], to: cv.in}
+  - {id: cv_m_in, type: line, from: [470, 90], to: cv_m.in}
+
+  - {id: pump, type: pump, at: [140, 160], bind: {state: sensor.pump}}
+  - {id: pump_m, type: pump, at: [400, 160], bind: {state: sensor.pump}, params: {mirror: true}}
+  - {id: pump_out, type: line, from: pump.out, to: [210, 160]}
+  - {id: pump_m_out, type: line, from: pump_m.out, to: [330, 160]}
+
+  - {id: cmb, type: combiner, at: [140, 250]}
+  - {id: cmb_m, type: combiner, at: [400, 250], params: {mirror: true}}
+  - {id: cmb_out, type: line, from: cmb.out, to: [220, 250]}
+  - {id: cmb_m_out, type: line, from: cmb_m.out, to: [320, 250]}
+
+  - {id: ats, type: transfer_switch, at: [140, 340], bind: {state: sensor.grid}}
+  - {id: ats_m, type: transfer_switch, at: [400, 340], bind: {state: sensor.grid},
+     params: {mirror: true}}
+  - {id: ats_grid, type: line, from: [60, 340], to: ats.grid}
+  - {id: ats_m_grid, type: line, from: [480, 340], to: ats_m.grid}
+
+  - {id: bv, type: ball_valve, at: [140, 420], bind: {state: valve.main_shutoff},
+     params: {actuated: true}}
+  - {id: bv_m, type: ball_valve, at: [400, 420], bind: {state: valve.main_shutoff},
+     params: {actuated: true, mirror: true}}
+  - {id: bv_in, type: line, from: [70, 420], to: bv.in}
+  - {id: bv_m_in, type: line, from: [470, 420], to: bv_m.in}
+
+  - {id: meter, type: electric_meter, at: [140, 490]}
+  - {id: meter_m, type: electric_meter, at: [400, 490], params: {mirror: true}}
+  - {id: meter_in, type: line, from: [70, 490], to: meter.in}
+  - {id: meter_m_in, type: line, from: [470, 490], to: meter_m.in}
+
+  - {id: router, type: router, at: [140, 600], params: {lan: [1, 2], wan: 3}}
+  - {id: router_m, type: router, at: [400, 600], params: {lan: [1, 2], wan: 3, mirror: true}}
+  - {id: router_wan, type: line, from: [40, 600], to: router.wan}
+  - {id: router_m_wan, type: line, from: [500, 600], to: router_m.wan}
+
+  # Vertical: plain, then mirrored (in at the bottom).
+  - {id: cv_v, type: check_valve, at: [620, 200], orientation: vertical}
+  - {id: cv_vm, type: check_valve, at: [700, 200], orientation: vertical,
+     params: {mirror: true}}
+  - {id: cv_v_in, type: line, from: [620, 130], to: cv_v.in}
+  - {id: cv_vm_in, type: line, from: [700, 270], to: cv_vm.in}
+
+  - {id: cmb_v, type: combiner, at: [820, 200], orientation: vertical}
+  - {id: cmb_vm, type: combiner, at: [940, 200], orientation: vertical,
+     params: {mirror: true}}
+  - {id: cmb_v_out, type: line, from: cmb_v.out, to: [820, 290]}
+  - {id: cmb_vm_out, type: line, from: cmb_vm.out, to: [940, 110]}
+
+  - {id: ats_v, type: transfer_switch, at: [1060, 200], orientation: vertical,
+     bind: {state: sensor.grid}}
+  - {id: ats_vm, type: transfer_switch, at: [1130, 200], orientation: vertical,
+     bind: {state: sensor.grid}, params: {mirror: true}}
+  - {id: ats_v_grid, type: line, from: [1060, 120], to: ats_v.grid}
+  - {id: ats_vm_grid, type: line, from: [1130, 280], to: ats_vm.grid}
+
+  # Sides only: the water heater's gas and the generator's output move across.
+  - {id: wh, type: water_heater, at: [640, 480]}
+  - {id: wh_m, type: water_heater, at: [760, 480], params: {mirror: true}}
+  - {id: gen, type: generator, at: [920, 480]}
+  - {id: gen_m, type: generator, at: [1080, 480], params: {mirror: true}}
+  - {id: gen_out, type: line, from: gen.out, to: [990, 480]}
+  - {id: gen_m_out, type: line, from: gen_m.out, to: [1010, 480]}

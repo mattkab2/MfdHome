@@ -328,13 +328,18 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   relay and smart-circuit relays): members stay top-level elements with their
   own places and connections; the frame is sized to them at load time, is
   in the structure color while normal, and takes their worst status. Load panels have a port per
-  breaker (`l1`-`l4`, `r1`-`r4`); outlets can face left.
+  breaker (`l1`-`l4`, `r1`-`r4`).
 - **Frames and lines:** group frames draw over every line (a duct passes
   under a floor's frame, between its gauges) and enclosure frames beneath
-  the pipes entering the cabinet; `over_lines` switches either. HVAC
-  symbols (`furnace`, `air_handler`, `condenser`, `humidifier`) take
-  `mirror: true` to swap their sides (ports only; the glyphs are
-  symmetric), so a system on the left keeps its condenser and gas outside.
+  the pipes entering the cabinet; `over_lines` switches either.
+- **`mirror: true`** (0.15) reverses every symbol whose sides differ
+  (`registry.mirrorable`, one table): two-terminal symbols along their
+  conductor (right to left, or bottom to top when vertical), the rest left
+  to right. Ports and box always follow; the glyph flips by an SVG matrix
+  unless it is symmetric or carries text (meters, tank, HVAC cabinets keep
+  theirs); the `router` and `outlet` lay themselves out mirrored, so their
+  text stays upright. Symbols with matching sides reject it. Replaces the
+  outlet's `facing: left`.
 
 - **Server stack: aiohttp** for both the HA websocket client and the display
   server (one runtime dependency). **Displays get live updates over a
