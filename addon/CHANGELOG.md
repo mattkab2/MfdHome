@@ -8,6 +8,9 @@
   when vertical, their glyphs turned to match (arrows, a moving valve's
   inlet, a combiner's fuses); the water heater, tank and router swap
   sides. Text stays upright.
+- **Port offsets:** `ports: {bottom: {offset: 40}}` on a symbol or group
+  slides where its lines attach along the edge (+ right or down), checked
+  to stay on the element.
 - **Config break:** an outlet's `facing: left` is now `mirror: true`
   (`facing` is a load error naming it).
 

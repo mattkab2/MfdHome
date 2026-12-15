@@ -38,6 +38,7 @@ from mfdhome.config.schema import (
     NameModel,
     NodeModel,
     PageModel,
+    PortModel,
     ReadoutModel,
     RoomModel,
     StaleModel,
@@ -87,7 +88,7 @@ from mfdhome.model.page import (
 from mfdhome.model.state import AveragingPolicy, StalePolicy
 from mfdhome.render.panels import PANELS
 from mfdhome.symbols.format import FORMATS, is_valid_format
-from mfdhome.symbols.geometry import element_box, find_port
+from mfdhome.symbols.geometry import element_box, find_port, port_key
 from mfdhome.symbols.registry import LINE_BACK, LINE_CHANNELS, REGISTRY, line_primary
 from mfdhome.symbols.tile import TILE_CHARS, tile_lines
 from mfdhome.themes.builtin import THEMES
@@ -494,7 +495,7 @@ class _ElementBuilder:
         except ValueError as exc:
             self.issues.add((*loc, "params"), str(exc))
             params = {}
-        return SymbolElement(
+        element = SymbolElement(
             id=model.id,
             type=model.type,
             at=model.at,
@@ -505,6 +506,32 @@ class _ElementBuilder:
             orientation=Orientation(model.orientation),
             params=params,
         )
+        return self.ports(element, model.ports, (*loc, "ports"))
+
+    def ports[E: (SymbolElement, GroupElement)](
+        self, element: E, raw: Mapping[str, PortModel], loc: Loc
+    ) -> E:
+        """``element`` with its port offsets, each checked to stay on its edge."""
+        offsets: dict[str, float] = {}
+        given: list[str] = []
+        for name, port in raw.items():
+            try:
+                key = port_key(element, name)
+            except ValueError as exc:
+                self.issues.add((*loc, name), str(exc))
+                continue
+            if key in offsets:
+                self.issues.add((*loc, name), f"port {key!r} is given twice")
+                continue
+            offsets[key] = port.offset
+            given.append(name)
+        placed = replace(element, ports=offsets)
+        for name in given:
+            try:
+                find_port(placed, name)
+            except ValueError as exc:
+                self.issues.add((*loc, name), str(exc))
+        return placed
 
     def line(self, model: LineModel, loc: Loc) -> LineElement:
         bound = self.bind(model, LINE_CHANNELS, frozenset(), loc)
@@ -581,6 +608,11 @@ class _ElementBuilder:
             if kind == "tile" and "id" not in merged and isinstance(merged.get("system"), str):
                 merged["id"] = merged["system"]
             for item in self.element(merged, item_loc):
+                if isinstance(item, (SymbolElement, GroupElement)) and item.ports:
+                    self.issues.add(
+                        (*item_loc, "ports"),
+                        "items connect only through the group: give 'ports' on the group",
+                    )
                 if item.id in seen:
                     self.issues.add((*item_loc, "id"), f"duplicate item id {item.id!r}")
                 seen.add(item.id)
@@ -593,7 +625,7 @@ class _ElementBuilder:
             model.layout.grid.columns, model.layout.grid.gap, model.layout.grid.padding
         )
         group = _arrange(model.id, model.at, layout, items, frame=Frame(model.frame))
-        return replace(
+        group = replace(
             group,
             name=self.name(model.name, (*loc, "name")),
             channels=derived,
@@ -601,6 +633,7 @@ class _ElementBuilder:
             readouts=self.readouts(model.readouts, bound, (*loc, "readouts")),
             over_lines=model.over_lines,
         )
+        return self.ports(group, model.ports, (*loc, "ports"))
 
     def derived(
         self, model: GroupModel, items: Sequence[Element], loc: Loc

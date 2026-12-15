@@ -137,6 +137,8 @@ class SymbolElement:
     readouts: tuple[Readout, ...] = ()
     orientation: Orientation = Orientation.HORIZONTAL
     params: Mapping[str, object] = field(default_factory=dict)
+    #: Offsets along their edge, by canonical port name (see ``geometry.port_key``).
+    ports: Mapping[str, float] = field(default_factory=dict)
 
 
 class LineDraw(StrEnum):
@@ -332,6 +334,8 @@ class GroupElement:
     status: StatusSpec = StatusSpec()
     readouts: tuple[Readout, ...] = ()
     over_lines: bool = True
+    #: Offsets along their edge, by canonical port name (see ``geometry.port_key``).
+    ports: Mapping[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
