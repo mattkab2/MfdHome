@@ -41,4 +41,7 @@ def test_ports_and_channels_match_the_breaker() -> None:
     assert find_port(element, "out") == Port((100, 120), (0.0, 1.0))
     spec = get_symbol("smart_breaker")
     assert spec.channels == ("state", "power") and spec.required == frozenset({"state"})
-    assert spec.params({"closed": ["Enabled"]}) == {"closed": frozenset({"enabled"})}
+    assert spec.params({"closed": ["Enabled"]}) == {
+        "closed": frozenset({"enabled"}),
+        "mirror": False,
+    }

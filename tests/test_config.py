@@ -94,7 +94,7 @@ class TestValidPages:
         [br] = load_page(path).elements
         assert isinstance(br, SymbolElement)
         assert br.bind == {"state": EntityRef("sensor.panel", "main")}
-        assert br.params == {"closed": frozenset({"engaged"})}
+        assert br.params == {"closed": frozenset({"engaged"}), "mirror": False}
         assert br.name == Name("MAIN", Anchor.CENTER_LEFT, 0.5, (-2, 0))
 
     def test_on_off_stay_strings(self, tmp_path: Path) -> None:

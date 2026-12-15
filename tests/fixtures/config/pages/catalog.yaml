@@ -46,7 +46,7 @@ elements:
   # A panel breaker feeding a left-pointing outdoor flag.
   - {id: panel, type: load_panel, at: [880, 250], bind: {power: sensor.smart_circuit_1_power}}
   - {id: to_condenser, type: line, from: panel.l1, to: condenser.in}
-  - {id: condenser, type: outlet, at: [770, 222], params: {label: AC, outdoor: true, facing: left}}
+  - {id: condenser, type: outlet, at: [770, 222], params: {label: AC, outdoor: true, mirror: true}}
 
   # --- water: meter -> main valve -> branch -> irrigation / heater / taps --
   - {id: service, type: line, from: [40, 380], to: water_meter.in, tag: CW}

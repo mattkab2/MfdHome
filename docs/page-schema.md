@@ -82,14 +82,14 @@ Any registered symbol type, centered at `at`:
 | `tank` | `state` | none | `tag`: up to 4 characters (`SOFT`, `FILT`, `EXP`); `connections`: `top` (default), `sides` or `bottom` |
 | `pump` | `state`, `power` (numeric) | none | `running`: states that mean running, default `[on, running]` |
 | `water_heater` | `temperature` (numeric), `heating` | none | `heating`: states that mean the burner is lit, default `[on, heating]` |
-| `outlet` | `state` | none | `label`: up to 5 characters, default `OUT`; `outdoor`: true doubles the back edge; `inlets`: 1 (default) or 2 for hot and cold; `facing`: `right` (default) or `left` |
+| `outlet` | `state` | none | `label`: up to 5 characters, default `OUT`; `outdoor`: true doubles the back edge; `inlets`: 1 (default) or 2 for hot and cold; `mirror` |
 | `sensor` | `state` | none | `code`: up to 3 characters drawn inside (`W`, `S`, `CO`, ...); `active`: states that mean tripped, default `[on]` |
 | `gauge` | `value` (numeric) | `value` | `format`: a named format or format string, default `number`; `unit`: replaces the entity's unit |
 | `radon` | `value` (numeric) | `value` | as for `gauge`; `format` defaults to `"{:.1f} pCi/L"` |
-| `furnace` | `action` | none | `coil`: true adds an AC coil; `heating`: actions that light the burner, default `[heating, on]`; `cooling`: actions that chill the coil, default `[cooling]`; `blowing`: actions that run the blower, default `[heating, cooling, fan, on]`; `mirror`: true swaps the sides (return on the right, refrigerant and gas on the left) |
+| `furnace` | `action` | none | `coil`: true adds an AC coil; `heating`: actions that light the burner, default `[heating, on]`; `cooling`: actions that chill the coil, default `[cooling]`; `blowing`: actions that run the blower, default `[heating, cooling, fan, on]`; `mirror` (return on the right, refrigerant and gas on the left) |
 | `air_handler` | `action` | none | as for `furnace` (no burner); `coil` defaults to true; `mirror` likewise |
-| `condenser` | `action`, `power` (numeric) | none | `running`: actions that run the compressor, default `[cooling, on]`; `mirror`: true puts the `refrigerant` port on the right |
-| `humidifier` | `action`, `humidity` (numeric), `setpoint` (numeric), `panel` (numeric: the water panel's life, %) | none | `humidifying`: actions that fill the drop, default `[humidifying, on]`; ports `in` (left), `out` (right; swapped with `mirror: true`), `water` (bottom) |
+| `condenser` | `action`, `power` (numeric) | none | `running`: actions that run the compressor, default `[cooling, on]`; `mirror` (`refrigerant` on the right) |
+| `humidifier` | `action`, `humidity` (numeric), `setpoint` (numeric), `panel` (numeric: the water panel's life, %) | none | `humidifying`: actions that fill the drop, default `[humidifying, on]`; ports `in` (left), `out` (right), `water` (bottom); `mirror` |
 | `generator` | `state`, `power` (numeric), `fuel` (numeric) | none | `running`: default `[on, running, exercising]`; port `out` (right, or bottom when vertical) |
 | `ev_charger` | `state`, `power` (numeric) | none | `plugged`: states with a car plugged in (cable drawn), default `[on, connected, plugged, plugged_in, preparing, suspended_ev, suspendedev, suspended_evse, suspendedevse, finishing, charging]`; `charging`: states that fill the plug, default `[charging]`; port `in` (top) |
 | `appliance` | `state`, `power` (numeric) | none | `code`: up to 3 characters (`WSH`, `DRY`, `DW`); `running`: default `[on, running]`; or `threshold`: running while `state` reads above it (bind `state` to a power sensor) |
@@ -99,11 +99,23 @@ Any registered symbol type, centered at `at`:
 | `stairs` | none | none | `length` along the run (default 100); `width` (default 30); `treads` (default one per 10); `up`: `end` (default) or `start` |
 | `alarm_panel` | `state` | `state` | none |
 | `combiner` | `power` (numeric) | none | `inputs`: number of branch circuits, 1 to 4, default 2 |
-| `router` | `state`, `cpu`, `memory`, `temperature` (numeric) | none | `lan`: LAN port numbers to break out, ports `lan<n>` down its right edge; `wan`: the WAN port's number, port `wan` on its left edge |
+| `router` | `state`, `cpu`, `memory`, `temperature` (numeric) | none | `lan`: LAN port numbers to break out, ports `lan<n>` down its right edge; `wan`: the WAN port's number, port `wan` on its left edge; `mirror` |
 | `network_switch` | as for `router` | none | none |
 | `access_point` | as for `router`, plus `clients` (numeric) | none | none |
 | `host` | as for `router` | none | none |
 | `radio` | `state`, `rssi`, `snr`, `noise_floor`, `hops`, `battery` (numeric) | none | none |
+
+**`mirror: true`** reverses a symbol whose sides differ. A two-terminal
+symbol (`breaker`, `smart_breaker`, `transfer_switch`, `combiner`, the
+meters, valves and inline fittings, `damper`, `pump`, `generator`) then
+runs right to left, or bottom to top when vertical: its ports swap ends and
+its glyph turns with them (a check valve's or pump's arrow, a valve's inlet
+triangle while it moves, a combiner's fuses). The `water_heater`, `tank`,
+`router`, `outlet` and HVAC cabinets swap left and right whatever their
+orientation. Text stays upright: a meter's unit, a tank's tag and a router's
+port numbers are drawn as usual, the numbers beside their moved sockets.
+Symbols whose sides match (a `battery`, a `load_panel`, a `sensor`) don't
+take it.
 
 A `load_panel` has a port at each breaker it draws (`l1` to `l4` down the
 left side, `r1` to `r4` down the right), so a circuit can leave from its own
@@ -170,7 +182,8 @@ that back edge, the wall the pipe passes through. `inlets: 2` (a sink) swaps
 `in` for `cold` (upper) and `hot` (lower) on the back, so a water heater's
 cold inlet and hot outlet reach it without the pipes crossing. Outlets are
 always horizontal, fed from the left with the flag pointing right;
-`facing: left` mirrors one, fed from the right. Outlets also end lines that
+`mirror: true` turns one to be fed from the right (0.15; `facing: left`
+before). Outlets also end lines that
 leave the page's subject, such as a circuit to an outdoor condenser. No
 binding is needed; `state` is there for status rules (the line feeding the
 outlet shows whether water flows).
@@ -581,7 +594,7 @@ swaps left and right, for a system on the left of a page with its condenser
 and gas outside it. A `condenser` is the outdoor AC unit, its fan seen from
 above, filled while the compressor runs; its `refrigerant` port (left, or
 right with `mirror: true`) faces the air handler (a plain line tagged
-`REF`). The glyphs are symmetric: mirroring moves only the ports. Bind `power` to the condenser's measured draw (a smart circuit, say)
+`REF`). Bind `power` to the condenser's measured draw (a smart circuit, say)
 to show it as a readout. A `damper` is a blade on a
 pivot in a duct: along the flow when open, across it when closed, diagonal
 while moving; `actuated: true` marks a motorized zone damper. A `thermostat`

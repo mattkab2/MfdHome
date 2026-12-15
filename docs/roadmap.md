@@ -24,7 +24,8 @@ history for it.
 | 0.15 | Customization | User-defined glyphs; `mirror` on every asymmetric symbol; per-element port offsets; layout sizes and theme colors from the config |
 | 1.0 | Release | Friends install it |
 
-Order: as listed. 0.6-0.11 are in git history and the changelog.
+Order: as listed. 0.6-0.11 are in git history and the changelog; 0.12-0.14
+are released (2026-12-13; their notes below stay until 1.0's docs refresh).
 
 ## 0.12 House data
 
@@ -273,16 +274,19 @@ rest ship as 0.14.x.
   circle, line, path, text) in a unit box, with ports, a `state` channel and
   a state map; the renderer applies theme weights, colors and patterns.
   Glyphs don't contain other glyphs.
-- **`mirror: true` on every asymmetric symbol** (today only the HVAC
-  symbols): audit each symbol's ports; candidates include `water_heater`,
-  `tank`, `battery`, `transfer_switch`, `load_panel`, `combiner`,
-  `generator`, `ev_charger`, `appliance`.
+- **`mirror: true` on every asymmetric symbol** (done, 2026-12-14):
+  two-terminal symbols reverse along their conductor (bottom to top when
+  vertical), glyph and all; `water_heater`, `tank`, `router` swap sides;
+  text stays upright; the outlet's `facing: left` became `mirror: true`.
+  Audit: `battery`, `load_panel`, `appliance`, `ev_charger` have matching
+  sides and don't take it.
 - **Per-element port offsets**: move where a line attaches along an edge,
   e.g. `ports: {left: {offset: 12}}`, without changing the symbol; checked
   to stay on the edge.
 - **Layout and colors from the config**: values hard-coded today move to the
-  `style:` block (started in 0.13; defaults unchanged): tile size and its label length
-  (96 x 48, 8 characters), soft-key strip height and key width (40, 100),
+  `style:` block (started in 0.13; defaults unchanged): tile sizes per
+  `TileStyle` (alert panel, band, system tiles: 108 x 48 since 0.13) and the
+  label length (7 characters a line), soft-key strip height and key width (40, 100),
   system plate size, band and tile gaps, banner height, label scales
   (0.75), hatch angle, and each theme's role colors (normal, caution,
   warning, flow, no data, background). The visual language holds: roles
