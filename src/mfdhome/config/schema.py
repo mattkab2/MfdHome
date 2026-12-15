@@ -353,12 +353,19 @@ class _Bound(Strict):
     readouts: list[ReadoutModel] = []
 
 
+class PortModel(Strict):
+    """Where a line attaches: ``offset`` slides the port along its edge."""
+
+    offset: float
+
+
 class SymbolModel(_Bound):
     """A registered symbol type at a point."""
 
     at: Coord
     orientation: Literal["horizontal", "vertical"] = "horizontal"
     params: dict[str, Any] = {}
+    ports: dict[str, PortModel] = {}
 
 
 Endpoint = Coord | str
@@ -521,6 +528,7 @@ class GroupModel(Strict):
     layout: LayoutModel
     frame: Literal["outline", "none"] = "outline"
     over_lines: bool = True
+    ports: dict[str, PortModel] = {}
     name: Name = None
     status: StatusModel | None = None
     readouts: list[ReadoutModel] = []

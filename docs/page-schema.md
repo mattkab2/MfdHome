@@ -61,6 +61,7 @@ Any registered symbol type, centered at `at`:
   status: {...}
   readouts: [...]
   params: {...}              # type-specific settings
+  ports: {left: {offset: 12}}  # optional: slide a port along its edge (see Ports)
 ```
 
 | Type | Channels (primary first) | Required | Params |
@@ -434,6 +435,26 @@ An endpoint `element.port` attaches the line to an element:
 - Nodes take no port: `to: bus`.
 - Items inside a group can't be connected to; use the group's ports.
 
+A symbol or group can move where its lines attach without changing the
+symbol: `ports` slides a port along its edge by `offset`, in canvas units
+(positive is right along a top or bottom edge, down along a left or right
+one, on a mirrored symbol too):
+
+```yaml
+- id: floor_2
+  type: group
+  ports: {bottom: {offset: 40}}    # the return drops 40 right of the middle
+  ...
+- {id: ra_2, type: line, from: floor_2.bottom, to: ra_riser}
+```
+
+- Any edge midpoint (`left`, `top`, ...) or named port with a direction
+  (`in`, `lan3`, `gas`) can be offset; corners can't. A named port slides
+  across its direction: `in` on a horizontal valve moves up or down.
+- The port must stay on the element's box: `check` names the range allowed.
+- Every line on that port uses the moved point, and routing still follows
+  its direction. Items inside a group take no `ports`.
+
 Endpoints resolve when the page loads, so a line can refer to elements defined
 later in the file.
 
@@ -715,7 +736,8 @@ their own: they connect through the group, which has ports like a symbol.
 ```
 
 - **Items** can be symbols, tiles or nested groups, and each one is listed
-  explicitly. Item ids are scoped to the group, so `p1` becomes `array.p1`. An
+  explicitly. A group's own `ports` (offsets) work as on a symbol (see
+  Ports). Item ids are scoped to the group, so `p1` becomes `array.p1`. An
   item can't set `at`.
 - **Layout:** cells are the size of the largest item, and each item is centered
   in its cell. `padding` is the space between the frame and the cells.

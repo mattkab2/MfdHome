@@ -46,13 +46,63 @@ def port_names(element: Element) -> list[str]:
     return [*extra, *edges, "top", "bottom", "left", "right"]
 
 
+def port_key(element: Element, port: str) -> str:
+    """``port`` as ``ports`` offsets are keyed: a named port as is, an edge or corner
+    by its anchor (``left`` is ``center-left``). Raises ``ValueError`` listing valid
+    ports."""
+    if isinstance(element, SymbolElement) and port in get_symbol(element.type).named_ports(
+        element.params
+    ):
+        return port
+    try:
+        anchor = parse_anchor(port)
+    except ValueError:
+        anchor = Anchor.CENTER
+    if anchor is Anchor.CENTER:
+        valid = ", ".join(port_names(element))
+        raise ValueError(f"unknown port {port!r} on {element.id!r}; expected: {valid}")
+    return anchor.value
+
+
 def find_port(element: Element, port: str | None) -> Port:
     """The connection point and outward direction of ``port`` on ``element``.
 
     Nodes take no port and have no direction. Other boxed elements accept their
     type's named ports and the box's edge midpoints (pointing outward) and
-    corners (no direction). Raises ``ValueError`` listing valid ports.
+    corners (no direction), each slid along its edge by the element's ``ports``
+    offset. Raises ``ValueError`` listing valid ports, or for an offset that
+    leaves the edge.
     """
+    found = _base_port(element, port)
+    offsets = element.ports if isinstance(element, (SymbolElement, GroupElement)) else {}
+    if port is None or not offsets:
+        return found
+    offset = offsets.get(port_key(element, port))
+    box = element_box(element)
+    return found if offset is None or box is None else _slid(element.id, port, found, box, offset)
+
+
+def _slid(element_id: str, port: str, found: Port, box: Box, offset: float) -> Port:
+    """``found`` moved ``offset`` along its edge (+ is right or down), kept on ``box``."""
+    if found.direction is None:
+        raise ValueError(
+            f"port {port!r} on {element_id!r} has no edge to slide along: "
+            "offset an edge or a port with a direction"
+        )
+    (x, y), across = found.point, found.direction[0] != 0
+    low, high = (box.top - y, box.bottom - y) if across else (box.left - x, box.right - x)
+    if not low - _EPS <= offset <= high + _EPS:
+        raise ValueError(
+            f"offset {offset:g} moves port {port!r} off {element_id!r}: use {low:g} to {high:g}"
+        )
+    return Port((x, y + offset) if across else (x + offset, y), found.direction)
+
+
+#: Slack for offsets that land exactly on a corner.
+_EPS = 1e-9
+
+
+def _base_port(element: Element, port: str | None) -> Port:
     if isinstance(element, NodeElement):
         if port is not None:
             raise ValueError(f"node {element.id!r} has no ports; connect to {element.id!r}")

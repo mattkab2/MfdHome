@@ -280,9 +280,10 @@ rest ship as 0.14.x.
   text stays upright; the outlet's `facing: left` became `mirror: true`.
   Audit: `battery`, `load_panel`, `appliance`, `ev_charger` have matching
   sides and don't take it.
-- **Per-element port offsets**: move where a line attaches along an edge,
-  e.g. `ports: {left: {offset: 12}}`, without changing the symbol; checked
-  to stay on the edge.
+- **Per-element port offsets** (done, 2026-12-15): `ports: {left: {offset:
+  12}}` on a symbol or group slides an edge or named port along its edge,
+  in canvas axes; checked at load to stay on the box (a return dropping
+  from a floor group needs no `via` jog).
 - **Layout and colors from the config**: values hard-coded today move to the
   `style:` block (started in 0.13; defaults unchanged): tile sizes per
   `TileStyle` (alert panel, band, system tiles: 108 x 48 since 0.13) and the
