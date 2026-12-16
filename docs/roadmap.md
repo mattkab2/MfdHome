@@ -21,7 +21,8 @@ history for it.
 | 0.12 | House data | Zero bridging; values from HA's statistics (today's total, a window's mean); age condition; thresholds as a fraction of another value; offline render at the dump's time |
 | 0.13 | House feedback | Junction dots off (`style: {junctions: none}`), with clean joins where cased lines meet; flow arrows off or placed per line (`flow: {arrow: ...}`); advisories escalate (an advisory level, `escalate` on an advisory); alert tiles show severity dots and a CLR column (108 x 48, 7 characters a line) |
 | 0.14 | Simulation and demo | 0.14.0: per-instance severity and hold; placeholders (`defs.yaml`); `mfdhome alerts`. Then `mfdhome simulate` (scripted timelines through the alert engine, with expectations); a demo house with a control page, and `mfdhome record` |
-| 0.15 | Customization | User-defined glyphs; `mirror` on every asymmetric symbol; per-element port offsets; layout sizes and theme colors from the config |
+| 0.15 | Customization | User-defined glyphs; `mirror` on every asymmetric symbol; per-element port offsets |
+| 0.16 | Style | Layout sizes and theme colors from the config |
 | 1.0 | Release | Friends install it |
 
 Order: as listed. 0.6-0.11 are in git history and the changelog; 0.12-0.14
@@ -270,10 +271,13 @@ rest ship as 0.14.x.
 
 ## 0.15 Customization
 
-- **User-defined glyphs**: a `glyphs:` library of simple shapes (rect,
-  circle, line, path, text) in a unit box, with ports, a `state` channel and
-  a state map; the renderer applies theme weights, colors and patterns.
-  Glyphs don't contain other glyphs.
+- **User-defined glyphs** (done, 2026-12-15): `glyphs:` in `defs.yaml`
+  (house-wide only), used by name as a `type`. Rect, circle, line, path and
+  text in the glyph's own box (canvas units, not a unit box); ports on its
+  edges; `state` plus declared numeric channels; `active` states fill
+  `fill: active` shapes and `when` limits a shape to states (no general
+  state-to-look map). The theme applies colors, weights and no-data dots.
+  No `mirror` on glyphs yet. Glyphs don't contain other glyphs.
 - **`mirror: true` on every asymmetric symbol** (done, 2026-12-14):
   two-terminal symbols reverse along their conductor (bottom to top when
   vertical), glyph and all; `water_heater`, `tank`, `router` swap sides;
@@ -284,6 +288,10 @@ rest ship as 0.14.x.
   12}}` on a symbol or group slides an edge or named port along its edge,
   in canvas axes; checked at load to stay on the box (a return dropping
   from a floor group needs no `via` jog).
+## 0.16 Style
+
+Moved from 0.15 (2026-12-15).
+
 - **Layout and colors from the config**: values hard-coded today move to the
   `style:` block (started in 0.13; defaults unchanged): tile sizes per
   `TileStyle` (alert panel, band, system tiles: 108 x 48 since 0.13) and the
@@ -295,7 +303,7 @@ rest ship as 0.14.x.
 
 ## 1.0 Release
 
-Docs refreshed for 0.12-0.15, an upgrade guide, and a friend's install
+Docs refreshed for 0.12-0.16, an upgrade guide, and a friend's install
 tested from scratch with the starter config.
 
 ## Later

@@ -38,7 +38,7 @@ src/mfdhome/
                # (sensor, gauge, radon), equipment (generator, EV charger,
                # humidifier, appliance),
                # floorplan (rooms, walls, stairs, openings, alarm panel), line,
-               # tile.
+               # tile; glyph.py draws user-defined glyphs (defs.yaml).
                # registry.py declares each type's channels, box, ports and
                # params; geometry.py gives element boxes and port points;
                # format.py formats readings.
@@ -344,6 +344,13 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   theirs); the `router` and `outlet` lay themselves out mirrored, so their
   text stays upright. Symbols with matching sides reject it. Replaces the
   outlet's `facing: left`.
+- **User-defined glyphs** (0.15) live in `defs.yaml` only and are used by
+  name as a `type`. One spec per glyph (`registry.glyph_spec`, cached)
+  carries the definition in the element's `params["glyph"]`; every lookup
+  goes through `symbol_spec(type, params)`, so render stays pure and the
+  registry global. Shapes are in the glyph's own box (canvas units); color,
+  weight (on `outline` shapes) and no-data dots come from status, never
+  from the glyph. No `mirror` on glyphs yet.
 
 - **Server stack: aiohttp** for both the HA websocket client and the display
   server (one runtime dependency). **Displays get live updates over a
@@ -525,9 +532,9 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
    arrows off or placed per line, advisories escalate, severity dots
    and a CLR column on 108 x 48 tiles, a sorted band), 0.14 simulation
    and demo (`alerts`, placeholders, per-instance severity, `simulate`,
-   `/demo` and `--demo`, `--freeze`, `relay`, `record`); next 0.15
-   customization (glyphs,
-   `mirror` everywhere, port offsets, `style:`). 1.0 = friends can install
+   `/demo` and `--demo`, `--freeze`, `relay`, `record`); 0.15
+   customization (glyphs, `mirror` everywhere, port offsets); next 0.16
+   `style:`. 1.0 = friends can install
    and test it; config formats may still break. Time of day stays in Home
    Assistant (Schedule helpers).
 

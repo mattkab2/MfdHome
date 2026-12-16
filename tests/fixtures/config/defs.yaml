@@ -29,3 +29,18 @@ conditions:
 # Treat data as missing when HA has not heard from an entity for this long.
 stale_after:
   default: 15m
+
+# User-defined symbols, used as a type on any page. Shapes sit in the glyph's
+# box (size, origin top-left); the theme colors and weighs them by status.
+glyphs:
+  # A sump pit and its pump: the pump fills while it runs; the discharge
+  # leaves through the top.
+  sump:
+    size: [40, 48]
+    channels: [power]
+    ports: {out: [20, 0]}
+    shapes:
+      - {path: "M 2 12 L 2 46 L 38 46 L 38 12", outline: true}   # the pit, open on top
+      - {line: [6, 24, 34, 24]}                                    # the water line
+      - {line: [20, 0, 20, 29]}                                    # the discharge pipe
+      - {circle: [20, 36, 7], outline: true, fill: active}         # the pump

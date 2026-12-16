@@ -555,6 +555,63 @@ class StaleGroupModel(Strict):
     entities: list[EntityId] = Field(min_length=1)
 
 
+#: SVG path data: commands and numbers only.
+PathData = Annotated[str, Field(pattern=r"^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s+-]+$")]
+SHAPE_KINDS = ("rect", "circle", "line", "path", "text")
+
+
+class ShapeModel(Strict):
+    """One shape of a glyph, in the glyph's box: exactly one of ``rect`` (x, y, w,
+    h), ``circle`` (cx, cy, r), ``line`` (x1, y1, x2, y2), ``path`` (SVG path data)
+    or ``text`` (centered on ``at``)."""
+
+    rect: tuple[float, float, float, float] | None = None
+    circle: tuple[float, float, float] | None = None
+    line: tuple[float, float, float, float] | None = None
+    path: PathData | None = None
+    text: Annotated[str, Field(min_length=1)] | None = None
+    at: Coord | None = None
+    radius: Annotated[float, Field(ge=0)] = 0.0
+    scale: Annotated[float, Field(gt=0)] | None = None
+    outline: bool = False
+    fill: Literal["none", "active", "solid"] = "none"
+    when: list[Scalar] | None = None
+
+    @property
+    def kind(self) -> str:
+        """Which shape this is (validated to be exactly one)."""
+        return next(k for k in SHAPE_KINDS if getattr(self, k) is not None)
+
+    @model_validator(mode="after")
+    def _one_kind(self) -> Self:
+        given = [k for k in SHAPE_KINDS if getattr(self, k) is not None]
+        if len(given) != 1:
+            raise ValueError("give exactly one of rect, circle, line, path or text")
+        text = given[0] == "text"
+        if text != (self.at is not None):
+            raise ValueError("a text needs 'at', and only a text takes it")
+        if text and (self.outline or self.fill != "none"):
+            raise ValueError("a text takes no 'outline' or 'fill'")
+        if self.scale is not None and not text:
+            raise ValueError("'scale' sizes a text")
+        if self.radius and given[0] != "rect":
+            raise ValueError("'radius' rounds a rect's corners")
+        if given[0] == "line" and self.fill != "none":
+            raise ValueError("a line takes no 'fill'")
+        return self
+
+
+class GlyphModel(Strict):
+    """A user-defined symbol: its box, active states, extra numeric channels, ports
+    on its edges and shapes."""
+
+    size: tuple[Annotated[float, Field(gt=0)], Annotated[float, Field(gt=0)]]
+    active: list[Scalar] = ["on"]
+    channels: list[Annotated[str, Field(pattern=r"^[a-z_][a-z0-9_]*$")]] = []
+    ports: dict[Ident, Coord] = {}
+    shapes: Annotated[list[ShapeModel], Field(min_length=1)]
+
+
 class StyleModel(Strict):
     """House-wide drawing choices: junction dots (``dot`` or ``none``) and the
     severity dots on alert tiles."""
@@ -591,14 +648,16 @@ class AveragingModel(Strict):
 class DefsModel(Strict):
     """Shared definitions: thresholds, state maps, conditions, staleness limits,
     averaging overrides and zero bridging (entity -> how long a 0 after a non-zero
-    reading counts as that reading), the house's drawing ``style`` and
-    ``placeholders`` (entities used before Home Assistant has them)."""
+    reading counts as that reading), the house's drawing ``style``,
+    ``placeholders`` (entities used before Home Assistant has them) and ``glyphs``
+    (user-defined symbols)."""
 
     style: StyleModel | None = None
     stale_after: StaleModel | None = None
     averaging: AveragingModel | None = None
     bridge_zero: dict[EntityId, Duration] | None = None
     placeholders: list[EntityId] | None = None
+    glyphs: dict[Annotated[str, Field(pattern=r"^[a-z_][a-z0-9_]*$")], GlyphModel] | None = None
     thresholds: dict[Ident, ThresholdsModel] = {}
     maps: dict[Ident, StateMapModel] = {}
     conditions: dict[Ident, ExprModel] = {}
