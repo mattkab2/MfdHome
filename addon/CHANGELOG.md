@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.15.0 (unreleased)
+## 0.15.0
 
 - **`mirror: true` on every symbol whose sides differ:** two-terminal
   symbols (breakers, the transfer switch, combiner, meters, valves and
