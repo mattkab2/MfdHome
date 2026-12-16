@@ -24,7 +24,7 @@ from mfdhome.model.page import (
 from mfdhome.model.state import StateSnapshot
 from mfdhome.render.alerts import AlertView
 from mfdhome.render.status import element_status
-from mfdhome.symbols.registry import LINE_CHANNELS, LINE_NUMERIC, get_symbol, line_primary
+from mfdhome.symbols.registry import LINE_CHANNELS, LINE_NUMERIC, line_primary, symbol_spec
 
 _NO_VALUES: Mapping[str, Value] = {}
 
@@ -71,7 +71,7 @@ class Resolver:
             return self._cache[element.id]
         match element:
             case SymbolElement():
-                spec = get_symbol(element.type)
+                spec = symbol_spec(element.type, element.params)
                 result = self._bound(
                     element, spec.channels, spec.primary, spec.primary in spec.numeric
                 )

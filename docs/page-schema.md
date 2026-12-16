@@ -47,7 +47,7 @@ Every element has an `id` (unique on the page) and a `type`: a symbol type
 
 ### Symbols
 
-Any registered symbol type, centered at `at`:
+Any registered symbol type, or a glyph the house defines (see "Glyphs"), centered at `at`:
 
 ```yaml
 - id: battery
@@ -942,6 +942,8 @@ bridge_zero:                 # house-wide: a 0 this soon after a non-zero readin
 placeholders:                # house-wide: used before Home Assistant has them
   - climate.upstairs_thermostat
 
+glyphs: {...}                # house-wide: user-defined symbols (see "Glyphs")
+
 stale_after:                 # house-wide; only in defs.yaml, not page-local defs
   default: 15m               # every entity (90, "90s", "15m", "1h", "7d"); see below before using
   entities:
@@ -1005,6 +1007,56 @@ A named condition used inside an AND-group is distributed back into DNF.
 Named conditions can refer to `channel:` values. Those channels are checked
 where the condition is used, so they must be bound on every element that uses
 it.
+
+
+### Glyphs
+
+A glyph is a symbol the house defines itself, for equipment the built-in
+types don't cover. Glyphs live in `defs.yaml` only (not page-local `defs`),
+and a page uses one by name as its `type`:
+
+```yaml
+glyphs:
+  sump:
+    size: [40, 48]                 # canvas units; shapes use this box, origin top-left
+    active: ["on", running]        # states that count as active (default ["on"])
+    channels: [power]              # extra numeric channels, for readouts and rules
+    ports: {out: [20, 0]}          # each on one edge; it points out of that edge
+    shapes:
+      - {path: "M 2 12 L 2 46 L 38 46 L 38 12", outline: true}
+      - {line: [6, 24, 34, 24]}
+      - {circle: [20, 36, 7], outline: true, fill: active}
+      - {rect: [30, 2, 8, 6], radius: 2, when: [fault]}
+      - {text: SP, at: [10, 6], scale: 0.5}
+```
+
+```yaml
+- {id: sump, type: sump, at: [540, 530], bind: {state: switch.sump_pump, power: sensor.sump_pump_power}}
+- {id: discharge, type: line, from: sump.out, to: outlet.in}
+```
+
+- **Shapes**, each exactly one of: `rect: [x, y, w, h]` (`radius` rounds
+  its corners), `circle: [cx, cy, r]`, `line: [x1, y1, x2, y2]`, `path`
+  (SVG path data: commands and numbers only) and `text` (centered on `at`,
+  `scale` times the theme's font size, default 0.75). A glyph can't contain
+  another glyph.
+- **Status draws them**, as on built-in symbols: color, the dotted no-data
+  look and, for `outline` shapes, the status weight come from the theme and
+  the element's status. Other strokes keep a fixed weight, as the fine marks
+  inside built-in symbols do. A glyph sets no color or dashes: those carry
+  status.
+- `fill: active` fills a shape while the `state` channel reads one of the
+  `active` states; `fill: solid` always. Lines and text take no fill.
+- `when` limits a shape to some states (a fault flag, a blade along or
+  across); with no data only shapes without `when` show.
+- **Channels:** `state` (primary) plus the glyph's `channels`; bind any of
+  them and use them in status rules and readouts like any symbol's.
+- **Ports** sit on the box's edges (not corners); lines attach to them as
+  `sump.out`, and the element's own `ports` offsets work on them. Edge and
+  corner ports (`sump.left`, ...) work as on every symbol.
+- **Checked at load:** shapes (except paths) stay inside `size`; a glyph
+  can't take a built-in type's name; an element of a glyph type takes no
+  `params` (there's no `mirror` for glyphs yet).
 
 ## Alerts
 

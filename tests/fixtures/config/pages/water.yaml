@@ -198,3 +198,16 @@ elements:
     name: {text: CO, anchor: right}
     bind: {state: binary_sensor.co_detector}
     status: {map: {"on": warning}}
+
+  # A user-defined glyph (defs.yaml): the sump pump, discharging outdoors.
+  - id: sump
+    type: sump
+    at: [540, 530]
+    name: {text: SUMP, anchor: left}
+    bind: {state: switch.sump_pump, power: sensor.sump_pump_power}
+  - id: sump_discharge
+    type: line
+    from: sump.out
+    to: sump_outlet.in
+    flow: {when: [{entity: switch.sump_pump, eq: "on"}]}
+  - {id: sump_outlet, type: outlet, at: [640, 480], params: {label: OUT, outdoor: true}}

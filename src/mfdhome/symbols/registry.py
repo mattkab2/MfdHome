@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field, replace
+from functools import cache
 from typing import TypeGuard
 
 from mfdhome.conditions.values import Value
@@ -58,6 +59,7 @@ from mfdhome.symbols.floorplan import (
 )
 from mfdhome.symbols.floorplan import panel_box as alarm_panel_box
 from mfdhome.symbols.format import format_value, is_valid_format
+from mfdhome.symbols.glyph import Glyph, glyph, glyph_box, glyph_ports
 from mfdhome.symbols.hvac import (
     Cabinet,
     DamperState,
@@ -1302,3 +1304,31 @@ REGISTRY: Mapping[str, SymbolSpec] = {
 def get_symbol(type_name: str) -> SymbolSpec:
     """Look up a symbol type; raises ``KeyError`` for unknown types."""
     return REGISTRY[type_name]
+
+
+@cache
+def glyph_spec(g: Glyph) -> SymbolSpec:
+    """The symbol type for a user-defined glyph: ``state`` (primary) plus its numeric
+    channels, its box and ports; it takes no params of its own."""
+
+    def draw(inp: SymbolInput, theme: Theme) -> str:
+        raw = inp.values["state"].raw
+        state = None if raw is None else str(raw).strip().lower()
+        return glyph(*inp.at, g, state, inp.status, theme)
+
+    return SymbolSpec(
+        type=g.name,
+        channels=("state", *g.channels),
+        primary="state",
+        numeric=frozenset(g.channels),
+        box=lambda at, _orientation: glyph_box(*at, g),
+        draw=draw,
+        ports=_named_ports(lambda at: glyph_ports(*at, g)),
+    )
+
+
+def symbol_spec(type_name: str, params: Mapping[str, object]) -> SymbolSpec:
+    """The spec for an element of ``type_name`` with ``params``: a glyph's from the
+    glyph it carries (``params["glyph"]``), else the registered type's."""
+    g = params.get("glyph")
+    return glyph_spec(g) if isinstance(g, Glyph) else REGISTRY[type_name]

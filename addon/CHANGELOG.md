@@ -11,6 +11,10 @@
 - **Port offsets:** `ports: {bottom: {offset: 40}}` on a symbol or group
   slides where its lines attach along the edge (+ right or down), checked
   to stay on the element.
+- **User-defined glyphs:** `glyphs:` in `defs.yaml` draws equipment the
+  built-in symbols don't cover (rect, circle, line, path, text in the
+  glyph's own box, ports on its edges), used by name as a `type`; colors,
+  weights and the no-data look come from status as for any symbol.
 - **Config break:** an outlet's `facing: left` is now `mirror: true`
   (`facing` is a load error naming it).
 

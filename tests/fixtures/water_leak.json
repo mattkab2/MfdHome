@@ -90,5 +90,18 @@
   "attributes": {
    "device_class": "carbon_monoxide"
   }
+ },
+ {
+  "entity_id": "switch.sump_pump",
+  "state": "on",
+  "attributes": {}
+ },
+ {
+  "entity_id": "sensor.sump_pump_power",
+  "state": "410",
+  "attributes": {
+   "unit_of_measurement": "W",
+   "state_class": "measurement"
+  }
  }
 ]

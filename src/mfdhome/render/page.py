@@ -49,7 +49,7 @@ from mfdhome.symbols.floorplan import room, wall
 from mfdhome.symbols.format import format_value
 from mfdhome.symbols.geometry import element_box
 from mfdhome.symbols.line import Flow, arrow_center, arrow_reach, line, tag_plate
-from mfdhome.symbols.registry import LINE_BACK, SymbolInput, get_symbol
+from mfdhome.symbols.registry import LINE_BACK, SymbolInput, symbol_spec
 from mfdhome.symbols.style import dotted, font
 from mfdhome.symbols.tile import (
     ATTENTION_CLASS,
@@ -154,7 +154,7 @@ def _draw_labels(
 
 def _render_symbol(element: SymbolElement, c: _Ctx) -> str:
     theme = c.theme
-    spec = get_symbol(element.type)
+    spec = symbol_spec(element.type, element.params)
     resolved = c.resolver.element(element)
     assert resolved is not None
     status, values = resolved.status, resolved.values

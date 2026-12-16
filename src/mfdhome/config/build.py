@@ -31,6 +31,7 @@ from mfdhome.config.schema import (
     DisplaysModel,
     EnclosureModel,
     ExprModel,
+    GlyphModel,
     GroupModel,
     InstanceModel,
     LineModel,
@@ -41,6 +42,7 @@ from mfdhome.config.schema import (
     PortModel,
     ReadoutModel,
     RoomModel,
+    ShapeModel,
     StaleModel,
     StatusModel,
     StyleModel,
@@ -89,7 +91,14 @@ from mfdhome.model.state import AveragingPolicy, StalePolicy
 from mfdhome.render.panels import PANELS
 from mfdhome.symbols.format import FORMATS, is_valid_format
 from mfdhome.symbols.geometry import element_box, find_port, port_key
-from mfdhome.symbols.registry import LINE_BACK, LINE_CHANNELS, REGISTRY, line_primary
+from mfdhome.symbols.glyph import Fill, Glyph, Shape, edge_direction
+from mfdhome.symbols.registry import (
+    LINE_BACK,
+    LINE_CHANNELS,
+    REGISTRY,
+    glyph_spec,
+    line_primary,
+)
 from mfdhome.symbols.tile import TILE_CHARS, tile_lines
 from mfdhome.themes.builtin import THEMES
 
@@ -115,6 +124,7 @@ class Defs:
     bridge_zero: Mapping[str, timedelta] = field(default_factory=dict)
     style: Style = field(default_factory=Style)
     placeholders: frozenset[str] = frozenset()  # used before Home Assistant has them
+    glyphs: Mapping[str, Glyph] = field(default_factory=dict)
 
     def merge(self, other: Defs) -> tuple[Defs, list[str]]:
         """Combine two sets of defs; returns the result and any duplicated names."""
@@ -133,6 +143,7 @@ class Defs:
             bridge_zero=self.bridge_zero,
             style=self.style,
             placeholders=self.placeholders,
+            glyphs=self.glyphs,
         )
         return merged, dupes
 
@@ -319,7 +330,94 @@ def build_defs(
         model.bridge_zero or {},
         Style(style.junctions == "dot", style.severity_dots),
         frozenset(model.placeholders or ()),
+        _glyphs(model.glyphs or {}, issues, (*prefix, "glyphs")),
     )
+
+
+#: Element types that aren't symbols, so a glyph can't take their names.
+BUILTIN_TYPES = (
+    *("line", "text", "tile", "tile_grid", "node", "group", "enclosure"),
+    *("alert_log", "alert_panel", "room", "wall"),
+)
+
+
+def _glyphs(models: Mapping[str, GlyphModel], issues: Issues, loc: Loc) -> dict[str, Glyph]:
+    """Resolve the house's glyphs, checking names, channels, shapes and ports."""
+    out = {}
+    for name, model in models.items():
+        where = (*loc, name)
+        if name in REGISTRY or name in BUILTIN_TYPES:
+            issues.add(where, f"{name!r} is a built-in type: give the glyph another name")
+            continue
+        for i, channel in enumerate(model.channels):
+            if channel == "state" or channel in model.channels[:i]:
+                issues.add((*where, "channels", i), f"channel {channel!r} is already defined")
+        w, h = model.size
+        shapes = []
+        for i, sm in enumerate(model.shapes):
+            shape = _shape(sm)
+            left, top, right, bottom = _extent(shape)
+            if shape.kind != "path" and (left < 0 or top < 0 or right > w or bottom > h):
+                issues.add(
+                    (*where, "shapes", i),
+                    f"{shape.kind} reaches outside the glyph's box (0, 0 to {w:g}, {h:g})",
+                )
+            shapes.append(shape)
+        for port, point in model.ports.items():
+            if edge_direction(point, model.size) is None:
+                issues.add(
+                    (*where, "ports", port),
+                    f"port {port!r} at {list(point)} must lie on an edge of the glyph's box "
+                    f"(0, 0 to {w:g}, {h:g}), not a corner",
+                )
+        out[name] = Glyph(
+            name,
+            model.size,
+            tuple(shapes),
+            _states(model.active),
+            tuple(dict.fromkeys(c for c in model.channels if c != "state")),
+            tuple(model.ports.items()),
+        )
+    return out
+
+
+def _states(states: Sequence[object]) -> frozenset[str]:
+    return frozenset(str(s).strip().lower() for s in states)
+
+
+def _shape(model: ShapeModel) -> Shape:
+    kind = model.kind
+    numbers = {"rect": model.rect, "circle": model.circle, "line": model.line}.get(kind)
+    return Shape(
+        kind,
+        tuple(numbers or model.at or ()),
+        d=model.path or "",
+        text=model.text or "",
+        radius=model.radius,
+        scale=model.scale if model.scale is not None else Shape.scale,
+        outline=model.outline,
+        fill=Fill(model.fill),
+        when=None if model.when is None else _states(model.when),
+    )
+
+
+def _extent(shape: Shape) -> tuple[float, float, float, float]:
+    """Left, top, right and bottom of a shape's geometry (a text's point)."""
+    match shape.kind:
+        case "rect":
+            x, y, w, h = shape.at
+            return min(x, x + w), min(y, y + h), max(x, x + w), max(y, y + h)
+        case "circle":
+            cx, cy, r = shape.at
+            return cx - r, cy - r, cx + r, cy + r
+        case "line":
+            x1, y1, x2, y2 = shape.at
+            return min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)
+        case "text":
+            x, y = shape.at
+            return x, y, x, y
+        case _:
+            return 0.0, 0.0, 0.0, 0.0
 
 
 # --- elements ---------------------------------------------------------------------------------
@@ -481,20 +579,24 @@ class _ElementBuilder:
 
     def symbol(self, model: SymbolModel, loc: Loc) -> SymbolElement | None:
         spec = REGISTRY.get(model.type)
-        if spec is None:
-            builtin = [
-                *("line", "text", "tile", "tile_grid", "node", "group", "enclosure"),
-                *("alert_log", "alert_panel", "room", "wall"),
-            ]
-            known = ", ".join([*builtin, *sorted(REGISTRY)])
+        glyph = self.defs.glyphs.get(model.type)
+        if spec is None and glyph is None:
+            known = ", ".join([*BUILTIN_TYPES, *sorted(REGISTRY), *sorted(self.defs.glyphs)])
             self.issues.add((*loc, "type"), f"unknown type {model.type!r}; expected: {known}")
             return None
+        params: Mapping[str, object] = {}
+        if glyph is not None:
+            spec = glyph_spec(glyph)
+            if model.params:
+                self.issues.add((*loc, "params"), f"glyph {glyph.name!r} takes no params")
+            params = {"glyph": glyph}
+        assert spec is not None
         bound = self.bind(model, spec.channels, spec.required, loc)
-        try:
-            params = spec.params(model.params)
-        except ValueError as exc:
-            self.issues.add((*loc, "params"), str(exc))
-            params = {}
+        if glyph is None:
+            try:
+                params = spec.params(model.params)
+            except ValueError as exc:
+                self.issues.add((*loc, "params"), str(exc))
         element = SymbolElement(
             id=model.id,
             type=model.type,
@@ -731,7 +833,8 @@ def build_page(
     """
     defs = shared
     if model.defs is not None:
-        for key in ("style", "stale_after", "averaging", "bridge_zero", "placeholders"):
+        house_wide = ("style", "stale_after", "averaging", "bridge_zero", "placeholders", "glyphs")
+        for key in house_wide:
             if getattr(model.defs, key) is not None:
                 issues.add(("defs", key), f"{key} is house-wide: set it in defs.yaml")
         local = build_defs(model.defs, issues, base=shared)

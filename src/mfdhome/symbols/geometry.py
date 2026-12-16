@@ -13,7 +13,7 @@ from mfdhome.model.page import (
     SymbolElement,
     TileElement,
 )
-from mfdhome.symbols.registry import get_symbol
+from mfdhome.symbols.registry import symbol_spec
 from mfdhome.symbols.tile import SYSTEM_TILE, tile_box
 
 
@@ -21,7 +21,9 @@ def element_box(element: Element) -> Box | None:
     """The element's bounding box, or ``None`` for elements without one (lines, text)."""
     match element:
         case SymbolElement():
-            return get_symbol(element.type).bounds(element.at, element.orientation, element.params)
+            return symbol_spec(element.type, element.params).bounds(
+                element.at, element.orientation, element.params
+            )
         case TileElement():
             return tile_box(*element.at, SYSTEM_TILE)
         case NodeElement():
@@ -38,7 +40,7 @@ def port_names(element: Element) -> list[str]:
     if isinstance(element, (NodeElement, EnclosureElement)) or element_box(element) is None:
         return []
     extra = (
-        list(get_symbol(element.type).named_ports(element.params))
+        list(symbol_spec(element.type, element.params).named_ports(element.params))
         if isinstance(element, SymbolElement)
         else []
     )
@@ -50,10 +52,10 @@ def port_key(element: Element, port: str) -> str:
     """``port`` as ``ports`` offsets are keyed: a named port as is, an edge or corner
     by its anchor (``left`` is ``center-left``). Raises ``ValueError`` listing valid
     ports."""
-    if isinstance(element, SymbolElement) and port in get_symbol(element.type).named_ports(
-        element.params
-    ):
-        return port
+    if isinstance(element, SymbolElement):
+        spec = symbol_spec(element.type, element.params)
+        if port in spec.named_ports(element.params):
+            return port
     try:
         anchor = parse_anchor(port)
     except ValueError:
@@ -118,7 +120,8 @@ def _base_port(element: Element, port: str | None) -> Port:
     if port is None:
         raise ValueError(f"connecting to {element.id!r} needs a port: {valid}")
     if isinstance(element, SymbolElement):
-        named = get_symbol(element.type).named_ports(element.params).get(port)
+        spec = symbol_spec(element.type, element.params)
+        named = spec.named_ports(element.params).get(port)
         if named is not None:
             return named(element.at, element.orientation)
     try:
