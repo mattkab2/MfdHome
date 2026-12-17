@@ -1,9 +1,14 @@
 # Roadmap: 1.0
 
 **1.0 means friends can install and test it**: people who know the owner and
-talk to them regularly, experienced with Home Assistant and software. Config
-formats may still break after 1.0 (with a changelog note). Docs are complete,
-terse and information-dense, written for that audience.
+talk to them regularly, experienced with Home Assistant and software. Docs
+are complete, terse and information-dense, written for that audience.
+
+**1.0 freezes the config format** (decided 2026-12-15): 1.x adds keys and
+keeps old ones loading. Keeping development and releases moving comes
+first, so a break is still allowed in 1.x when holding it would stall
+them, with a changelog note and an upgrade-guide entry. 0.16 is the place
+for breaks.
 
 The previous roadmap (water, HVAC and security pages) is complete; see git
 history for it.
@@ -22,11 +27,16 @@ history for it.
 | 0.13 | House feedback | Junction dots off (`style: {junctions: none}`), with clean joins where cased lines meet; flow arrows off or placed per line (`flow: {arrow: ...}`); advisories escalate (an advisory level, `escalate` on an advisory); alert tiles show severity dots and a CLR column (108 x 48, 7 characters a line) |
 | 0.14 | Simulation and demo | 0.14.0: per-instance severity and hold; placeholders (`defs.yaml`); `mfdhome alerts`. Then `mfdhome simulate` (scripted timelines through the alert engine, with expectations); a demo house with a control page, and `mfdhome record` |
 | 0.15 | Customization | User-defined glyphs; `mirror` on every asymmetric symbol; per-element port offsets |
-| 0.16 | Style | Layout sizes and theme colors from the config |
+| 0.16 | Simpler config | A pass over every config file so a dedicated person can write one by hand |
+| 0.17 | Style | Layout sizes and theme colors from the config, in the simplified format |
+| 0.18 | Docs and examples | Every doc and example tightened: shorter, one way to say each thing |
 | 1.0 | Release | Friends install it |
 
-Order: as listed. 0.6-0.11 are in git history and the changelog; 0.12-0.14
-are released (2026-12-13; their notes below stay until 1.0's docs refresh).
+Order: as listed. 0.6-0.11 are in git history and the changelog; 0.12-0.15
+are released (0.15.0 on 2026-12-15; their notes below stay until the 0.18
+docs pass). The config pass comes before `style:` so the new keys follow its
+rules, and the docs pass comes last because every change before it rewrites
+docs.
 
 ## 0.12 House data
 
@@ -288,9 +298,29 @@ rest ship as 0.14.x.
   12}}` on a symbol or group slides an edge or named port along its edge,
   in canvas axes; checked at load to stay on the box (a return dropping
   from a floor group needs no `via` jog).
-## 0.16 Style
+## 0.16 Simpler config
 
-Moved from 0.15 (2026-12-15).
+Goal: a dedicated person, comfortable with YAML and Home Assistant, writes
+a house config by hand from the docs alone. Later in 1.x a GUI builds it,
+so the format should also be easy for a program to read and write.
+
+1. **Audit** (first PR, docs only): every key in `defs.yaml`,
+   `alerts.yaml`, `displays.yaml` and pages, checked against the starter,
+   example and a real house config. For each: keep, rename, merge, give a
+   default or remove, with the break it costs. Tests for hand-writability:
+   - one way to say each thing (shorthands only where they cover the
+     common case, not as a second syntax);
+   - defaults cover the common case, so a typical element is one line;
+   - names say what they do, the same word for the same idea everywhere;
+   - little repetition across elements, instances and pages;
+   - every load error names the fix.
+2. **Changes**, in PRs grouped by file, each with its config breaks in the
+   changelog and an entry in the upgrade guide (`docs/upgrading.md`, new).
+   The house config moves with each release.
+
+## 0.17 Style
+
+Moved from 0.15 (2026-12-15), after the config pass so its keys follow it.
 
 - **Layout and colors from the config**: values hard-coded today move to the
   `style:` block (started in 0.13; defaults unchanged): tile sizes per
@@ -301,13 +331,22 @@ Moved from 0.15 (2026-12-15).
   warning, flow, no data, background). The visual language holds: roles
   can't be swapped, and an e-paper display's palette check still applies.
 
+## 0.18 Docs and examples
+
+A pass over every doc (`README.md`, `docs/`, `addon/DOCS.md`, `CLAUDE.md`)
+and example (`examples/`): shorter sentences, no repeated explanations, one
+place per fact, release notes for 0.12-0.15 folded into the reference. The
+starter config stays the smallest working house.
+
 ## 1.0 Release
 
-Docs refreshed for 0.12-0.16, an upgrade guide, and a friend's install
-tested from scratch with the starter config.
+The upgrade guide complete, and a friend's install tested from scratch with
+the starter config.
 
 ## Later
 
+- **Config builder (1.x):** a GUI app that builds a house config, written
+  as the same YAML a person would write.
 - A rate from a running total for display-only counters (a counter an alert
   uses gets a Home Assistant helper).
 - CLAUDE.md "Future work" items stay unscheduled.
