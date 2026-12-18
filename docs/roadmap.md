@@ -304,7 +304,7 @@ Goal: a dedicated person, comfortable with YAML and Home Assistant, writes
 a house config by hand from the docs alone. Later in 1.x a GUI builds it,
 so the format should also be easy for a program to read and write.
 
-1. **Audit** (first PR, docs only): every key in `defs.yaml`,
+1. **Audit** (first PR, docs only; `docs/config-audit.md`, 2026-12-16): every key in `defs.yaml`,
    `alerts.yaml`, `displays.yaml` and pages, checked against the starter,
    example and a real house config. For each: keep, rename, merge, give a
    default or remove, with the break it costs. Tests for hand-writability:
