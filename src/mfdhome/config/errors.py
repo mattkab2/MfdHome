@@ -33,7 +33,7 @@ class ConfigError(Exception):
         super().__init__("\n".join(str(issue) for issue in self.issues))
 
 
-def _is_union_tag(part: str | int) -> bool:
+def is_union_tag(part: str | int) -> bool:
     """Pydantic names union branches by model class (``...Model``) or type (``str``)."""
     return isinstance(part, str) and (
         part.endswith("Model")
@@ -44,7 +44,7 @@ def _is_union_tag(part: str | int) -> bool:
 
 def clean_loc(loc: Loc) -> Loc:
     """Drop pydantic union-branch tags, which do not appear in the YAML."""
-    return tuple(part for part in loc if not _is_union_tag(part))
+    return tuple(part for part in loc if not is_union_tag(part))
 
 
 def format_loc(loc: Loc) -> str:

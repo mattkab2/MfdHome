@@ -101,7 +101,7 @@ def test_alert_errors(tmp_path: Path) -> None:
     assert "5: alerts[1].id: duplicate alert id 'a'" in msgs
     assert "5: alerts[1].system: unknown system 'HVAC'; expected: GRID" in msgs
     assert "6: alerts[1].when[0].use: unknown condition 'missing'" in msgs
-    assert any(m.startswith("9: alerts[3].severity: Input should be") for m in msgs)
+    assert any(m.startswith("9: alerts[3].severity: unknown value") for m in msgs)
 
 
 def test_named_condition_with_channel_rejected_in_alerts(tmp_path: Path) -> None:
@@ -188,7 +188,7 @@ def test_tile_reference_errors(tmp_path: Path) -> None:
     with pytest.raises(ConfigError) as info:
         load_page(path, defs, alerts)
     msgs = [f"{i.line}: {i.loc}: {i.message}" for i in info.value.issues]
-    assert any(m.startswith("5: elements[0].columns: Input should be greater") for m in msgs)
+    assert any(m.startswith("5: elements[0].columns: must be at least 1") for m in msgs)
     assert "6: elements[1].tiles[1]: unknown system 'HVAC'; expected: GRID, BATT" in msgs
     assert "7: elements[2].system: unknown system 'WX'; expected: GRID, BATT" in msgs
     assert (
@@ -196,7 +196,10 @@ def test_tile_reference_errors(tmp_path: Path) -> None:
         " (at most 7 characters a line, two lines split at a space)"
     ) in msgs
     assert "12: elements[3].status.systems[0]: unknown system 'NET'; expected: GRID, BATT" in msgs
-    assert "12: elements[3].status.alerts[0]: unknown alert 'nope'" in msgs
+    assert (
+        "12: elements[3].status.alerts[0]: unknown alert 'nope'; "
+        "expected: battery_low, exporting, grid_lost" in msgs
+    )
 
 
 def test_tiles_without_alerts_file_explain_why(tmp_path: Path) -> None:

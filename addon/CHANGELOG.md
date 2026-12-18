@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0 (unreleased)
+
+- **Load errors name the fix:** an unknown key, type, value or name
+  suggests the closest one (`unknown key 'flwo' (did you mean 'flow'?)`),
+  and wrong types read in plain words (`expected a duration such as 30s,
+  15m, 1h or 7d`, `expected [width, height]`, `required, but missing`)
+  instead of pydantic's.
+
 ## 0.15.0
 
 - **`mirror: true` on every symbol whose sides differ:** two-terminal

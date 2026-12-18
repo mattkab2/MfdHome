@@ -75,7 +75,8 @@ src/mfdhome/
                # serve | relay | addon`
                # (see docs/running.md)
   config/      # Loading + validating page definition files (YAML, see
-               # docs/page-schema.md). pydantic stays inside this package.
+               # docs/page-schema.md). pydantic stays inside this package;
+               # messages.py words its errors (suggestions, plain types).
 tests/
   fixtures/    # Recorded and synthetic HA state snapshots (JSON) and a test
                # config/ directory

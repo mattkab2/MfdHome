@@ -243,7 +243,7 @@ def test_level_errors(tmp_path: Path) -> None:
     msgs = [f"{i.loc}: {i.message}" for i in info.value.issues]
     assert any("'levels' replaces 'severity'" in m for m in msgs)
     assert any("each severity at most one level" in m for m in msgs)
-    assert any(m.startswith("alerts[2].levels[0].severity: Input should be") for m in msgs)
+    assert any(m.startswith("alerts[2].levels[0].severity: unknown value") for m in msgs)
     assert any(m.startswith("alerts[3].levels[0].short: tile label 'THIRTEEN CHARS'") for m in msgs)
     assert any("give 'severity' (or 'levels')" in m for m in msgs)
 

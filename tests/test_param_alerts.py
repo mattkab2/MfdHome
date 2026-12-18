@@ -153,10 +153,10 @@ def test_errors(tmp_path: Path) -> None:
     assert (
         "alerts[1].each[0]: give the condition on the alert or on each instance, not both" in msgs
     )
-    assert any(m.startswith("alerts[1].each[1].extra: Extra inputs") for m in msgs)
+    assert any(m.startswith("alerts[1].each[1].extra: unknown key 'extra'") for m in msgs)
     assert any(m.startswith("alerts[1].each[2].short: tile label 'B / LONGER NAME'") for m in msgs)
     assert "alerts[1].each[4].id: duplicate alert id 'b.x'" in msgs  # 'x' and 'X' collide
-    assert any(m.startswith("alerts[2].message: Field required") for m in msgs)
+    assert any(m == "alerts[2].message: required, but missing" for m in msgs)
 
 
 def test_two_lines_for_every_instance_once_one_needs_them(tmp_path: Path) -> None:

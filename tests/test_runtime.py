@@ -53,7 +53,7 @@ class TestDisplays:
         with pytest.raises(ConfigError) as info:
             load_displays(path, {"status"})
         msgs = [f"{i.loc}: {i.message}" for i in info.value.issues]
-        assert any(m.startswith("displays.b.size[0]: Input should be greater than 0") for m in msgs)
+        assert any(m == "displays.b.size[0]: must be more than 0" for m in msgs)
         path.write_text(
             "displays:\n"
             "  a: {theme: plasma, size: [10, 10], home: nowhere, pages: [status, gone]}\n"
@@ -65,8 +65,8 @@ class TestDisplays:
             "displays.a.theme: unknown theme 'plasma'; "
             "expected: lcd, mirror, eink_mono, eink_gray, eink_color" in msgs
         )
-        assert "displays.a.home: unknown page 'nowhere'" in msgs
-        assert "displays.a.pages[1]: unknown page 'gone'" in msgs
+        assert "displays.a.home: unknown page 'nowhere'; expected: status" in msgs
+        assert "displays.a.pages[1]: unknown page 'gone'; expected: status" in msgs
 
     def test_panel(self, tmp_path: Path) -> None:
         path = tmp_path / "displays.yaml"
@@ -249,7 +249,7 @@ class TestSoftKeys:
         path.write_text(
             "displays:\n  a: {theme: lcd, size: [1, 1], home: status, controls: none}\n"
         )
-        with pytest.raises(ConfigError, match="controls: Extra inputs are not permitted"):
+        with pytest.raises(ConfigError, match="controls: unknown key 'controls'"):
             load_displays(path, {"status"})
         path.write_text(
             "displays:\n  a: {theme: lcd, size: [1, 1], home: status, alerts_page: x}\n"

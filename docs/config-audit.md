@@ -16,7 +16,7 @@ Break column: **error** = an old config fails to load, with a message
 naming the new form; **look** = it loads but draws slightly differently;
 **none** = old configs load unchanged.
 
-## Errors (test 5)
+## Errors (test 5): done
 
 Checked by loading the starter config with typos.
 
