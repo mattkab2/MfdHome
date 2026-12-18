@@ -159,7 +159,10 @@ def _render_symbol(element: SymbolElement, c: _Ctx) -> str:
     assert resolved is not None
     status, values = resolved.status, resolved.values
     body = spec.draw(
-        SymbolInput(element.at, element.orientation, status, values, element.params), theme
+        SymbolInput(
+            element.at, element.orientation, status, values, element.params, frozenset(element.bind)
+        ),
+        theme,
     )
     box = spec.bounds(element.at, element.orientation, element.params)
     labels = _collect_labels(

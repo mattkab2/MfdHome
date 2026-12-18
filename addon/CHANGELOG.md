@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.2 (unreleased)
+
+- **A binding from a condition:** a channel binds to `{when: [...]}` or
+  `{any: [...]}` and reads `on` while it holds, `off` otherwise (no data
+  when everything it reads is missing). Entities only.
+- **A furnace's or air handler's blower:** an optional `blower` channel
+  runs the fan in place of `action` (`blower_on` states, default `[on,
+  true, running]`), so a fan that lags the burner follows a held
+  condition, or later a sensor, like the ducts do.
+
 ## 0.16.1
 
 - **Held conditions:** `for:` on a named condition in `defs.yaml` shows a

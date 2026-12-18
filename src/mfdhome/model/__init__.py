@@ -1,7 +1,7 @@
 """Pure data model: pages, elements, bindings, alerts and state snapshots."""
 
 from mfdhome.model.alert import AlertDef, AlertTile, Level, LoggedEntity, Severity, System
-from mfdhome.model.binding import Binding, ElementRef, EntityRef, Status
+from mfdhome.model.binding import Binding, ConditionBinding, ElementRef, EntityRef, Status
 from mfdhome.model.page import (
     Aggregate,
     AlertPanelElement,
@@ -36,6 +36,7 @@ __all__ = [
     "AlertPanelElement",
     "AlertTile",
     "Binding",
+    "ConditionBinding",
     "DerivedChannel",
     "Element",
     "ElementRef",

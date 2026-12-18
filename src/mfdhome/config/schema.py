@@ -110,9 +110,6 @@ class BindModel(Strict):
         return self
 
 
-Bind = Annotated[BindModel, _shorthand("entity")]
-
-
 def _duration(value: Any) -> Any:
     """``90``, ``"90s"``, ``"15m"``, ``"1h"`` or ``"7d"`` -> seconds; other forms pass
     through."""
@@ -250,6 +247,22 @@ class ExprModel(Strict):
         if (self.any_ is None) == (self.when is None):
             raise ValueError("give exactly one of 'any' or 'when'")
         return self
+
+
+def _bind_form(value: Any) -> str:
+    return (
+        "ExprModel" if isinstance(value, dict) and value.keys() & {"when", "any"} else "BindModel"
+    )
+
+
+#: A channel's binding: an entity (a bare string is shorthand) or a condition
+#: (``{when: [...]}`` or ``{any: [...]}``), read as ``on``/``off``. Tagged like
+#: ``LevelCondition``, so error locations leave the tags out.
+Bind = Annotated[
+    Annotated[Annotated[BindModel, _shorthand("entity")], Tag("BindModel")]
+    | Annotated[ExprModel, Tag("ExprModel")],
+    Discriminator(_bind_form),
+]
 
 
 class HoldModel(Strict):

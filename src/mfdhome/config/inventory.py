@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator
 
 from mfdhome.conditions.model import AnyOf, Rule
 from mfdhome.config.load import Config
-from mfdhome.model.binding import EntityRef, Statistic
+from mfdhome.model.binding import ConditionBinding, EntityRef, Statistic
 from mfdhome.model.page import Element, GroupElement, LineElement, SymbolElement
 
 
@@ -26,7 +26,11 @@ def _in_rules(rules: Iterable[Rule]) -> Iterator[EntityRef]:
 
 def _in_element(element: Element) -> Iterator[EntityRef]:
     if isinstance(element, (SymbolElement, LineElement)):
-        yield from (ref for ref in element.bind.values() if isinstance(ref, EntityRef))
+        for ref in element.bind.values():
+            if isinstance(ref, EntityRef):
+                yield ref
+            elif isinstance(ref, ConditionBinding):
+                yield from _in_expr(ref.expr)
     if isinstance(element, (SymbolElement, LineElement, GroupElement)):
         yield from _in_rules(element.status.rules)
     if isinstance(element, LineElement) and element.flow:

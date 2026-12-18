@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from mfdhome.conditions.model import AnyOf
 
 
 class Status(StrEnum):
@@ -65,5 +69,13 @@ class ElementRef:
     channel: str
 
 
+@dataclass(frozen=True)
+class ConditionBinding:
+    """A channel bound to a condition (``{when: [...]}``): ``on`` while ``expr`` holds,
+    ``off`` otherwise, no data when every value it reads is missing. Entities only."""
+
+    expr: AnyOf
+
+
 #: What a channel can be bound to.
-type Binding = EntityRef | ElementRef
+type Binding = EntityRef | ElementRef | ConditionBinding

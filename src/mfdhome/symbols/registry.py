@@ -130,6 +130,7 @@ class SymbolInput:
     status: Status
     values: Mapping[str, Value]
     params: Mapping[str, object]
+    bound: frozenset[str] = frozenset()  # channels the element binds
 
 
 def _check_known(raw: Mapping[str, object], allowed: Collection[str]) -> None:
@@ -780,15 +781,18 @@ def _draw_alarm_panel(inp: SymbolInput, theme: Theme) -> str:
 DEFAULT_HEATING_ACTIONS = frozenset({"heating", "on"})
 DEFAULT_COOLING_ACTIONS = frozenset({"cooling"})
 DEFAULT_BLOWING_ACTIONS = frozenset({"heating", "cooling", "fan", "on"})
+DEFAULT_BLOWER_ON = frozenset({"on", "true", "running"})
 
 
 def _cabinet_params(burner: bool, coil: bool) -> ParamsValidator:
     """Params for an air handler (``burner`` False) or furnace: the action states for
-    heating, cooling and the blower, and whether it has an AC ``coil``."""
+    heating, cooling and the blower, the ``blower`` channel's running states, and
+    whether it has an AC ``coil``."""
     states = _state_lists(
         heating=DEFAULT_HEATING_ACTIONS,
         cooling=DEFAULT_COOLING_ACTIONS,
         blowing=DEFAULT_BLOWING_ACTIONS,
+        blower_on=DEFAULT_BLOWER_ON,
     )
 
     def validate(raw: Mapping[str, object]) -> Mapping[str, object]:
@@ -818,10 +822,18 @@ def _draw_cabinet(inp: SymbolInput, theme: Theme) -> str:
         _cabinet(inp.params),
         acting("heating", DEFAULT_HEATING_ACTIONS),
         acting("cooling", DEFAULT_COOLING_ACTIONS),
-        acting("blowing", DEFAULT_BLOWING_ACTIONS),
+        _blowing(inp),
         inp.status,
         theme,
     )
+
+
+def _blowing(inp: SymbolInput) -> bool:
+    """Whether the blower runs: from the ``blower`` channel when bound (no data: not
+    shown running), else from the action."""
+    if "blower" in inp.bound:
+        return _in_states(inp, "blower_on", DEFAULT_BLOWER_ON, channel="blower") is True
+    return _in_states(inp, "blowing", DEFAULT_BLOWING_ACTIONS, channel="action") is True
 
 
 def _cabinet_ports(params: Mapping[str, object]) -> Mapping[str, PortFn]:
@@ -834,7 +846,7 @@ def _cabinet_spec(type_name: str, burner: bool, coil: bool) -> SymbolSpec:
     default = _cabinet(validate({}))
     return SymbolSpec(
         type=type_name,
-        channels=("action",),
+        channels=("action", "blower"),
         primary="action",
         box=lambda at, _orientation: default.box(*at),
         draw=_draw_cabinet,
