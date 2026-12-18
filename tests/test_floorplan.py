@@ -52,7 +52,7 @@ class TestStructure:
               type: room
               points: [[0, 0], [100, 0], [100, 80], [0, 80]]
               name: DEN
-              status: {rules: [{level: warning, when: [{entity: binary_sensor.smoke, eq: "on"}]}]}
+              status: {warning: [{entity: binary_sensor.smoke, eq: "on"}]}
             """,
         )
         [den] = page.elements
@@ -67,7 +67,7 @@ class TestStructure:
                 - id: den
                   type: room
                   points: [[0, 0], [100, 0], [100, 80]]
-                  status: {rules: [{level: caution, when: [{channel: state, eq: "on"}]}]}
+                  status: {caution: [{channel: state, eq: "on"}]}
                 """,
             )
 

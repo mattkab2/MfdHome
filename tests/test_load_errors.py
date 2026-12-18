@@ -58,7 +58,7 @@ BROKEN = [
     ("page", page("{id: a, type: line, from: [0, 0], to: [1, 1], draw: dashed}")),
     ("page", page("{id: a, type: battery, at: [0, 0], status: {thresholds: 5}}")),
     ("page", page("{id: a, type: battery, at: [0, 0], bind: {level: Sensor.X}}")),
-    ("page", page("{id: a, type: battery, at: [0, 0], status: {rules: [{level: bad, when: []}]}}")),
+    ("page", page("{id: a, type: battery, at: [0, 0], status: {caution: {any: 5}}}")),
     ("page", page("{id: a, type: room, points: [[0, 0], [1, 1]]}")),
     ("page", page("{id: a, type: alert_log, at: [0, 0], size: [0, 10]}")),
     ("page", page("{id: a, type: line, from: [0, 0], to: [1, 1], flow: {threshold: -1}}")),

@@ -45,7 +45,7 @@ elements:
     name: {text: FRONT, anchor: left}
     bind: {state: binary_sensor.front_door}
     status:
-      rules: [{level: caution, when: [{channel: state, eq: "on"}, {use: armed}]}]
+      caution: [{channel: state, eq: "on"}, armed]
 
   - id: back_door
     type: opening
@@ -55,7 +55,7 @@ elements:
     name: {text: BACK, anchor: right}
     bind: {state: binary_sensor.back_door}
     status:
-      rules: [{level: caution, when: [{channel: state, eq: "on"}, {use: armed}]}]
+      caution: [{channel: state, eq: "on"}, armed]
 
   - id: living_window
     type: opening
@@ -63,7 +63,7 @@ elements:
     params: {kind: window, length: 90}
     bind: {state: binary_sensor.living_window}
     status:
-      rules: [{level: caution, when: [{channel: state, eq: "on"}, {use: armed}]}]
+      caution: [{channel: state, eq: "on"}, armed]
 
   - id: kitchen_window
     type: opening
@@ -71,7 +71,7 @@ elements:
     params: {kind: window, length: 70}
     bind: {state: binary_sensor.kitchen_window}
     status:
-      rules: [{level: caution, when: [{channel: state, eq: "on"}, {use: armed}]}]
+      caution: [{channel: state, eq: "on"}, armed]
 
   - id: bed_1_window
     type: opening
@@ -79,7 +79,7 @@ elements:
     params: {kind: window, length: 70}
     bind: {state: binary_sensor.bed_1_window}
     status:
-      rules: [{level: caution, when: [{channel: state, eq: "on"}, {use: armed}]}]
+      caution: [{channel: state, eq: "on"}, armed]
 
   - id: bed_2_window
     type: opening
@@ -87,7 +87,7 @@ elements:
     params: {kind: window, length: 70}
     bind: {state: binary_sensor.bed_2_window}
     status:
-      rules: [{level: caution, when: [{channel: state, eq: "on"}, {use: armed}]}]
+      caution: [{channel: state, eq: "on"}, armed]
 
   # --- point sensors ---------------------------------------------------------------
   - id: living_motion
@@ -115,4 +115,4 @@ elements:
     params: {code: GB}
     bind: {state: binary_sensor.living_glass_break}
     status:
-      rules: [{level: warning, when: [{channel: state, eq: "on"}, {use: armed}]}]
+      warning: [{channel: state, eq: "on"}, armed]

@@ -26,6 +26,7 @@ from mfdhome.config.schema import (
     AlertModel,
     AlertPanelModel,
     AlertsModel,
+    AnyModel,
     DefsModel,
     DerivedModel,
     DisplayModel,
@@ -277,9 +278,9 @@ class _Exprs:
         return AnyOf.single(Condition(ref, Op(op), operand))
 
     def _term(self, term: TermModel, loc: Loc, bound: Bound) -> AnyOf:
-        """One item of a ``when``/``all`` list: a condition or a ``use``."""
+        """One item of a ``when``/``all`` list: a condition or a condition's name."""
         if term.use is not None:
-            return self.use(term.use, (*loc, "use"), bound)
+            return self.use(term.use, loc, bound)
         return self.condition(term, loc, bound)
 
     def conjunction(self, terms: list[TermModel], loc: Loc, bound: Bound = None) -> AnyOf:
@@ -296,9 +297,13 @@ class _Exprs:
     def expr(self, model: ExprModel, loc: Loc, bound: Bound = None) -> AnyOf:
         if model.when is not None:
             return self.conjunction(model.when, (*loc, "when"), bound)
+        return self.disjunction(model.any_ or [], (*loc, "any"), bound)
+
+    def disjunction(self, terms: list[TermModel], loc: Loc, bound: Bound = None) -> AnyOf:
+        """An ``any`` list: its items ORed, ``all`` groups among them."""
         result = AnyOf()
-        for i, term in enumerate(model.any_ or ()):
-            item = (*loc, "any", i)
+        for i, term in enumerate(terms):
+            item = (*loc, i)
             if term.all_ is not None:
                 result = result.or_(self.conjunction(term.all_, (*item, "all"), bound))
             else:
@@ -534,9 +539,14 @@ class _ElementBuilder:
                 rules.extend(named_map.rules(ref))
         elif model.map is not None:
             rules.extend(_state_map(model.map, model.default).rules(ref))
-        for i, rule in enumerate(model.rules):
-            when = self.exprs.expr(rule, (*loc, "rules", i), bound)
-            rules.append(Rule(Status(rule.level), when))
+        for level in ("caution", "warning"):
+            condition = getattr(model, level)
+            where = (*loc, level)
+            if isinstance(condition, AnyModel):
+                when = self.exprs.disjunction(condition.any_, (*where, "any"), bound)
+                rules.append(Rule(Status(level), when))
+            elif condition is not None:
+                rules.append(Rule(Status(level), self.exprs.conjunction(condition, where, bound)))
         for i, system in enumerate(model.systems):
             self.system(system, (*loc, "systems", i))
         for i, alert_id in enumerate(model.alerts):
@@ -1224,7 +1234,7 @@ def _filled(items: list[Any], entity: str) -> list[Any]:
     for item in items:
         if isinstance(item, dict) and isinstance(item.get("all"), list):
             item = {**item, "all": _filled(item["all"], entity)}
-        elif isinstance(item, dict) and not {"entity", "channel", "use"} & item.keys():
+        elif isinstance(item, dict) and not {"entity", "channel"} & item.keys():
             item = {**item, "entity": entity}
         out.append(item)
     return out

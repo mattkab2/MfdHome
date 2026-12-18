@@ -130,13 +130,12 @@ class TestValidPages:
               at: [50, 50]
               bind: {state: switch.main}
               status:
-                rules:
-                  - level: warning
-                    any:
-                      - all:
-                          - {channel: state, eq: off}
-                          - {use: grid_down}
-                      - {channel: state, eq: tripped}
+                warning:
+                  any:
+                    - all:
+                        - {channel: state, eq: off}
+                        - grid_down
+                    - {channel: state, eq: tripped}
             """,
             defs="""\
             defs:
@@ -178,7 +177,7 @@ class TestValidPages:
               soc: {warning_low: 10, caution_low: 25}
             conditions:
               low: {when: [{channel: level, lt: 30}]}
-              lower: {when: [{use: low}, {channel: level, lt: 20}]}
+              lower: {when: [low, {channel: level, lt: 20}]}
             """,
             "defs.yaml",
         )
@@ -196,7 +195,7 @@ class TestValidPages:
                     bind: {{level: sensor.soc}}
                     status:
                       thresholds: soc
-                      rules: [{{level: caution, when: [{{use: lower}}]}}]
+                      caution: [lower]
                 """,
                 f"pages/{name}.yaml",
             )
@@ -256,8 +255,7 @@ class TestErrors:
               name: {text: B, anchor: upper-left}
               status:
                 thresholds: nope
-                rules:
-                  - {level: warning, when: [{use: missing}, {channel: power, gt: 1}]}
+                warning: [missing, {channel: power, gt: 1}]
               readouts:
                 - {value: power}
                 - {value: level, format: bogus}
@@ -266,8 +264,8 @@ class TestErrors:
         msgs = errors(path)
         assert any("name.anchor: unknown anchor 'upper-left'" in m for m in msgs)
         assert any("status.thresholds: unknown thresholds 'nope'" in m for m in msgs)
-        assert any("rules[0].when[0].use: unknown condition 'missing'" in m for m in msgs)
-        assert any("rules[0].when[1].channel: channel 'power' is not bound" in m for m in msgs)
+        assert any("status.warning[0]: unknown condition 'missing'" in m for m in msgs)
+        assert any("status.warning[1].channel: channel 'power' is not bound" in m for m in msgs)
         assert any("readouts[0].value: channel 'power' is not bound" in m for m in msgs)
         assert any("readouts[1].format: unknown format 'bogus'" in m for m in msgs)
 
@@ -280,22 +278,42 @@ class TestErrors:
               at: [0, 0]
               bind: {state: switch.main}
               status:
-                rules:
-                  - level: warning
-                    when:
-                      - {channel: state, eq: off, ne: on}
-                      - all: [{channel: state, eq: off}]
-                  - {level: severe, when: []}
-                  - {level: caution, any: [], when: []}
+                warning:
+                  - {channel: state, eq: off, ne: on}
+                caution: {any: [], when: []}
+                severe: []
             """,
         )
         msgs = errors(path)
-        assert any("when[0]: a condition needs exactly one predicate" in m for m in msgs)
-        assert any(
-            "rules[1].level: unknown value 'severe'; expected: normal, caution, warning" in m
-            for m in msgs
+        assert any("warning[0]: a condition needs exactly one predicate" in m for m in msgs)
+        assert any("status.caution.when: unknown key 'when'" in m for m in msgs)
+        assert any("status.severe: unknown key 'severe'" in m for m in msgs)
+
+    def test_rules_name_the_new_form(self, tmp_path: Path) -> None:
+        path = page_file(
+            tmp_path,
+            """            - id: br
+              type: breaker
+              at: [0, 0]
+              bind: {state: switch.main}
+              status: {rules: [{level: caution, when: [{use: x}]}]}
+            """,
         )
-        assert any("rules[2]: give exactly one of 'any' or 'when'" in m for m in msgs)
+        [msg] = errors(path)
+        assert "'rules' is replaced by 'caution:' and 'warning:'" in msg
+
+    def test_use_names_the_bare_form(self, tmp_path: Path) -> None:
+        path = page_file(
+            tmp_path,
+            """            - id: br
+              type: breaker
+              at: [0, 0]
+              bind: {state: switch.main}
+              status: {caution: [{use: x}]}
+            """,
+        )
+        [msg] = errors(path)
+        assert msg.endswith("status.caution[0]: 'use: x' is now just the name: write x in the list")
 
     def test_nested_all_rejected(self, tmp_path: Path) -> None:
         path = page_file(
@@ -306,14 +324,12 @@ class TestErrors:
               at: [0, 0]
               bind: {state: switch.main}
               status:
-                rules:
-                  - level: warning
-                    when:
-                      - all: [{channel: state, eq: off}]
+                warning:
+                  - all: [{channel: state, eq: off}]
             """,
         )
         [msg] = errors(path)
-        assert "when[0].all: 'all' groups are only allowed directly under 'any'" in msg
+        assert "warning[0].all: 'all' groups are only allowed directly under 'any'" in msg
 
     def test_condition_cycle(self, tmp_path: Path) -> None:
         path = page_file(
@@ -322,8 +338,8 @@ class TestErrors:
             defs="""\
             defs:
               conditions:
-                a: {when: [{use: b}]}
-                b: {when: [{use: a}]}
+                a: {when: [b]}
+                b: {when: [a]}
             """,
         )
         assert any("condition cycle: a -> b -> a" in m for m in errors(path))
@@ -369,12 +385,12 @@ class TestErrors:
         )
 
     def test_defs_file_errors_have_no_prefix(self, tmp_path: Path) -> None:
-        path = write(tmp_path, "conditions:\n  a: {when: [{use: zzz}]}\n", "defs.yaml")
+        path = write(tmp_path, "conditions:\n  a: {when: [zzz]}\n", "defs.yaml")
         with pytest.raises(ConfigError) as info:
             load_defs(path)
         assert (
             str(info.value)
-            == f"{path}:2: conditions.a.when[0].use: unknown condition 'zzz'; expected: a"
+            == f"{path}:2: conditions.a.when[0]: unknown condition 'zzz'; expected: a"
         )
 
     def test_load_config_collects_across_files(self, tmp_path: Path) -> None:
@@ -400,13 +416,13 @@ class TestErrors:
               to: [1, 0]
               status:
                 thresholds: {warning_high: 5000}
-                rules: [{level: caution, when: [{use: high}]}]
+                caution: [high]
             """,
             defs="defs:\n  conditions:\n    high: {when: [{channel: rate, gt: 4000}]}\n",
         )
         msgs = errors(path)
         assert any("elements[0].status: channel 'rate' is not bound" in m for m in msgs)
         assert any(
-            "when[0].use: condition 'high' uses channel 'rate', which is not bound" in m
+            "caution[0]: condition 'high' uses channel 'rate', which is not bound" in m
             for m in msgs
         )

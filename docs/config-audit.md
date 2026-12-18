@@ -29,7 +29,7 @@ Checked by loading the starter config with typos.
 Messages that already name the fix stay as they are: unknown port (lists the
 ports), unknown defs name, `casing` → `draw`, `facing` → `mirror`.
 
-## Conditions and status (all files)
+## Conditions and status (all files): done
 
 | # | Today | Proposal | Uses | Break |
 |---|---|---|---|---|

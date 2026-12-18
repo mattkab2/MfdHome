@@ -20,10 +20,10 @@ JOINTS = """\
 - {id: main_in, type: line, from: [40, 100], to: tee, bind: {rate: sensor.main}, flow: true}
 - {id: main_out, type: line, from: tee, to: [260, 100], bind: {rate: sensor.idle}, flow: true}
 - {id: branch, type: line, from: tee, to: [150, 200], bind: {rate: sensor.branch}, flow: true,
-   status: {rules: [{level: caution, when: [{entity: sensor.branch, gt: 50}]}]}}
+   status: {caution: [{entity: sensor.branch, gt: 50}]}}
 - {id: cross, type: node, at: [400, 100]}
 - {id: west, type: line, from: [300, 100], to: cross, bind: {rate: sensor.main}, flow: true,
-   status: {rules: [{level: warning, when: [{entity: sensor.main, gt: 0}]}]}}
+   status: {warning: [{entity: sensor.main, gt: 0}]}}
 - {id: north, type: line, from: [400, 20], to: cross, bind: {rate: sensor.gone}, flow: true}
 - {id: east, type: line, from: cross, to: [500, 100], bind: {rate: sensor.main}, flow: true}
 - {id: south, type: line, from: cross, to: [400, 200], bind: {rate: sensor.main}, flow: true}

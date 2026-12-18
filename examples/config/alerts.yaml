@@ -32,7 +32,7 @@ alerts:
     system: GRID
     message: GRID POWER LOST
     short: LOST
-    when: [{use: grid_lost}]
+    when: [grid_lost]
   - id: grid_exporting
     severity: advisory
     system: GRID
@@ -307,7 +307,7 @@ alerts:
     system: SEC
     message: ARMED WITH A ZONE OPEN
     short: ARM OPEN
-    when: [{use: armed}, {use: zone_open}]
+    when: [armed, zone_open]
   - id: zone_trouble
     severity: caution
     system: SEC

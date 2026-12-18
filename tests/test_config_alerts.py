@@ -20,7 +20,7 @@ alerts:
     system: GRID
     message: GRID POWER LOST
     short: LOST
-    when: [{use: grid_lost}]
+    when: [grid_lost]
   - id: battery_low
     severity: caution
     system: BATT
@@ -81,7 +81,7 @@ def test_alert_errors(tmp_path: Path) -> None:
           - {id: a, severity: warning, system: GRID, message: A,
              when: [{channel: state, eq: off}]}
           - {id: a, severity: caution, system: HVAC, message: B,
-             when: [{use: missing}]}
+             when: [missing]}
           - {id: c, severity: caution, system: GRID, message: C,
              when: [{entity: sensor.x, eq: 1}]}
           - {id: d, severity: severe, system: GRID, message: D, when: []}
@@ -100,7 +100,7 @@ def test_alert_errors(tmp_path: Path) -> None:
     assert "4: alerts[0].when[0].channel: alerts have no channels; use 'entity'" in msgs
     assert "5: alerts[1].id: duplicate alert id 'a'" in msgs
     assert "5: alerts[1].system: unknown system 'HVAC'; expected: GRID" in msgs
-    assert "6: alerts[1].when[0].use: unknown condition 'missing'" in msgs
+    assert "6: alerts[1].when[0]: unknown condition 'missing'" in msgs
     assert any(m.startswith("9: alerts[3].severity: unknown value") for m in msgs)
 
 
@@ -113,13 +113,12 @@ def test_named_condition_with_channel_rejected_in_alerts(tmp_path: Path) -> None
         """\
         systems: {GRID: {label: GRID}}
         alerts:
-          - {id: a, severity: advisory, system: GRID, message: A, when: [{use: off}]}
+          - {id: a, severity: advisory, system: GRID, message: A, when: [off]}
         """,
     )
     [msg] = errors(path, defs=defs)
     assert msg == (
-        "3: alerts[0].when[0].use: condition 'off' uses channel 'state'; "
-        "alerts can only use 'entity'"
+        "3: alerts[0].when[0]: condition 'off' uses channel 'state'; alerts can only use 'entity'"
     )
 
 
