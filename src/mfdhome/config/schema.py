@@ -18,6 +18,7 @@ from pydantic import (
     Discriminator,
     Field,
     Tag,
+    field_validator,
     model_validator,
 )
 
@@ -27,7 +28,9 @@ Level = Literal["normal", "caution", "warning"]
 Scalar = str | float
 Coord = tuple[float, float]
 Fraction = Annotated[float, Field(ge=0.0, le=1.0)]
-Ident = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_.-]*$")]
+Ident = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_.&-]*$")]
+#: A display id, part of its URLs: no '&'.
+DisplayId = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_.-]*$")]
 EntityId = Annotated[str, Field(pattern=r"^[a-z_]+\.[a-z0-9_]+$")]
 
 PREDICATES = (
@@ -676,23 +679,17 @@ class StaleModel(Strict):
         return self
 
 
-class AveragingModel(Strict):
-    """Entities a time-averaging display averages (``true``) or shows live (``false``),
-    overriding the default (Home Assistant measurements)."""
-
-    entities: dict[EntityId, bool] = {}
-
-
 class DefsModel(Strict):
     """Shared definitions: thresholds, state maps, conditions, staleness limits,
-    averaging overrides and zero bridging (entity -> how long a 0 after a non-zero
-    reading counts as that reading), the house's drawing ``style``,
+    ``average`` overrides (entity -> averaged or live), zero bridging (entity ->
+    how long a 0 after a non-zero reading counts as that reading), the house's
+    drawing ``style``,
     ``placeholders`` (entities used before Home Assistant has them) and ``glyphs``
     (user-defined symbols)."""
 
     style: StyleModel | None = None
     stale_after: StaleModel | None = None
-    averaging: AveragingModel | None = None
+    average: dict[EntityId, bool] | None = None
     bridge_zero: dict[EntityId, Duration] | None = None
     placeholders: list[EntityId] | None = None
     glyphs: dict[Annotated[str, Field(pattern=r"^[a-z_][a-z0-9_]*$")], GlyphModel] | None = None
@@ -700,11 +697,14 @@ class DefsModel(Strict):
     maps: dict[Ident, StateMapModel] = {}
     conditions: dict[Ident, ExprModel] = {}
 
-
-class SystemModel(Strict):
-    """A system: one annunciator tile."""
-
-    label: str
+    @model_validator(mode="before")
+    @classmethod
+    def _averaging(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "averaging" in data:
+            raise ValueError(
+                "'averaging: {entities: {...}}' is now 'average: {...}': average: {sensor.x: false}"
+            )
+        return data
 
 
 class LevelModel(ExprModel):
@@ -785,10 +785,20 @@ class LoggedModel(Strict):
 class AlertsModel(Strict):
     """The alerts file. Alerts are validated one by one so all problems surface."""
 
-    systems: dict[Ident, SystemModel] = {}
+    systems: list[Ident] = []  # each an annunciator plate, reading its id
     links: dict[Ident, ExprModel] = {}  # what alerts 'require': up while it holds
     alerts: list[dict[str, Any]] = []
     log: list[LoggedModel] = []
+
+    @field_validator("systems", mode="before")
+    @classmethod
+    def _systems_list(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            raise ValueError(
+                "'systems' is a list now, and each plate reads its id: "
+                "'systems: {SEC: {label: SEC}}' is 'systems: [SEC]'"
+            )
+        return data
 
 
 class DisplayModel(Strict):
@@ -797,7 +807,7 @@ class DisplayModel(Strict):
 
     theme: str
     size: tuple[Annotated[int, Field(gt=0)], Annotated[int, Field(gt=0)]]
-    home: Ident
+    home: Ident | None = None  # default: the first of pages
     pages: list[Ident] = []
     alerts_page: Ident | None = None  # default: home
     panel: str | None = None  # e-paper panel profile: served as PNG snapshots
@@ -808,7 +818,7 @@ class DisplayModel(Strict):
 class DisplaysModel(Strict):
     """The displays file."""
 
-    displays: dict[Ident, DisplayModel] = {}
+    displays: dict[DisplayId, DisplayModel] = {}
 
 
 class CanvasModel(Strict):

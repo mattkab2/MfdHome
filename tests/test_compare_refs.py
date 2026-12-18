@@ -59,7 +59,7 @@ def test_alert_config(tmp_path: Path) -> None:
         write(
             tmp_path / "alerts.yaml",
             """\
-            systems: {HVAC: {label: HVAC}}
+            systems: [HVAC]
             alerts:
               - id: upstairs_cold
                 severity: caution
@@ -94,7 +94,7 @@ def test_operand_errors(tmp_path: Path, operand: str, message: str) -> None:
     path = write(
         tmp_path / "alerts.yaml",
         f"""\
-        systems: {{S: {{label: S}}}}
+        systems: [S]
         alerts:
           - {{id: a, severity: caution, system: S, message: A,
              when: [{{entity: sensor.t, gt: {operand}}}]}}

@@ -1,15 +1,15 @@
 # Systems (one annunciator tile each) and the alerts grouped under them.
 # Cautions and warnings latch until acknowledged; advisories clear on their own.
 systems:
-  GRID: {label: GRID}
-  BATT: {label: BATT}
-  WATER: {label: WATER}
-  LEAK: {label: LEAK}
-  HVAC: {label: HVAC}
-  NET: {label: NET}
-  SEC: {label: SEC}
-  FIRE: {label: FIRE}
-  WX: {label: WX}
+  - GRID
+  - BATT
+  - WATER
+  - LEAK
+  - HVAC
+  - NET
+  - SEC
+  - FIRE
+  - WX
 
 # State changes worth seeing beside the alerts in the log (not alerts
 # themselves): arming and disarming, the main water shutoff.

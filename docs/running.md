@@ -345,7 +345,6 @@ it. Its display in `displays.yaml`:
 main_floor:
   theme: eink_gray
   size: [1872, 1404]
-  home: status
   pages: [status, electrical, water, hvac, security, network, log]
   panel: gray16
 ```

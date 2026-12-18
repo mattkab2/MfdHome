@@ -25,7 +25,7 @@ from tests.fake_ha import TOKEN, FakeHA
 from tests.support import T0, ha_state
 from tests.test_ha_client import Recorder, ServerFactory
 
-SYSTEMS = "systems: {NET: {label: NET}}\n"
+SYSTEMS = "systems: [NET]\n"
 
 
 def alerts_from(tmp_path: Path, body: str):  # type: ignore[no-untyped-def]

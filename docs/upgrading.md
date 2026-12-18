@@ -84,3 +84,26 @@ Not required, but shorter: `format: power`, `data_rate` or `percent` can
 usually go (the default `auto` picks it from the unit), as can `abs: true`
 on a line, and `{value: rate}` alone is `rate`. A readout of a data rate with
 no unit needs `format: data_rate` still (it assumes Mbit/s).
+
+### alerts.yaml, defs.yaml, displays.yaml
+
+```yaml
+# before
+systems:
+  SEC: {label: SEC}
+  LEAK: {label: LEAK}
+averaging:                 # defs.yaml
+  entities: {sensor.soc: false}
+displays:
+  tablet: {theme: lcd, size: [1280, 800], home: status, pages: [status, power]}
+# after
+systems: [SEC, LEAK]
+average: {sensor.soc: false}
+displays:
+  tablet: {theme: lcd, size: [1280, 800], pages: [status, power]}
+```
+
+- A plate reads its system's id. If a label differed, rename the system:
+  its id may contain `&`, and every `system:` and `systems:` naming it
+  changes too.
+- `home` may stay; drop it when it is the first of `pages`.

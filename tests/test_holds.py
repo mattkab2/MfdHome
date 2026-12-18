@@ -71,7 +71,7 @@ def test_for_in_alerts_yaml(tmp_path: Path) -> None:
     path.write_text(
         textwrap.dedent(
             """\
-            systems: {BATT: {label: BATT}}
+            systems: [BATT]
             alerts:
               - {id: low, severity: caution, system: BATT, message: LOW, for: 30s,
                  when: [{entity: sensor.soc, lt: 20}]}

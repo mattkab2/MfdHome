@@ -61,8 +61,11 @@ _SHAPES = {
 #: What a pattern-checked string holds, by pattern.
 _PATTERNS = {
     r"^[a-z_]+\.[a-z0-9_]+$": "an entity id such as sensor.grid_power",
+    r"^[A-Za-z_][A-Za-z0-9_.&-]*$": (
+        "an id: letters, digits, '_', '.', '-' or '&', starting with a letter or '_'"
+    ),
     r"^[A-Za-z_][A-Za-z0-9_.-]*$": (
-        "an id: letters, digits, '_', '.' or '-', starting with a letter or '_'"
+        "a display id: letters, digits, '_', '.' or '-', starting with a letter or '_'"
     ),
     r"^[a-z_][a-z0-9_]*$": "a lowercase name: letters, digits and '_'",
     r"^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s+-]+$": (
