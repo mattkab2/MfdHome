@@ -126,5 +126,7 @@ def test_endpoint_errors(tmp_path: Path) -> None:
     assert any(m.startswith("elements[4].to: unknown port 'side' on 'bat'") for m in msgs)
     assert "elements[5].from: node 'bus' has no ports; connect to 'bus'" in msgs
     assert "elements[5].to: 't' cannot be connected to" in msgs
-    assert "elements[6].points: Extra inputs are not permitted" in msgs  # use from/via/to
-    assert "elements[7].to: Field required" in msgs
+    assert any(
+        m.startswith("elements[6].points: unknown key 'points'") for m in msgs
+    )  # use from/via/to
+    assert "elements[7].to: required, but missing" in msgs

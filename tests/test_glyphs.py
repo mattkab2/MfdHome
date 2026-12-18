@@ -82,11 +82,11 @@ class TestDefining:
             ("{size: [40, 48], ports: {a: [0, 0]}, shapes: [{line: [0, 0, 4, 4]}]}", "corner"),
             ("{size: [40, 48], shapes: [{line: [0, 0, 4, 4], circle: [4, 4, 2]}]}", "exactly one"),
             ("{size: [40, 48], shapes: [{text: HI}]}", "a text needs 'at'"),
-            ("{size: [40, 48], shapes: [{path: '<script>'}]}", "should match pattern"),
+            ("{size: [40, 48], shapes: [{path: '<script>'}]}", "SVG path data"),
             ("{size: [40, 48], shapes: [{line: [0, 0, 4, 4], fill: solid}]}", "no 'fill'"),
             ("{size: [40, 48], shapes: [{circle: [9, 9, 2], radius: 1}]}", "rounds a rect"),
             ("{size: [40, 48], channels: [state], shapes: [{line: [0, 0, 4, 4]}]}", "'state'"),
-            ("{size: [0, 48], shapes: [{line: [0, 0, 4, 4]}]}", "greater than 0"),
+            ("{size: [0, 48], shapes: [{line: [0, 0, 4, 4]}]}", "more than 0"),
         ],
     )
     def test_load_errors(self, tmp_path: Path, body: str, message: str) -> None:

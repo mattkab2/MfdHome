@@ -91,7 +91,8 @@ def test_members_must_be_boxed_top_level_elements(tmp_path: Path) -> None:
         "or nodes",
         "elements[4].contains[1]: 'feed' can't be enclosed: enclose symbols, groups, tiles "
         "or nodes",
-        "elements[4].contains[2]: unknown element 'nowhere'",
+        "elements[4].contains[2]: unknown element 'nowhere'; "
+        "expected: relay, other, feed, gateway, outer",
     ]
 
 

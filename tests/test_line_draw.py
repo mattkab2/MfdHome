@@ -130,4 +130,4 @@ def test_config_rejects_styles_and_the_old_casing_key(tmp_path: Path) -> None:
     assert "'casing: false' is 'draw: plain'" in msgs
     assert "elements[1].draw" in msgs
     for i, key in ((2, "style"), (3, "weight"), (4, "color")):
-        assert f"elements[{i}].{key}: Extra inputs are not permitted" in msgs
+        assert f"elements[{i}].{key}: unknown key {key!r}" in msgs.splitlines()

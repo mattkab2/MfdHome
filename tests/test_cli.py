@@ -42,7 +42,7 @@ def test_check_config_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     (tmp_path / "pages").mkdir()
     (tmp_path / "pages" / "p.yaml").write_text("page: p\ntitle: P\ncanvas: {width: 1}\n")
     assert main(["check", str(tmp_path)]) == 1
-    assert "canvas.height: Field required" in capsys.readouterr().err
+    assert "canvas.height: required, but missing" in capsys.readouterr().err
 
 
 def test_check_warns_of_arrows_hidden_under_frames(

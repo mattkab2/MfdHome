@@ -222,7 +222,7 @@ class TestErrors:
               colour: red
             """,
         )
-        assert errors(path) == ["9: elements[0].colour: Extra inputs are not permitted"]
+        assert errors(path) == ["9: elements[0].colour: unknown key 'colour'"]
 
     def test_unknown_and_missing_channels(self, tmp_path: Path) -> None:
         path = page_file(
@@ -236,14 +236,14 @@ class TestErrors:
             """,
         )
         assert errors(path) == [
-            "9: elements[0].bind.voltage: unknown channel 'voltage' for breaker; expected: state",
+            "9: elements[0].bind.voltage: unknown breaker channel 'voltage'; expected: state",
             "8: elements[0].bind: required channel 'state' is not bound",
         ]
 
     def test_unknown_type(self, tmp_path: Path) -> None:
         path = page_file(tmp_path, "- {id: t, type: teapot, at: [0, 0]}\n")
         [msg] = errors(path)
-        assert msg.startswith("5: elements[0].type: unknown type 'teapot'; expected: line, text,")
+        assert msg == "5: elements[0].type: unknown type 'teapot'; not a built-in type or a glyph"
 
     def test_reference_errors(self, tmp_path: Path) -> None:
         path = page_file(
@@ -292,7 +292,8 @@ class TestErrors:
         msgs = errors(path)
         assert any("when[0]: a condition needs exactly one predicate" in m for m in msgs)
         assert any(
-            "rules[1].level: Input should be 'normal', 'caution' or 'warning'" in m for m in msgs
+            "rules[1].level: unknown value 'severe'; expected: normal, caution, warning" in m
+            for m in msgs
         )
         assert any("rules[2]: give exactly one of 'any' or 'when'" in m for m in msgs)
 
@@ -339,7 +340,7 @@ class TestErrors:
             """,
         )
         msgs = errors(path)
-        assert any("bind.state.entity: String should match pattern" in m for m in msgs)
+        assert any("bind.state.entity: expected an entity id" in m for m in msgs)
 
     def test_duplicate_ids_and_multiple_errors(self, tmp_path: Path) -> None:
         path = page_file(
@@ -352,7 +353,7 @@ class TestErrors:
         )
         msgs = errors(path)
         assert "6: elements[1].id: duplicate element id 'a'" in msgs
-        assert "7: elements[2].text: Field required" in msgs
+        assert "7: elements[2].text: required, but missing" in msgs
 
     def test_yaml_syntax_and_duplicate_keys(self, tmp_path: Path) -> None:
         assert errors(write(tmp_path, HEADER + "elements: [\n"))[0].startswith("5:")
@@ -371,7 +372,10 @@ class TestErrors:
         path = write(tmp_path, "conditions:\n  a: {when: [{use: zzz}]}\n", "defs.yaml")
         with pytest.raises(ConfigError) as info:
             load_defs(path)
-        assert str(info.value) == f"{path}:2: conditions.a.when[0].use: unknown condition 'zzz'"
+        assert (
+            str(info.value)
+            == f"{path}:2: conditions.a.when[0].use: unknown condition 'zzz'; expected: a"
+        )
 
     def test_load_config_collects_across_files(self, tmp_path: Path) -> None:
         write(tmp_path, HEADER, "pages/one.yaml")
@@ -380,7 +384,10 @@ class TestErrors:
         with pytest.raises(ConfigError) as info:
             load_config(tmp_path)
         messages = [i.message for i in info.value.issues]
-        assert "Extra inputs are not permitted" in messages
+        assert (
+            "unknown key 'bogus'; expected: page, title, canvas, annunciator, defs, elements"
+            in messages
+        )
         assert any(m.startswith("duplicate page id 'test'") for m in messages)
 
     def test_named_condition_channels_checked_at_use_site(self, tmp_path: Path) -> None:

@@ -13,11 +13,11 @@ config/
 ```
 
 Files are parsed as YAML 1.2, so bare `on`, `off`, `yes` and `no` are strings,
-not booleans. Unknown keys are errors. Every problem is reported with its file,
-line and location, for example:
+not booleans. Unknown keys are errors, naming the closest known key. Every
+problem is reported with its file, line and location, for example:
 
 ```
-pages/electrical.yaml:23: elements[3].bind.voltage: unknown channel 'voltage' for breaker; expected: state
+pages/electrical.yaml:23: elements[3].bind.voltage: unknown breaker channel 'voltage'; expected: state
 ```
 
 `examples/starter/` is a minimal config to copy ([new-house.md](new-house.md));

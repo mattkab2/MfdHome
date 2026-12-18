@@ -20,7 +20,8 @@ from mfdhome.conditions.model import (
     ValueRef,
 )
 from mfdhome.conditions.sugar import StateMap, Thresholds
-from mfdhome.config.errors import Issues, Loc
+from mfdhome.config.errors import Issues, Loc, clean_loc
+from mfdhome.config.messages import join, translate, unknown
 from mfdhome.config.schema import (
     AlertModel,
     AlertPanelModel,
@@ -157,9 +158,12 @@ def validate[M: BaseModel](model: type[M], data: Any, loc: Loc, issues: Issues) 
     try:
         return model.model_validate(data)
     except ValidationError as exc:
+        found: dict[Loc, list[str]] = {}
         for err in exc.errors():
-            message = str(err["msg"]).removeprefix("Value error, ")
-            issues.add(loc + tuple(err["loc"]), message)
+            where = clean_loc(loc + tuple(err["loc"]))
+            found.setdefault(where, []).append(translate(err, model))
+        for where, messages in found.items():
+            issues.add(where, join(messages))
         return None
 
 
@@ -225,7 +229,7 @@ class _Exprs:
         if name in self.resolved:
             return self.resolved[name]
         if name not in self.named:
-            self.issues.add(loc, f"unknown condition {name!r}")
+            self.issues.add(loc, unknown("condition", name, self.named))
             return AnyOf()
         if name in self.resolving:
             chain = " -> ".join([*self.resolving[self.resolving.index(name) :], name])
@@ -426,8 +430,8 @@ def _extent(shape: Shape) -> tuple[float, float, float, float]:
 def _check_system(system: str, systems: Collection[str], loc: Loc, issues: Issues) -> None:
     """``system`` must be one of ``systems`` (from alerts.yaml)."""
     if system not in systems:
-        known = ", ".join(systems) or "none defined in alerts.yaml"
-        issues.add(loc, f"unknown system {system!r}; expected: {known}")
+        otherwise = "" if systems else "none defined in alerts.yaml"
+        issues.add(loc, unknown("system", system, systems, otherwise=otherwise))
 
 
 def _anchor(name: str | None, loc: Loc, issues: Issues) -> Anchor | None:
@@ -436,7 +440,7 @@ def _anchor(name: str | None, loc: Loc, issues: Issues) -> Anchor | None:
     try:
         return parse_anchor(name)
     except ValueError:
-        issues.add(loc, f"unknown anchor {name!r}; expected one of: {', '.join(anchor_names())}")
+        issues.add(loc, unknown("anchor", name, anchor_names()))
         return None
 
 
@@ -480,7 +484,7 @@ class _ElementBuilder:
             if channel not in allowed:
                 self.issues.add(
                     (*loc, "bind", channel),
-                    f"unknown channel {channel!r} for {model.type}; expected: {', '.join(allowed)}",
+                    unknown(f"{model.type} channel", channel, allowed),
                 )
         for channel in sorted(required - model.bind.keys()):
             self.issues.add((*loc, "bind"), f"required channel {channel!r} is not bound")
@@ -513,7 +517,8 @@ class _ElementBuilder:
                 named = self.defs.thresholds.get(model.thresholds)
                 if named is None:
                     self.issues.add(
-                        (*loc, "thresholds"), f"unknown thresholds {model.thresholds!r}"
+                        (*loc, "thresholds"),
+                        unknown("thresholds", model.thresholds, self.defs.thresholds),
                     )
                 else:
                     rules.extend(named.rules(ref))
@@ -522,7 +527,7 @@ class _ElementBuilder:
         if isinstance(model.map, str):
             named_map = self.defs.maps.get(model.map)
             if named_map is None:
-                self.issues.add((*loc, "map"), f"unknown map {model.map!r}")
+                self.issues.add((*loc, "map"), unknown("map", model.map, self.defs.maps))
             else:
                 if model.default is not None:
                     named_map = StateMap(named_map.states, Status(model.default))
@@ -536,7 +541,8 @@ class _ElementBuilder:
             self.system(system, (*loc, "systems", i))
         for i, alert_id in enumerate(model.alerts):
             if alert_id not in self.alert_ids:
-                self.issues.add((*loc, "alerts", i), f"unknown alert {alert_id!r}")
+                known = sorted(self.alert_ids)
+                self.issues.add((*loc, "alerts", i), unknown("alert", alert_id, known))
         return StatusSpec(tuple(rules), tuple(model.systems), tuple(model.alerts))
 
     def name(self, model: NameModel | None, loc: Loc) -> Name | None:
@@ -581,8 +587,11 @@ class _ElementBuilder:
         spec = REGISTRY.get(model.type)
         glyph = self.defs.glyphs.get(model.type)
         if spec is None and glyph is None:
-            known = ", ".join([*BUILTIN_TYPES, *sorted(REGISTRY), *sorted(self.defs.glyphs)])
-            self.issues.add((*loc, "type"), f"unknown type {model.type!r}; expected: {known}")
+            known = [*BUILTIN_TYPES, *sorted(REGISTRY), *sorted(self.defs.glyphs)]
+            self.issues.add(
+                (*loc, "type"),
+                unknown("type", model.type, known, otherwise="not a built-in type or a glyph"),
+            )
             return None
         params: Mapping[str, object] = {}
         if glyph is not None:
@@ -883,7 +892,7 @@ def _enclose(
                     else element_box(member)
                 )
                 if member is None:
-                    issues.add((*loc, i), f"unknown element {member_id!r}")
+                    issues.add((*loc, i), unknown("element", member_id, by_id))
                 elif box is None:
                     issues.add(
                         (*loc, i),
@@ -991,7 +1000,10 @@ def _endpoint(
     else:
         element_id, _, port_name = end.rpartition(".")
         if element_id not in by_id:
-            issues.add(loc, f"unknown element {end!r}; use a node id or 'element.port'")
+            otherwise = "use a node id or 'element.port'"
+            issues.add(
+                loc, unknown("element", element_id or end, by_id, otherwise=otherwise, listed=False)
+            )
             return None
         target, port = by_id[element_id], port_name
     try:
@@ -1111,14 +1123,14 @@ def build_displays(
     for display_id, d in model.displays.items():
         loc: Loc = ("displays", display_id)
         if d.theme not in THEMES:
-            issues.add((*loc, "theme"), f"unknown theme {d.theme!r}; expected: {', '.join(THEMES)}")
+            issues.add((*loc, "theme"), unknown("theme", d.theme, THEMES))
         checks: list[tuple[Loc, str]] = [((*loc, "home"), d.home)]
         if d.alerts_page is not None:
             checks.append(((*loc, "alerts_page"), d.alerts_page))
         checks += [((*loc, "pages", i), page) for i, page in enumerate(d.pages)]
         for where, page in checks:
             if page not in page_ids:
-                issues.add(where, f"unknown page {page!r}")
+                issues.add(where, unknown("page", page, sorted(page_ids)))
         if d.panel is not None:
             _check_panel(loc, d.theme, d.panel, issues)
         refresh, average = _timing(d, loc, issues)
@@ -1172,7 +1184,7 @@ def _check_panel(loc: Loc, theme: str, panel: str, issues: Issues) -> None:
     """The panel profile must exist and show every color the theme draws."""
     profile = PANELS.get(panel)
     if profile is None:
-        issues.add((*loc, "panel"), f"unknown panel {panel!r}; expected: {', '.join(PANELS)}")
+        issues.add((*loc, "panel"), unknown("panel", panel, PANELS))
         return
     if theme not in THEMES:
         return
@@ -1368,8 +1380,10 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
         )
         for j, link in enumerate(a.requires):
             if link not in model.links:
-                known = ", ".join(model.links) or "none"
-                issues.add((*loc, "requires", j), f"unknown link {link!r}; expected: {known}")
+                otherwise = "" if model.links else "none defined under 'links'"
+                issues.add(
+                    (*loc, "requires", j), unknown("link", link, model.links, otherwise=otherwise)
+                )
         if a.escalate is not None and severity is Severity.WARNING:
             issues.add(
                 (*loc, "escalate"), "a warning can't escalate (only an advisory or a caution)"

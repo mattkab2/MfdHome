@@ -50,5 +50,5 @@ def test_config(tmp_path: Path) -> None:
     assert isinstance(a, LineElement) and a.tag == LineTag("CW")
     assert isinstance(b, LineElement) and b.tag == LineTag("GAS", 0.8)
     page.write_text(page.read_text().replace("tag: CW", "tag: STEAM"))
-    with pytest.raises(ConfigError, match=r"tag\.text: String should have at most 4"):
+    with pytest.raises(ConfigError, match=r"tag\.text: at most 4 characters"):
         load_page(page, Defs())
