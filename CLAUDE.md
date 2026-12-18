@@ -231,7 +231,9 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   size. Text attaches to elements via nine named anchors.
 - Elements bind entities to named channels declared by the symbol registry.
   Status rules are in disjunctive normal form (OR of AND-groups) and may refer
-  to any entity, not just the element's own channels.
+  to any entity, not just the element's own channels. Since 0.16 a status
+  has `caution:`/`warning:` lists (or `{any: [...]}`), and a bare string in
+  a condition list names a condition from defs (`use:` is gone).
 
 - **Colors come from Gruvbox.** Aqua replaces Gruvbox green for "normal"
   because green and yellow are nearly indistinguishable under color-vision

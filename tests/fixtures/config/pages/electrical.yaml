@@ -73,9 +73,7 @@ elements:
     status:
       # Caution when 2+ panels drop out while others still report; if nothing
       # reports at all, the group shows as unavailable instead.
-      rules:
-        - level: caution
-          when: [{channel: offline, ge: 2}, {channel: online, ge: 1}]
+      caution: [{channel: offline, ge: 2}, {channel: online, ge: 1}]
     item_defaults: {type: solar_panel}
     items:
       - {id: p1, bind: {power: sensor.pv_p1_power}}

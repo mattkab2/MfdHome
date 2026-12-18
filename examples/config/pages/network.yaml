@@ -69,9 +69,7 @@ elements:
     status:
       from: state
       map: unifi_device
-      rules:
-        - level: caution    # a gigabit link that came up slow: usually a bad cable
-          when: [{entity: sensor.core_switch_port_1_link_speed, lt: 1000}]
+      caution: [{entity: sensor.core_switch_port_1_link_speed, lt: 1000}]    # a gigabit link that came up slow: usually a bad cable
     flow: {threshold: 1}
     readouts:
       - {value: rate, format: data_rate, along: 0.77}
@@ -171,9 +169,7 @@ elements:
     status:
       from: state
       map: unifi_device
-      rules:
-        - level: caution
-          when: [{entity: sensor.shop_switch_port_9_link_speed, lt: 10000}]
+      caution: [{entity: sensor.shop_switch_port_9_link_speed, lt: 10000}]
     flow: {threshold: 1}
     readouts:
       - {value: rate, format: data_rate, along: 0.77}

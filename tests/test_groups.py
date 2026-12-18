@@ -254,9 +254,7 @@ class TestResolution:
         assert self._status(banks, ("sensor.a", "90"), ("sensor.b", "15")) is Status.CAUTION
 
     def test_rules_on_derived_channels(self, tmp_path: Path) -> None:
-        rule = textwrap.indent(
-            "status:\n  rules: [{level: warning, when: [{channel: offline, ge: 2}]}]\n", "  "
-        )
+        rule = textwrap.indent("status:\n  warning: [{channel: offline, ge: 2}]\n", "  ")
         array = self._array(tmp_path, rule)
         assert self._status(array, ("sensor.p1", "1")) is Status.WARNING
 

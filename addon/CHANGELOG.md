@@ -7,6 +7,13 @@
   and wrong types read in plain words (`expected a duration such as 30s,
   15m, 1h or 7d`, `expected [width, height]`, `required, but missing`)
   instead of pydantic's.
+- **Config break: named conditions are bare names.** `when: [grid_lost]`,
+  not `[{use: grid_lost}]`, wherever conditions go. `use:` is a load error
+  naming the new form.
+- **Config break: status levels replace `rules`.** `status: {caution:
+  [...]}` and `warning: [...]` (a list that must all hold, or `{any: [...]}`)
+  replace `rules: [{level: caution, when: [...]}]`; a `normal` rule never
+  changed anything. `rules:` is a load error naming the new form.
 
 ## 0.15.0
 

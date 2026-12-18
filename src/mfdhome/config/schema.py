@@ -10,7 +10,16 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Discriminator,
+    Field,
+    Tag,
+    model_validator,
+)
 
 from mfdhome.model.binding import CALENDAR_WINDOWS
 
@@ -159,12 +168,26 @@ class RefOperandModel(Strict):
 Compared = float | RefOperandModel
 
 
+def _term(value: Any) -> Any:
+    """A bare string names a condition from defs; ``use:`` is the old spelling."""
+    if isinstance(value, str):
+        return {"use": value}
+    if isinstance(value, dict) and "use" in value:
+        name = value["use"]
+        raise ValueError(f"'use: {name}' is now just the name: write {name} in the list")
+    return value
+
+
+#: One item in a condition list: a condition, a condition's name, or an ``all`` group.
+Term = Annotated["TermModel", BeforeValidator(_term)]
+
+
 class TermModel(Strict):
     """One item in a condition list.
 
     Exactly one of: a condition (``channel`` or ``entity`` plus one predicate),
-    ``use`` (a named condition from defs), or ``all`` (an AND-group, allowed only
-    directly under ``any``).
+    a named condition from defs (written as a bare string, held in ``use``), or
+    ``all`` (an AND-group, allowed only directly under ``any``).
     """
 
     channel: str | None = None
@@ -173,7 +196,7 @@ class TermModel(Strict):
     stat: StatKind | None = None
     window: Window | None = None
     use: str | None = None
-    all_: list[TermModel] | None = Field(default=None, alias="all")
+    all_: list[Term] | None = Field(default=None, alias="all")
 
     eq: Scalar | None = None
     ne: Scalar | None = None
@@ -195,10 +218,11 @@ class TermModel(Strict):
     def _one_form(self) -> Self:
         refs = [r for r in ("channel", "entity") if getattr(self, r) is not None]
         preds = self.predicates()
-        if self.all_ is not None or self.use is not None:
-            if refs or preds or self.attribute is not None or (self.all_ and self.use):
-                form = "'all'" if self.all_ is not None else "'use'"
-                raise ValueError(f"{form} cannot be combined with other keys")
+        if self.use is not None:
+            return self
+        if self.all_ is not None:
+            if refs or preds or self.attribute is not None:
+                raise ValueError("'all' cannot be combined with other keys")
             return self
         if len(refs) != 1:
             raise ValueError("a condition needs exactly one of 'channel' or 'entity'")
@@ -215,8 +239,8 @@ class TermModel(Strict):
 class ExprModel(Strict):
     """A condition expression: ``any`` (OR of items) or ``when`` (AND of items)."""
 
-    any_: list[TermModel] | None = Field(default=None, alias="any")
-    when: list[TermModel] | None = None
+    any_: list[Term] | None = Field(default=None, alias="any")
+    when: list[Term] | None = None
 
     @model_validator(mode="after")
     def _one_form(self) -> Self:
@@ -225,10 +249,18 @@ class ExprModel(Strict):
         return self
 
 
-class RuleModel(ExprModel):
-    """A status rule: ``level`` applies when the expression holds."""
+class AnyModel(Strict):
+    """An OR of condition items (``{any: [...]}``)."""
 
-    level: Level
+    any_: list[Term] = Field(alias="any")
+
+
+#: A status level's condition: a ``when`` list (AND), or ``{any: [...]}`` (OR). The
+#: tags look like pydantic's own union tags, so error locations leave them out.
+LevelCondition = Annotated[
+    Annotated[list[Term], Tag("list[Term]")] | Annotated[AnyModel, Tag("AnyModel")],
+    Discriminator(lambda v: "AnyModel" if isinstance(v, dict) else "list[Term]"),
+]
 
 
 class ThresholdsModel(Strict):
@@ -248,15 +280,27 @@ class StateMapModel(Strict):
 
 
 class StatusModel(Strict):
-    """Status rules plus ``thresholds``/``map`` shorthands on the ``from`` channel."""
+    """Status: ``caution`` and ``warning`` conditions, ``thresholds``/``map``
+    shorthands on the ``from`` channel, and alerts."""
 
     from_: str | None = Field(default=None, alias="from")
     thresholds: str | ThresholdsModel | None = None
     map: str | dict[str, Level] | None = None
     default: Level | None = None
-    rules: list[RuleModel] = []
+    caution: LevelCondition | None = None
+    warning: LevelCondition | None = None
     systems: list[Ident] = []
     alerts: list[Ident] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def _rules_are_levels(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "rules" in data:
+            raise ValueError(
+                "'rules' is replaced by 'caution:' and 'warning:', each a 'when' list "
+                "or {any: [...]}: '{level: caution, when: [x]}' is 'caution: [x]'"
+            )
+        return data
 
     @model_validator(mode="after")
     def _default_needs_map(self) -> Self:
@@ -318,9 +362,9 @@ class FlowModel(Strict):
 
     from_: str = Field(default="rate", alias="from")
     threshold: Annotated[float, Field(ge=0.0)] = 0.0
-    any_: list[TermModel] | None = Field(default=None, alias="any")
-    when: list[TermModel] | None = None
-    while_: list[TermModel] | None = Field(default=None, alias="while")
+    any_: list[Term] | None = Field(default=None, alias="any")
+    when: list[Term] | None = None
+    while_: list[Term] | None = Field(default=None, alias="while")
     reverse: bool = False
     arrow: Annotated[
         ArrowModel | None,
@@ -691,7 +735,7 @@ class AlertModel(ExprModel):
     short: str | None = None
     hold: Duration | None = Field(default=None, alias="for")
     escalate: Duration | None = None
-    clear: list[TermModel] | None = None  # AND, like 'when'
+    clear: list[Term] | None = None  # AND, like 'when'
     requires: list[Ident] = []  # links (see AlertsModel.links)
     life_safety: bool = False
 
