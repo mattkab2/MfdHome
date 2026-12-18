@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.16.2 (unreleased)
+## 0.16.2
 
 - **A binding from a condition:** a channel binds to `{when: [...]}` or
   `{any: [...]}` and reads `on` while it holds, `off` otherwise (no data
