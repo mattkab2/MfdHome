@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 
 from mfdhome.layout.anchors import Box
 from mfdhome.model.binding import Status
+from mfdhome.model.style import DEFAULT_STYLE, ClearedMark, TileStyle
 from mfdhome.symbols import svg
 from mfdhome.symbols.style import CHAR_WIDTH, dotted, fit, font, text_at
 from mfdhome.themes.theme import AttentionKind, Theme, TileFill
@@ -18,13 +18,9 @@ TILE_HEIGHT = 48.0
 #: The e-paper attention ring's distance outside a tile; tiles sit at least 14
 #: apart, so neighbors' rings stay at least 4 apart.
 RING_OUTSET = 5.0
-BANNER_HEIGHT = 40.0
 BANNER_PAD = 16.0  # between the banner's edges and its text
 #: Width of the "as of" stamp at the right end of the banner's space.
 STAMP_WIDTH = 130.0
-#: The longest label line a tile holds (at 16 units in a monospace font, between
-#: its two side columns); a label may have two lines (see ``tile_lines``).
-TILE_CHARS = 7
 #: Line spacing of a two-line label, relative to the font size.
 TILE_LINE_STEP = 1.05
 #: Width of the columns down a tile's left side (severity dots) and right side
@@ -34,8 +30,8 @@ TILE_COLUMN = 19.0
 #: slot: advisory at the bottom, caution in the middle, warning at the top.
 DOT_SIZE = 7.0
 DOT_STEP = 12.0
-#: A system plate is a soft key's size, its corners cut by ``PLATE_CHAMFER``.
-PLATE_WIDTH = 100.0
+#: A system plate is a soft key's width (``Style.key_width``) and this tall, its
+#: corners cut by ``PLATE_CHAMFER``.
 PLATE_HEIGHT = 40.0
 PLATE_CHAMFER = 10.0
 CLEARED_MARK = "CLR"
@@ -61,30 +57,8 @@ class TileLook:
     filled: int = 0
 
 
-class ClearedMark(StrEnum):
-    """Where a cleared tile's CLR goes: rotated in a column down the right side,
-    or small in the top-right corner (a two-line label moving down clear of it)."""
-
-    COLUMN = "column"
-    CORNER = "corner"
-
-
-@dataclass(frozen=True)
-class TileStyle:
-    """How a kind of tile is drawn: its ``width``, whether it shows severity
-    ``dots`` (when its look has any) and where its CLR mark goes. Alert tiles in
-    the alerts panel and in the band, and system tiles, each have one, so they
-    can be styled apart (they match today)."""
-
-    width: float = 108.0
-    dots: bool = True
-    cleared: ClearedMark = ClearedMark.COLUMN
-
-
-#: The alert panel's tiles (the alerts page), the band's, and system tiles.
-PANEL_TILE = TileStyle()
-BAND_TILE = TileStyle()
-SYSTEM_TILE = TileStyle(dots=False)
+#: The alert panel's tiles unless the house's style says otherwise.
+PANEL_TILE = DEFAULT_STYLE.panel_tile
 #: How far a cleared two-line label moves down, clear of a corner CLR mark.
 CLEARED_DROP = 5.0
 
@@ -166,18 +140,18 @@ def panel(
     return parts, text_color
 
 
-def tile_lines(label: str) -> list[str] | None:
+def tile_lines(label: str, chars: int = PANEL_TILE.chars) -> list[str] | None:
     """The lines a tile draws ``label`` on: as given when split by a newline; one
-    line while it fits (``TILE_CHARS``); else two, split at the space that leaves
-    the longer line shortest. ``None`` when it doesn't fit two lines."""
+    line while it fits (``chars``); else two, split at the space that leaves the
+    longer line shortest. ``None`` when it doesn't fit two lines."""
     if "\n" in label:
         lines = label.split("\n")
-    elif len(label) <= TILE_CHARS:
+    elif len(label) <= chars:
         lines = [label]
     else:
         splits = [[label[:i], label[i + 1 :]] for i, c in enumerate(label) if c == " "]
         lines = min(splits, key=lambda s: max(map(len, s)), default=[label])
-    fits = len(lines) <= 2 and all(len(line) <= TILE_CHARS for line in lines)
+    fits = len(lines) <= 2 and all(len(line) <= chars for line in lines)
     return lines if fits else None
 
 
@@ -234,14 +208,14 @@ def tile(
 ) -> str:
     """Render an annunciator tile in ``style`` centered at (x, y); its label is at
     the theme's text size, like the soft keys', centered on the tile, up to
-    ``TILE_CHARS`` characters on each of its lines (see ``tile_lines``). Severity
+    ``style.chars`` characters on each of its lines (see ``tile_lines``). Severity
     dots fill the left column (dark: in the dim color); a cleared tile's CLR mark
     goes where the style puts it. A tap on it acknowledges the ``ack`` alerts
     (those it stands for)."""
     box = tile_box(x, y, style)
     parts, text_color = panel(box, look, theme, opaque=False, ring=True)
     cleared = look.status is not None and look.cleared
-    lines = tile_lines(label) or label.split("\n")
+    lines = tile_lines(label, style.chars) or label.split("\n")
     step = theme.font_size * TILE_LINE_STEP
     drop = CLEARED_DROP if cleared and len(lines) > 1 and style.cleared is ClearedMark.CORNER else 0
     first = y - step * (len(lines) - 1) / 2 + drop
@@ -256,11 +230,14 @@ def tile(
     return attention_group(parts, look.attention, theme, ack)
 
 
-def plate(x: float, y: float, label: str, theme: Theme) -> str:
-    """A system plate centered at (x, y): the system's name, in the background color on
-    a chamfered plate. Plates carry no status (their tiles do); they head and group."""
-    left, top = x - PLATE_WIDTH / 2, y - PLATE_HEIGHT / 2
-    right, bottom, c = left + PLATE_WIDTH, top + PLATE_HEIGHT, PLATE_CHAMFER
+def plate(
+    x: float, y: float, label: str, theme: Theme, width: float = DEFAULT_STYLE.key_width
+) -> str:
+    """A system plate ``width`` wide centered at (x, y): the system's name, in the
+    background color on a chamfered plate. Plates carry no status (their tiles do);
+    they head and group."""
+    left, top = x - width / 2, y - PLATE_HEIGHT / 2
+    right, bottom, c = left + width, top + PLATE_HEIGHT, PLATE_CHAMFER
     corners = [
         (left + c, top), (right - c, top), (right, top + c), (right, bottom - c),
         (right - c, bottom), (left + c, bottom), (left, bottom - c), (left, top + c),
@@ -269,9 +246,10 @@ def plate(x: float, y: float, label: str, theme: Theme) -> str:
     return shape + text_at(x, y, label, theme, theme.label_font_size, theme.background)
 
 
-def banner_strip(width: float, height: float) -> Box:
-    """The strip along the bottom of a canvas reserved for the banner (and soft keys)."""
-    return Box(0, height - BANNER_HEIGHT, width, height)
+def banner_strip(width: float, height: float, strip: float = DEFAULT_STYLE.key_height) -> Box:
+    """The strip along the bottom of a canvas reserved for the banner (and soft keys),
+    ``strip`` tall."""
+    return Box(0, height - strip, width, height)
 
 
 def banner(

@@ -39,6 +39,7 @@ from mfdhome.model.page import (
     WallElement,
 )
 from mfdhome.model.state import StateSnapshot
+from mfdhome.model.style import DEFAULT_STYLE, Style
 from mfdhome.render.alerts import NO_ALERTS, SEVERITY_STATUS, AlertView
 from mfdhome.render.annunciator import alert_panel, band
 from mfdhome.render.controls import Controls, banner_box, soft_keys
@@ -53,10 +54,8 @@ from mfdhome.symbols.registry import LINE_BACK, SymbolInput, symbol_spec
 from mfdhome.symbols.style import dotted, font
 from mfdhome.symbols.tile import (
     ATTENTION_CLASS,
-    BANNER_HEIGHT,
     RING_OUTSET,
     STAMP_WIDTH,
-    SYSTEM_TILE,
     TILE_HEIGHT,
     TileLook,
     banner,
@@ -86,13 +85,14 @@ class _Label:
 @dataclass(frozen=True)
 class _Ctx:
     """Everything element rendering needs. ``grow`` is how much taller the canvas is
-    than the page (on a display proportionally taller)."""
+    than the page (on a display proportionally taller); ``style`` the house's."""
 
     state: StateSnapshot
     theme: Theme
     alerts: AlertView
     resolver: Resolver
     grow: float = 0.0
+    style: Style = DEFAULT_STYLE
 
 
 def _text(placement: Placement, content: str, size: float, color: str, theme: Theme) -> str:
@@ -347,7 +347,7 @@ def _render_tile(element: TileElement, c: _Ctx) -> str:
         unavailable=view.unavailable,
     )
     ack = [a.id for a in alerts.in_system(element.system)]
-    return tile(element.at[0], element.at[1], label, look, theme, ack, SYSTEM_TILE)
+    return tile(element.at[0], element.at[1], label, look, theme, ack, element.style)
 
 
 def _frame(box: Box, status: Status, theme: Theme, quiet: str, fill: str = "none") -> str:
@@ -416,12 +416,16 @@ def _render_enclosure(element: EnclosureElement, c: _Ctx) -> str:
 
 
 def render_element(
-    element: Element, state: StateSnapshot, theme: Theme, alerts: AlertView = NO_ALERTS
+    element: Element,
+    state: StateSnapshot,
+    theme: Theme,
+    alerts: AlertView = NO_ALERTS,
+    style: Style = DEFAULT_STYLE,
 ) -> str:
     """Render one element on its own: any underlays (a line's casing and bore), then
     its group."""
     casing, bore, group = _render_layers(
-        element, _Ctx(state, theme, alerts, Resolver(state, alerts))
+        element, _Ctx(state, theme, alerts, Resolver(state, alerts), style=style)
     )
     return casing + bore + group
 
@@ -459,7 +463,7 @@ def _render_layers(element: Element, c: _Ctx) -> tuple[str, str, str]:
         case LogElement():
             body = alert_log(element, c.alerts, theme)
         case AlertPanelElement():
-            body = alert_panel(element, c.alerts, c.state, theme, c.grow)
+            body = alert_panel(element, c.alerts, c.state, theme, c.grow, c.style)
         case RoomElement():
             resolved = c.resolver.element(element)
             status = Status.NORMAL if resolved is None else resolved.status
@@ -508,20 +512,54 @@ def canvas_height(page: Page, target: Target) -> float:
     return wanted if wanted - page.height >= BAND_MIN else page.height
 
 
-def band_box(page: Page, height: float) -> Box:
+def band_box(page: Page, height: float, style: Style = DEFAULT_STYLE) -> Box:
     """Where the band goes on a canvas ``height`` tall: from the page's own bottom
     strip to the canvas's, keeping attention rings clear of both."""
-    top = page.height - BANNER_HEIGHT + RING_OUTSET
-    return Box(0, top, page.width, height - BANNER_HEIGHT - RING_OUTSET)
+    top = page.height - style.key_height + RING_OUTSET
+    return Box(0, top, page.width, height - style.key_height - RING_OUTSET)
 
 
-def banner_area(width: float, height: float, keys: bool, stamped: bool) -> Box:
+def banner_area(
+    width: float, height: float, keys: bool, stamped: bool, style: Style = DEFAULT_STYLE
+) -> Box:
     """Where the banner goes on a canvas ``width`` x ``height``: the bottom strip,
     between the inner keys when ``keys`` are shown, short of the "as of" stamp
     when ``stamped``."""
-    strip = banner_strip(width, height)
-    box = banner_box(strip) if keys else strip
+    strip = banner_strip(width, height, style.key_height)
+    box = banner_box(strip, style.key_width) if keys else strip
     return Box(box.left, box.top, box.right - STAMP_WIDTH, box.bottom) if stamped else box
+
+
+#: The least room ``check`` expects the banner to have between the inner keys
+#: and the "as of" stamp: about 16 characters of message.
+MIN_BANNER = 200.0
+
+
+def strip_overlaps(page: Page, style: Style = DEFAULT_STYLE) -> list[str]:
+    """Elements on ``page`` reaching into the bottom strip, where the banner and keys
+    cover them, each as a message for ``check``."""
+    top = page.height - style.key_height
+    out = []
+    for e in page.elements:
+        if isinstance(e, LineElement):
+            bottom = max((y for _, y in e.points), default=None)
+        elif isinstance(e, (AlertPanelElement, LogElement)):
+            bottom = e.at[1] + e.size[1]
+        else:
+            box = element_box(e)
+            bottom = None if box is None else box.bottom
+        if bottom is not None and bottom > top:
+            out.append(
+                f"{e.id!r} reaches into the bottom strip (below {top:g}), under the banner "
+                "and keys: move it up"
+            )
+    return out
+
+
+def banner_room(page: Page, keys: bool, stamped: bool, style: Style = DEFAULT_STYLE) -> float:
+    """How wide the banner is on ``page`` (see :func:`banner_area`)."""
+    box = banner_area(page.width, page.height, keys, stamped, style)
+    return box.right - box.left
 
 
 def _resolver(page: Page, state: StateSnapshot, alerts: AlertView) -> Resolver:
@@ -583,6 +621,7 @@ def render_page(
     controls: Controls | None = None,
     as_of: str | None = None,
     caption: str | None = None,
+    style: Style = DEFAULT_STYLE,
 ) -> str:
     """Render ``page`` with ``state`` for ``target`` as a standalone SVG document.
 
@@ -593,7 +632,7 @@ def render_page(
     (a short text such as "AS OF 14:05", or two lines split by a newline,
     supplied by the caller) is drawn at the right end of the banner's space,
     which the banner then leaves free. ``caption`` (a demo's narration) is drawn
-    in a strip across the top, over the page.
+    in a strip across the top, over the page. ``style`` is the house's layout.
 
     On a display proportionally taller than the page (see ``canvas_height``),
     the canvas grows to fill it: the page keeps the top, the bottom strip moves
@@ -605,7 +644,7 @@ def render_page(
     """
     logger.debug("rendering page %s for target %s", page.id, target.name)
     height = canvas_height(page, target)
-    c = _Ctx(state, theme, alerts, _resolver(page, state, alerts), height - page.height)
+    c = _Ctx(state, theme, alerts, _resolver(page, state, alerts), height - page.height, style)
     ordered = sorted(page.elements, key=_layer)
     layers = [_render_layers(element, c) for element in ordered]
     casings = [casing for casing, _, _ in layers if casing]
@@ -631,11 +670,12 @@ def render_page(
     ]
     shown = [s for e in page.elements if isinstance(e, AlertPanelElement) for s in e.systems]
     if height > page.height and page.annunciator:
-        drawn, in_band = band(band_box(page, height), page.annunciator, alerts, state, theme)
+        box = band_box(page, height, style)
+        drawn, in_band = band(box, page.annunciator, alerts, state, theme, style)
         children.append(svg.element("g", {"id": "annunciator"}, [drawn]))
         shown.extend(in_band)
-    strip = banner_strip(page.width, height)
-    box = banner_area(page.width, height, controls is not None, as_of is not None)
+    strip = banner_strip(page.width, height, style.key_height)
+    box = banner_area(page.width, height, controls is not None, as_of is not None, style)
     if as_of is not None:
         note = Box(box.right, box.top, box.right + STAMP_WIDTH, box.bottom)
         children.append(svg.element("g", {"id": "as-of"}, [stamp(note, as_of, theme)]))
@@ -646,7 +686,8 @@ def render_page(
         drawn = banner(box, message, named.others, status, theme, named.quiet)
         children.append(svg.element("g", {"id": "banner"}, [drawn]))
     if controls is not None:
-        children.append(svg.element("g", {"id": "controls"}, [soft_keys(strip, controls, theme)]))
+        keys = soft_keys(strip, controls, theme, style.key_width)
+        children.append(svg.element("g", {"id": "controls"}, [keys]))
     if caption:
         children.append(
             svg.element("g", {"id": "caption"}, [draw_caption(page.width, caption, theme)])

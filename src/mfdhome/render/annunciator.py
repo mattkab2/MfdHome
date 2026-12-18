@@ -10,28 +10,23 @@ from mfdhome.layout.path import Point
 from mfdhome.model.binding import Status
 from mfdhome.model.page import AlertPanelElement
 from mfdhome.model.state import StateSnapshot
+from mfdhome.model.style import DEFAULT_STYLE, Style, TileStyle
 from mfdhome.render.alerts import AlertView, TileView
 from mfdhome.symbols import svg
 from mfdhome.symbols.tile import (
-    BAND_TILE,
     PANEL_TILE,
     PLATE_HEIGHT,
-    PLATE_WIDTH,
     RING_OUTSET,
     TILE_HEIGHT,
-    TileStyle,
     plate,
     tile,
 )
 from mfdhome.themes.theme import Theme
 
-#: Space between neighboring tiles: their e-paper rings stay apart. The band packs
-#: its tiles a little closer across (``BAND_GAP``), for nine slots in 1000 units.
-TILE_GAP = 16.0
-BAND_GAP = 14.0
-#: The width an alert panel's column is laid out for: wider than a tile, so the
-#: alerts page keeps six columns of frames 140 wide, the tiles centered in them.
-PANEL_SLOT = 120.0
+#: Space between neighboring tiles (``Style.gap_across``, ``gap_down``) keeps their
+#: e-paper rings apart; the defaults fit nine band slots in 1000 units. An alert
+#: panel's column is laid out for ``Style.panel_slot`` (six columns of frames 140
+#: wide by default, the tiles centered in them).
 #: A panel group's frame stands ``FRAME_PAD`` outside its slot (above and below
 #: its tiles, clear of their rings), with the plate centered on its top line,
 #: ``PLATE_DROP`` above the first tile. Frames sit ``FRAME_GAP`` apart across,
@@ -40,9 +35,13 @@ FRAME_PAD = 10.0
 PLATE_DROP = 32.0
 FRAME_GAP = 20.0
 GROUP_GAP = 16.0
-#: Height of a framed group without tiles (plate above its line, plate to the
-#: first tile, last tile to the frame's bottom), less one tile gap.
-_GROUP_BASE = PLATE_HEIGHT / 2 + PLATE_DROP + FRAME_PAD - TILE_GAP
+
+
+def _group_base(gap_down: float) -> float:
+    """Height of a framed group without tiles (plate above its line, plate to the
+    first tile, last tile to the frame's bottom), less one tile gap."""
+    return PLATE_HEIGHT / 2 + PLATE_DROP + FRAME_PAD - gap_down
+
 
 #: In the band, a plate sits this close to its first tile.
 PLATE_GAP = 10.0
@@ -122,7 +121,11 @@ class SystemPlacement:
 
 
 def band_layout(
-    box: Box, systems: tuple[str, ...], view: AlertView, state: StateSnapshot
+    box: Box,
+    systems: tuple[str, ...],
+    view: AlertView,
+    state: StateSnapshot,
+    style: Style = DEFAULT_STYLE,
 ) -> list[SystemPlacement]:
     """Where the band's systems go in ``box``: each system's plate, then its tiles,
     worst first (``by_severity``).
@@ -132,10 +135,10 @@ def band_layout(
     lead from its plate, but only into rows no later system needs: past that it
     is ``fit`` (dark tiles give way, lit ones are counted). Systems that find no
     room are left out."""
-    width = BAND_TILE.width
-    pitch_x, pitch_y = width + BAND_GAP, TILE_HEIGHT + TILE_GAP
-    columns = int((box.right - box.left - 2 * RING_OUTSET + BAND_GAP) // pitch_x)
-    rows = int((box.bottom - box.top + TILE_GAP) // pitch_y)
+    width, across, down = style.band_tile.width, style.gap_across, style.gap_down
+    pitch_x, pitch_y = width + across, TILE_HEIGHT + down
+    columns = int((box.right - box.left - 2 * RING_OUTSET + across) // pitch_x)
+    rows = int((box.bottom - box.top + down) // pitch_y)
     x0 = box.cx - (columns - 1) * pitch_x / 2
     y0 = box.cy - (rows - 1) * pitch_y / 2
 
@@ -154,7 +157,7 @@ def band_layout(
         spare = max(rows - row - 1 - later, 0)  # rows below that no later system needs
         views = fit(views, columns - column - 1 + spare * (columns - 1))
         x, y = at(row, column)
-        x += (width - PLATE_WIDTH) / 2 + BAND_GAP - PLATE_GAP  # beside its first tile
+        x += (width - style.key_width) / 2 + across - PLATE_GAP  # beside its first tile
         first, start = column, row
         tiles = []
         for v in views:
@@ -169,27 +172,38 @@ def band_layout(
             lead = ((x, y + PLATE_HEIGHT / 2), (x, down), (end, down))
         column += 1
         label = _system_label(view, system)
-        out.append(SystemPlacement(system, (x, y), label, tuple(tiles), lead=lead, style=BAND_TILE))
+        out.append(
+            SystemPlacement(system, (x, y), label, tuple(tiles), lead=lead, style=style.band_tile)
+        )
     return out
 
 
 def band(
-    box: Box, systems: tuple[str, ...], view: AlertView, state: StateSnapshot, theme: Theme
+    box: Box,
+    systems: tuple[str, ...],
+    view: AlertView,
+    state: StateSnapshot,
+    theme: Theme,
+    style: Style = DEFAULT_STYLE,
 ) -> tuple[str, tuple[str, ...]]:
     """The band's rows of tiles in ``box`` (see :func:`band_layout`). Returns the
     drawing and the systems shown (those that found no room are left out)."""
     parts: list[str] = []
-    placements = band_layout(box, systems, view, state)
+    placements = band_layout(box, systems, view, state, style)
     for placed in placements:
         if placed.lead:
             parts.insert(0, svg.polyline(list(placed.lead), _stroke(theme)))
-        parts.append(plate(*placed.plate, placed.label, theme))
+        parts.append(plate(*placed.plate, placed.label, theme, style.key_width))
         parts.extend(_tile(t, placed.style, theme) for t in placed.tiles)
     return "".join(parts), tuple(p.system for p in placements)
 
 
 def alert_panel_layout(
-    element: AlertPanelElement, view: AlertView, state: StateSnapshot, grow: float
+    element: AlertPanelElement,
+    view: AlertView,
+    state: StateSnapshot,
+    grow: float,
+    style: Style = DEFAULT_STYLE,
 ) -> list[SystemPlacement]:
     """Where the panel's systems go: each system's tiles in a column, framed, its
     plate on the frame's top line. Systems stack down a column while they fit,
@@ -198,44 +212,50 @@ def alert_panel_layout(
     left, top = element.at
     width, height = element.size
     bottom = top + height + grow
-    frame_width = PANEL_SLOT + 2 * FRAME_PAD
+    frame_width = style.panel_slot + 2 * FRAME_PAD
     columns = max(1, int((width + FRAME_GAP) // (frame_width + FRAME_GAP)))
     used = columns * frame_width + (columns - 1) * FRAME_GAP
     first_x = left + (width - used) / 2 + frame_width / 2
-    pitch = TILE_HEIGHT + TILE_GAP
+    pitch, base = TILE_HEIGHT + style.gap_down, _group_base(style.gap_down)
     out = []
     column, y = 0, top
     for system in element.systems:
         views = view.tiles(system, state)
         if not views:
             continue
-        if y > top and y + _GROUP_BASE + pitch * len(views) > bottom:
+        if y > top and y + base + pitch * len(views) > bottom:
             column, y = column + 1, top
         if column == columns:
             break
-        views = fit(views, int((bottom - y - _GROUP_BASE) // pitch))
+        views = fit(views, int((bottom - y - base) // pitch))
         x = first_x + column * (frame_width + FRAME_GAP)
         line = y + PLATE_HEIGHT / 2
         first = line + PLATE_DROP + TILE_HEIGHT / 2
         frame_bottom = first + (len(views) - 1) * pitch + TILE_HEIGHT / 2 + FRAME_PAD
         frame = Box(x - frame_width / 2, line, x + frame_width / 2, frame_bottom)
         tiles = tuple(Placed(x, first + i * pitch, v) for i, v in enumerate(views))
-        out.append(SystemPlacement(system, (x, line), _system_label(view, system), tiles, frame))
+        label = _system_label(view, system)
+        out.append(SystemPlacement(system, (x, line), label, tiles, frame, style=style.panel_tile))
         y = frame_bottom + GROUP_GAP
     return out
 
 
 def alert_panel(
-    element: AlertPanelElement, view: AlertView, state: StateSnapshot, theme: Theme, grow: float
+    element: AlertPanelElement,
+    view: AlertView,
+    state: StateSnapshot,
+    theme: Theme,
+    grow: float,
+    style: Style = DEFAULT_STYLE,
 ) -> str:
     """Every alert of the panel's systems (see :func:`alert_panel_layout`): frames
     in the plate color, then tiles, then plates."""
-    placements = alert_panel_layout(element, view, state, grow)
+    placements = alert_panel_layout(element, view, state, grow, style)
     frames = [
         svg.rect(f.left, f.top, f.right - f.left, f.bottom - f.top, _stroke(theme))
         for p in placements
         if (f := p.frame) is not None
     ]
     tiles = [_tile(t, p.style, theme) for p in placements for t in p.tiles]
-    plates = [plate(*p.plate, p.label, theme) for p in placements]
+    plates = [plate(*p.plate, p.label, theme, style.key_width) for p in placements]
     return "".join(frames + tiles + plates)

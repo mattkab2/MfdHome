@@ -350,14 +350,16 @@ while the fan in the cabinet does neither (house report, 2026-12-18).
 
 Moved from 0.15 (2026-12-15), after the config pass so its keys follow it.
 
-- **Layout and colors from the config**: values hard-coded today move to the
-  `style:` block (started in 0.13; defaults unchanged): tile sizes per
-  `TileStyle` (alert panel, band, system tiles: 108 x 48 since 0.13) and the
-  label length (7 characters a line), soft-key strip height and key width (40, 100),
-  system plate size, band and tile gaps, banner height, label scales
-  (0.75), hatch angle, and each theme's role colors (normal, caution,
-  warning, flow, no data, background). The visual language holds: roles
-  can't be swapped, and an e-paper display's palette check still applies.
+- **Layout and colors from the config** (done, 2026-12-18): `style:` in
+  `defs.yaml` (defaults unchanged): `tiles` (panel, band and system
+  tiles' width, dots and CLR mark; `chars`; `gap`), `keys` (width, which
+  system plates follow; height, the bottom strip and banner), and
+  `themes` (each built-in theme's role colors and background). Checked at
+  load (labels fit, rings apart, plates fit, roles distinct, panel
+  palettes); `check` warns about elements in the strip and a squeezed
+  banner. `severity_dots` became per-tile `dots` (a break). Label scales
+  and the hatch angle stay constants until a house asks (decided
+  2026-12-18: no layout effect, no request).
 
 ## 0.18 Docs and examples
 

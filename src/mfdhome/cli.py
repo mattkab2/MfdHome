@@ -29,7 +29,7 @@ from mfdhome.config.load import load_scenario
 from mfdhome.config.schema import parse_duration
 from mfdhome.model.state import StateSnapshot, snapshot_from_ha_states
 from mfdhome.record import frames, write
-from mfdhome.render.page import hidden_arrows
+from mfdhome.render.page import MIN_BANNER, banner_room, hidden_arrows, strip_overlaps
 from mfdhome.render.panels import PANELS
 from mfdhome.render.raster import rasterize
 from mfdhome.server.addon import read_options, serve_args, sync_config
@@ -139,9 +139,18 @@ def cmd_check(args: argparse.Namespace) -> int:
         print(exc, file=sys.stderr)
         return 1
     print(f"config ok: {len(config.pages)} pages, {len(config.alerts.alerts)} alerts")
+    style = config.defs.style
     for page_id, page in config.pages.items():
-        for note in hidden_arrows(page, THEMES["lcd"]):
+        for note in [*hidden_arrows(page, THEMES["lcd"]), *strip_overlaps(page, style)]:
             print(f"warning: page {page_id!r}: {note}")
+    for display in config.displays.values():
+        for page_id in display.pages if display.controls else ():
+            room = banner_room(config.pages[page_id], True, display.panel is not None, style)
+            if room < MIN_BANNER:
+                print(
+                    f"warning: display {display.id!r}: the banner is {room:g} wide on page"
+                    f" {page_id!r} between its keys (at least {MIN_BANNER:g}): narrower keys"
+                )
     uses = entity_uses(config)
     placeholders = config.defs.placeholders
     for entity_id in sorted(placeholders - uses.keys()):
@@ -309,7 +318,7 @@ def cmd_render(args: argparse.Namespace) -> int:
     else:
         output = Path(args.output or f"{display.id}.png")
         svg = runtime.render(display.id, stamp_text(now, display.average))
-        background = THEMES[display.theme].background
+        background = config.theme(display.id).background
         output.write_bytes(rasterize(svg, PANELS[display.panel], background))
     print(f"wrote {output}", file=sys.stderr)
     return 0

@@ -14,6 +14,7 @@ from mfdhome.mfd import AlertState, Phase
 from mfdhome.model import AlertDef, Level, Page, Severity
 from mfdhome.model.alert import AlertTile, System
 from mfdhome.model.page import AlertPanelElement
+from mfdhome.model.style import ClearedMark, Style, TileStyle
 from mfdhome.render import render_page
 from mfdhome.render.alerts import AlertView
 from mfdhome.symbols.tile import tile_lines
@@ -67,12 +68,14 @@ PAGE = Page(
 )
 
 
-def view(dots: bool = True) -> AlertView:
-    return AlertView(ALERTS, SYSTEMS, BOARD, severity_dots=dots)
+def view() -> AlertView:
+    return AlertView(ALERTS, SYSTEMS, BOARD)
 
 
 def render(theme_name: str = "lcd", dots: bool = True) -> str:
-    return render_page(PAGE, {}, THEMES[theme_name], Target("t", 340, 500), view(dots))
+    style = Style(panel_tile=TileStyle(dots=dots))
+    target = Target("t", 340, 500)
+    return render_page(PAGE, {}, THEMES[theme_name], target, view(), style=style)
 
 
 @pytest.mark.parametrize("theme", sorted(THEMES))
@@ -122,7 +125,6 @@ def test_cleared_reads_clr_rotated_in_the_right_column() -> None:
 
 def test_dots_off() -> None:
     assert "<circle" not in render(dots=False)
-    assert {t.look.dots for t in view(False).tiles("ONE", {})} == {frozenset()}
 
 
 def test_label_lines() -> None:
@@ -140,16 +142,13 @@ def test_tiles_are_108_wide() -> None:
     assert LCD.font_size * 0.6 * 7 <= 108 - 2 * 19  # seven characters between the columns
 
 
-def test_band_and_panel_tiles_are_styled_apart(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Today both match; going back to 96-wide band tiles without dots, CLR in the
-    corner, takes one line."""
+def test_band_and_panel_tiles_are_styled_apart() -> None:
+    """96-wide band tiles without dots, CLR in the corner, leave the alerts page's alone."""
     import mfdhome.render.annunciator as annunciator
     from mfdhome.layout.anchors import Box
-    from mfdhome.symbols.tile import ClearedMark, TileStyle
 
-    narrow = TileStyle(96.0, dots=False, cleared=ClearedMark.CORNER)
-    monkeypatch.setattr(annunciator, "BAND_TILE", narrow)
-    drawn, _ = annunciator.band(Box(0, 0, 1000, 140), ("ONE",), view(), {}, LCD)
+    narrow = Style(band_tile=TileStyle(96.0, dots=False, cleared=ClearedMark.CORNER))
+    drawn, _ = annunciator.band(Box(0, 0, 1000, 140), ("ONE",), view(), {}, LCD, narrow)
     assert re.findall(r'width="(\d+)" height="48"', drawn) == ["96"] * 6  # 9 slots: all fit
     assert "<circle" not in drawn
     assert 'dominant-baseline="hanging"' in drawn and "rotate(" not in drawn  # corner CLR

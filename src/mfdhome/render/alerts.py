@@ -70,7 +70,6 @@ class AlertView:
     the zone log times are shown in (``None``: the machine's local time). ``now`` is
     the time the view is of, supplied by the caller: status rules judge age
     conditions (``older_than``) at it (``None``: they don't hold).
-    ``severity_dots`` gives tiles their severity dots (the house's ``style``).
     """
 
     alerts: tuple[AlertDef, ...] = ()
@@ -81,7 +80,6 @@ class AlertView:
     log_page: int = 0
     tz: tzinfo | None = UTC
     now: datetime | None = None
-    severity_dots: bool = True
 
     def phase(self, alert_id: str) -> Phase:
         """Current phase of an alert."""
@@ -129,9 +127,7 @@ class AlertView:
 
     def dots(self, alerts: Iterable[AlertDef], shown: Severity | None = None) -> frozenset[int]:
         """The dot slots of a tile for ``alerts``: every severity they can show
-        (0 advisory to 2 warning), or none without severity dots."""
-        if not self.severity_dots:
-            return frozenset()
+        (0 advisory to 2 warning); a tile style without dots draws none."""
         can = {s.rank for a in alerts for s in a.severities}
         return frozenset(can | {shown.rank} if shown else can)
 

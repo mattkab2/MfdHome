@@ -37,7 +37,6 @@ from mfdhome.server.runtime import HISTORY_DAYS, Runtime
 from mfdhome.server.store import BoardStore
 from mfdhome.sources.ha import HomeAssistant
 from mfdhome.sources.scenario import ScenarioSource, StateSource, Step
-from mfdhome.themes.builtin import THEMES
 
 logger = logging.getLogger(__name__)
 
@@ -198,11 +197,10 @@ def create_app(
 
     async def page(request: web.Request) -> web.Response:
         display_id = display_of(request)
-        display = runtime.config.displays[display_id]
         html = SHELL.format(
             title=escape(display_id),
             display=escape(display_id),
-            background=THEMES[display.theme].background,
+            background=runtime.config.theme(display_id).background,
             svg=runtime.render(display_id),
         )
         return web.Response(text=html, content_type="text/html")

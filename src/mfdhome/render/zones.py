@@ -14,10 +14,11 @@ from dataclasses import dataclass
 from mfdhome.layout.anchors import Box
 from mfdhome.model.page import AlertPanelElement, Element, GroupElement, Page, TileElement
 from mfdhome.model.state import StateSnapshot
+from mfdhome.model.style import DEFAULT_STYLE, Style, TileStyle
 from mfdhome.render.alerts import AlertView
 from mfdhome.render.annunciator import SystemPlacement, alert_panel_layout, band_layout
 from mfdhome.render.page import band_box, banner_area, canvas_height
-from mfdhome.symbols.tile import RING_OUTSET, SYSTEM_TILE, TileStyle, tile_box
+from mfdhome.symbols.tile import RING_OUTSET, tile_box
 from mfdhome.themes.target import Target
 
 
@@ -84,6 +85,7 @@ def touch_map(
     target: Target,
     keys: bool = False,
     stamped: bool = False,
+    style: Style = DEFAULT_STYLE,
 ) -> TouchMap:
     """Where a tap acknowledges on ``page`` as :func:`render_page` draws it for
     ``target`` (with soft ``keys``, with an "as of" stamp if ``stamped``): system
@@ -95,14 +97,17 @@ def touch_map(
     for element in _walk(page.elements):
         if isinstance(element, TileElement):
             ids = tuple(a.id for a in alerts.in_system(element.system))
-            zones.append(_tile_zone(*element.at, ids, SYSTEM_TILE))
+            zones.append(_tile_zone(*element.at, ids, element.style))
         elif isinstance(element, AlertPanelElement):
             shown.extend(element.systems)
-            zones.extend(_placed(alert_panel_layout(element, alerts, state, height - page.height)))
+            grow = height - page.height
+            zones.extend(_placed(alert_panel_layout(element, alerts, state, grow, style)))
     if height > page.height and page.annunciator:
-        placements = band_layout(band_box(page, height), page.annunciator, alerts, state)
+        box = band_box(page, height, style)
+        placements = band_layout(box, page.annunciator, alerts, state, style)
         shown.extend(p.system for p in placements)
         zones.extend(_placed(placements))
     if alerts.banner(shown) is not None:
-        zones.append(TouchZone(banner_area(page.width, height, keys, stamped), banner=True))
+        area = banner_area(page.width, height, keys, stamped, style)
+        zones.append(TouchZone(area, banner=True))
     return TouchMap(tuple(zones), page.width, height, target.width_px, target.height_px)

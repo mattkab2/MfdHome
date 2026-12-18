@@ -247,6 +247,15 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   `mfdhome.held:<name>`, read by a `HeldRef`; render stays pure. House-wide
   (defs.yaml), entity-only, on live readings; the server and `simulate`
   wake at `Runtime.next_change()`.
+- **House style** (0.17): `style:` in defs.yaml builds a `model.style.Style`
+  (tiles, gaps, keys, themes in the house's colors) passed to `render_page`,
+  `render_element` and `touch_map`, so drawing and touch zones agree;
+  system tiles carry theirs on the `TileElement`. Defaults are the old
+  constants. A system plate is a key wide; the bottom strip is the key
+  height. Roles that differ in a built-in theme stay distinct; the mirror's
+  background stays black. `check` warns about elements in the strip and a
+  banner under 200 wide. Label scales and the hatch angle stay constants
+  until asked for. Look themes up through `Config.theme(display_id)`.
 - **A binding from a condition** (0.16.2): `bind: {x: {when: [...]}}` (or
   `any`) is a `ConditionBinding`, read `on`/`off` by `EvalContext` (no data
   when every value it reads is missing); entities only, so no channel
@@ -269,8 +278,8 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   column**; system tiles have no dots. Labels are centered, **7 characters
   a line**, an alert without `each` wrapping at a space onto a second line
   (checked at load). The alert panel's, the band's and system tiles each
-  have a `TileStyle` (width, dots, CLR column or corner): they match today,
-  kept apart so the band can go back to 96-wide plain tiles in one line.
+  have a `TileStyle` (width, dots, CLR column or corner, chars), set by the
+  house's `style: tiles` (0.17).
 - **Every alert is a tile** reading its `short` label, grouped under a
   **system plate**: a
   soft-key-sized chamfered plate naming the system in the theme's plate

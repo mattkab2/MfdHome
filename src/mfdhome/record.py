@@ -23,7 +23,6 @@ from mfdhome.render.raster import encode_png, panel_image, rgb_image
 from mfdhome.server.images import stamp_text
 from mfdhome.simulate import play
 from mfdhome.sources.scenario import Scenario
-from mfdhome.themes.builtin import THEMES
 
 #: How long a frame shows, per minute of scenario time it covers, and its limits.
 PER_MINUTE = timedelta(seconds=1)
@@ -56,7 +55,7 @@ def frames(
             if svg == shown.get(display_id):
                 continue
             shown[display_id] = svg
-            background = THEMES[display.theme].background
+            background = config.theme(display_id).background
             if display.panel is None:
                 image = rgb_image(svg, background)
             else:

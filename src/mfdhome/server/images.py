@@ -38,7 +38,6 @@ from mfdhome.render.panels import PANELS, PanelProfile
 from mfdhome.render.raster import encode_png, encode_qoi, panel_image
 from mfdhome.render.zones import TouchMap
 from mfdhome.server.runtime import Runtime
-from mfdhome.themes.builtin import THEMES
 
 logger = logging.getLogger(__name__)
 
@@ -157,7 +156,7 @@ class PanelImages:
         self._touch[display_id] = self.runtime.touch_map(display_id, stamp, now=now)
         if cached is not None and cached[0] == svg:
             return cached[1]
-        image = await _rasterize(svg, display)
+        image = await _rasterize(svg, display, self.runtime.config.theme(display.id).background)
         self._image[display_id] = (svg, image)
         return image
 
@@ -196,7 +195,7 @@ class PanelImages:
             stamp = stamp_text(now, display.average)
             svg = self.runtime.render(display_id, stamp, now=now, page=page)
             touch = self.runtime.touch_map(display_id, stamp, now=now, page=page)
-            image = await _rasterize(svg, display)
+            image = await _rasterize(svg, display, self.runtime.config.theme(display.id).background)
         except Exception:
             logger.exception("could not render page %s ahead for display %s", page, display_id)
             return
@@ -250,10 +249,10 @@ class PanelImages:
             )
 
 
-async def _rasterize(svg: str, display: Display) -> Image:
-    """``svg`` as the display's panel image, rasterized in a worker thread."""
+async def _rasterize(svg: str, display: Display, background: str) -> Image:
+    """``svg`` as the display's panel image on ``background``, rasterized in a worker
+    thread."""
     assert display.panel is not None
-    background = THEMES[display.theme].background
     png, qoi = await asyncio.to_thread(_encode, svg, PANELS[display.panel], background)
     return Image(png, qoi, hashlib.sha256(png).hexdigest()[:32])
 

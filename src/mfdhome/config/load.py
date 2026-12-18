@@ -37,6 +37,8 @@ from mfdhome.model.page import Page, TextElement
 from mfdhome.model.state import EntityState
 from mfdhome.sources.fixture import load_fixture
 from mfdhome.sources.scenario import Button, Expectation, Scenario, Step
+from mfdhome.themes.builtin import THEMES
+from mfdhome.themes.theme import Theme
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +67,10 @@ class Config:
     alerts: Alerts = field(default_factory=Alerts)
     displays: Mapping[str, Display] = field(default_factory=dict)
     problem: ConfigError | None = None
+
+    def theme(self, display_id: str) -> Theme:
+        """A display's theme, in the house's colors (``style: themes``)."""
+        return self.defs.style.themes[self.displays[display_id].theme]
 
 
 def _plain(node: Any) -> Any:
@@ -168,13 +174,19 @@ def load_config(directory: str | Path) -> Config:
     if problems:
         raise ConfigError(problems)
     displays_path = directory / DISPLAYS_FILE
-    displays = load_displays(displays_path, pages.keys()) if displays_path.exists() else {}
+    themes = defs.style.themes
+    displays = load_displays(displays_path, pages.keys(), themes) if displays_path.exists() else {}
     return Config(defs, pages, alerts, displays)
 
 
-def load_displays(path: str | Path, page_ids: Collection[str] | None = None) -> dict[str, Display]:
+def load_displays(
+    path: str | Path,
+    page_ids: Collection[str] | None = None,
+    themes: Mapping[str, Theme] = THEMES,
+) -> dict[str, Display]:
     """Load a displays file; every theme and page it names must exist (with
-    ``page_ids`` ``None``, any page it names will do)."""
+    ``page_ids`` ``None``, any page it names will do). An e-paper display's
+    theme is checked in ``themes``' colors (the house's)."""
     path = Path(path)
     tree = _read(path)
     issues = Issues(path, tree)
@@ -188,7 +200,7 @@ def load_displays(path: str | Path, page_ids: Collection[str] | None = None) -> 
             for page in (d.home, d.alerts_page, *d.pages)
             if page is not None
         }
-    displays = build_displays(model, page_ids, issues)
+    displays = build_displays(model, page_ids, issues, themes)
     issues.raise_if_any()
     return displays
 

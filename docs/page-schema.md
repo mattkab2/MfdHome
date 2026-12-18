@@ -608,8 +608,8 @@ column while they fit. `at` is the box's top-left corner:
   filled, so a hollow dot above them means room to escalate. Dark, they're
   drawn in the dim color. A `+N` tile has the dots of every tile it counts,
   filled to the worst.
-  `style: {severity_dots: false}` in `defs.yaml` turns them off. System
-  tiles have none.
+  `style: {tiles: {panel: {dots: false}}}` in `defs.yaml` turns them off
+  (`band` likewise; see "Style"). System tiles have none.
 - Tiles here keep the order of `alerts.yaml`, lit or not (the band sorts
   them; see "Taller displays").
 - A group is 46 units tall plus 64 per tile. On a display taller than the
@@ -957,9 +957,11 @@ holds because of a dead sensor unless it asks about availability.
 ## Defs
 
 ```yaml
-style:                       # house-wide drawing choices
+style:                       # house-wide drawing choices; see "Style"
   junctions: none            # dot (default) | none: no dot where lines meet
-  severity_dots: false       # alert tiles' severity dots (default true)
+  tiles: {band: {width: 96, dots: false, clear: corner}}
+  keys: {width: 110}
+  themes: {lcd: {normal: "#8ec07c"}}
 
 average: {sensor.battery_soc: false}   # house-wide; see "Displays"
 
@@ -1009,8 +1011,49 @@ group with a reading of the same device that changes on nearly every poll
 entity has one limit: in `entities` or in one group.
 
 `style` holds drawing choices for the whole house, so it goes in
-`defs.yaml` only. `junctions` is about nodes (see "Nodes");
-`severity_dots` about alert tiles (see "Tiles").
+`defs.yaml` only. `junctions` is about nodes (see "Nodes"); the rest is
+under "Style".
+
+### Style
+
+Everything is optional; the values shown are the defaults.
+
+```yaml
+style:
+  tiles:
+    panel: {width: 108, dots: true, clear: column}   # alert tiles on the alerts page
+    band: {width: 108, dots: true, clear: column}    # alert tiles in the band
+    system: {width: 108, clear: column}              # system tiles (no severity dots)
+    chars: 7                 # the longest label line (a label may have two)
+    gap: [14, 16]            # between tiles: [across (the band), down]; or one number
+  keys:
+    width: 100               # each soft key, and each system plate
+    height: 40               # the bottom strip: keys and banner
+  themes:                    # a built-in theme's colors, by role; others keep the theme's
+    lcd: {normal: "#8ec07c", caution: "#fabd2f", warning: "#fb4934",
+          active: "#83a598", unavailable: "#928374", background: "#1d2021"}
+```
+
+- **Tiles:** `dots` are the severity dots down the left; `clear` puts a
+  cleared tile's CLR in a `column` down the right or the top-right
+  `corner`. A tile must be wide enough for `chars` characters between
+  its side columns (108 for 7 with dots and a CLR column, about 76
+  without either); every alert's labels must fit (`check` names the ones
+  that don't). Tiles stay at least 10 apart, so e-paper attention rings
+  never touch. The alert panel's columns follow the panel tile's width.
+  Tiles are 48 tall.
+- **Keys:** a system plate is a key wide (at least 80, so the labels fit;
+  at most what fits beside the band's first tile and within an alert
+  panel's column) and 40 tall. The strip is at least 24 tall. A page
+  keeps its bottom `height` clear: `check` warns about an element there,
+  and about a display whose banner is under 200 wide between its keys.
+  An e-paper panel's own config places its keys in pixels
+  (`examples/esphome/mfd-panel.yaml`: `KEY_X`, the touch rows): change
+  them with `keys`.
+- **Themes:** `lcd`, `mirror`, `eink_mono`, `eink_gray`, `eink_color`.
+  Roles that differ in the theme must stay different (status never reads
+  as another status); the mirror's background stays black; an e-paper
+  display's panel must show every color its theme draws.
 
 `bridge_zero` is for integrations that poll faster than a device refreshes
 its counters (a switch port's rate reading 0 on every other poll, so the
