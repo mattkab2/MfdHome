@@ -54,6 +54,9 @@ def _refs(config: Config) -> Iterator[tuple[EntityRef, str]]:
     for name, expr in config.defs.conditions.items():
         for ref in _in_expr(expr):
             yield ref, f"defs:conditions.{name}"
+    for name, held in config.defs.held.items():
+        for ref in _in_expr(held.when):
+            yield ref, f"defs:conditions.{name}"
 
 
 def entity_uses(config: Config) -> dict[str, list[str]]:

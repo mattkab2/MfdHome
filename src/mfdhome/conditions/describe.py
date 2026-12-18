@@ -5,7 +5,16 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import timedelta
 
-from mfdhome.conditions.model import AllOf, AnyOf, Condition, Op, Operand, RefOperand, ValueRef
+from mfdhome.conditions.model import (
+    AllOf,
+    AnyOf,
+    Condition,
+    HeldRef,
+    Op,
+    Operand,
+    RefOperand,
+    ValueRef,
+)
 from mfdhome.model.binding import EntityRef
 
 _SYMBOLS = {Op.EQ: "=", Op.NE: "≠", Op.LT: "<", Op.LE: "≤", Op.GT: ">", Op.GE: "≥"}
@@ -25,6 +34,8 @@ def _number(value: float) -> str:
 
 
 def _ref(ref: ValueRef, names: Mapping[str, str]) -> str:
+    if isinstance(ref, HeldRef):
+        return ref.name
     if not isinstance(ref, EntityRef):
         return ref.channel
     text = names.get(ref.entity_id, ref.entity_id)
@@ -59,6 +70,8 @@ def condition(cond: Condition, names: Mapping[str, str] | None = None) -> str:
 
     ``names`` replaces entity ids (``<entity>`` for an instance's own)."""
     names = names or {}
+    if isinstance(cond.ref, HeldRef):
+        return f"{cond.ref.name} (held)"
     subject = _ref(cond.ref, names)
     match cond.op:
         case Op.IN | Op.NOT_IN:

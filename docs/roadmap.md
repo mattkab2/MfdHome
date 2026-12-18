@@ -27,7 +27,7 @@ history for it.
 | 0.13 | House feedback | Junction dots off (`style: {junctions: none}`), with clean joins where cased lines meet; flow arrows off or placed per line (`flow: {arrow: ...}`); advisories escalate (an advisory level, `escalate` on an advisory); alert tiles show severity dots and a CLR column (108 x 48, 7 characters a line) |
 | 0.14 | Simulation and demo | 0.14.0: per-instance severity and hold; placeholders (`defs.yaml`); `mfdhome alerts`. Then `mfdhome simulate` (scripted timelines through the alert engine, with expectations); a demo house with a control page, and `mfdhome record` |
 | 0.15 | Customization | User-defined glyphs; `mirror` on every asymmetric symbol; per-element port offsets |
-| 0.16 | Simpler config | A pass over every config file so a dedicated person can write one by hand |
+| 0.16 | Simpler config | A pass over every config file so a dedicated person can write one by hand. 0.16.1: held conditions (`for:` on a named condition) |
 | 0.17 | Style | Layout sizes and theme colors from the config, in the simplified format |
 | 0.18 | Docs and examples | Every doc and example tightened: shorter, one way to say each thing |
 | 1.0 | Release | Friends install it |

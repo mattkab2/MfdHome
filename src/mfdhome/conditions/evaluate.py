@@ -10,6 +10,7 @@ from mfdhome.conditions.model import (
     AnyOf,
     ChannelRef,
     Condition,
+    HeldRef,
     Op,
     Operand,
     RefOperand,
@@ -17,8 +18,12 @@ from mfdhome.conditions.model import (
     ValueRef,
 )
 from mfdhome.conditions.values import MISSING, Value, as_number, read
-from mfdhome.model.binding import Binding, ElementRef, Status
+from mfdhome.model.binding import Binding, ElementRef, EntityRef, Status
 from mfdhome.model.state import StateSnapshot
+
+#: State key prefix for held conditions' values (``mfdhome.conditions.hold``): never
+#: a Home Assistant entity id.
+HELD_PREFIX = "mfdhome.held:"
 
 #: Rule levels in increasing precedence.
 SEVERITY_ORDER = (Status.NORMAL, Status.CAUTION, Status.WARNING)
@@ -52,6 +57,8 @@ class EvalContext:
             if isinstance(bound, ElementRef):
                 return self.elements.get(bound.element_id, {}).get(bound.channel, MISSING)
             return read(bound, self.state)
+        if isinstance(ref, HeldRef):
+            return read(EntityRef(HELD_PREFIX + ref.name), self.state)
         return read(ref, self.state)
 
     def has(self, channel: str) -> bool:

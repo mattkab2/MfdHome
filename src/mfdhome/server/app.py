@@ -328,16 +328,22 @@ async def refresh_loop(
     tick: float = 30.0,
     settle: float = 0.2,
     connected: Callable[[], bool] = lambda: True,
+    speed: float = 1.0,
 ) -> None:
-    """Feed the runtime and push frames after HA changes and every ``tick`` seconds.
+    """Feed the runtime and push frames after HA changes, every ``tick`` seconds, and
+    when a held condition is due to change.
 
     Changes are coalesced over ``settle`` seconds. The periodic tick catches
     entities going stale, which produces no event. ``connected`` reports
     whether Home Assistant is reachable (alerts are frozen while it isn't).
+    ``speed`` is the clock's pace (a scenario's), for the wait until a held change.
     """
     while True:
+        wait = tick
+        if (due := hub.runtime.next_change()) is not None:
+            wait = min(tick, max(0.0, (due - hub.clock()).total_seconds() / speed))
         try:
-            await asyncio.wait_for(changed.wait(), tick)
+            await asyncio.wait_for(changed.wait(), wait)
             await asyncio.sleep(settle)
         except TimeoutError:
             pass
@@ -508,6 +514,7 @@ async def serve(
                     tick=30.0 / speed,
                     settle=0.2 / speed,
                     connected=lambda: states.connected,
+                    speed=speed,
                 ),
                 watch_config(
                     app["hub"], Path(config_dir), changed, pull=pull, pull_every=pull_every

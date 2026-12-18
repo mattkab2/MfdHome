@@ -162,6 +162,10 @@ def play(
             upcoming.append(until)
         elif until is None and at >= last and (settles := _settles(runtime, alerts, now, ambient)):
             upcoming.append(settles - start - advanced)
+        if (due := runtime.next_change()) is not None:  # a held condition changes
+            due_at = due - start - advanced
+            if due_at > at and (until is None or due_at <= until):
+                upcoming.append(due_at)
         if not upcoming:
             return
         at = min(min(upcoming), at + tick)

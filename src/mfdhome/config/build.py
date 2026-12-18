@@ -9,11 +9,13 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from mfdhome.conditions.hold import Held
 from mfdhome.conditions.model import (
     TRUE,
     AnyOf,
     ChannelRef,
     Condition,
+    HeldRef,
     Op,
     RefOperand,
     Rule,
@@ -38,6 +40,7 @@ from mfdhome.config.schema import (
     InstanceModel,
     LineModel,
     LogModel,
+    NamedConditionModel,
     NameModel,
     NodeModel,
     PageModel,
@@ -126,6 +129,7 @@ class Defs:
     style: Style = field(default_factory=Style)
     placeholders: frozenset[str] = frozenset()  # used before Home Assistant has them
     glyphs: Mapping[str, Glyph] = field(default_factory=dict)
+    held: Mapping[str, Held] = field(default_factory=dict)  # conditions with 'for'
 
     def merge(self, other: Defs) -> tuple[Defs, list[str]]:
         """Combine two sets of defs; returns the result and any duplicated names."""
@@ -145,6 +149,7 @@ class Defs:
             style=self.style,
             placeholders=self.placeholders,
             glyphs=self.glyphs,
+            held=self.held,
         )
         return merged, dupes
 
@@ -205,7 +210,7 @@ class _Exprs:
 
     def __init__(
         self,
-        named: Mapping[str, ExprModel],
+        named: Mapping[str, NamedConditionModel],
         resolved: Mapping[str, AnyOf],
         issues: Issues,
         prefix: Loc = (),
@@ -215,6 +220,7 @@ class _Exprs:
         self.issues = issues
         self.prefix = prefix
         self.resolving: list[str] = []
+        self.held: dict[str, Held] = {}  # named conditions with 'for'
 
     def use(self, name: str, loc: Loc, bound: Bound = None) -> AnyOf:
         expr = self._resolve(name, loc)
@@ -236,8 +242,16 @@ class _Exprs:
             self.issues.add(loc, f"condition cycle: {chain}")
             return AnyOf()
         self.resolving.append(name)
-        expr = self.expr(self.named[name], (*self.prefix, "conditions", name))
+        model, where = self.named[name], (*self.prefix, "conditions", name)
+        expr = self.expr(model, where)
         self.resolving.pop()
+        if model.hold is not None:
+            if any(_channels(expr)):
+                self.issues.add(where, "a held condition is judged house-wide: use 'entity'")
+            hold = model.hold
+            on, off = (hold, hold) if isinstance(hold, timedelta) else (hold.on, hold.off)
+            self.held[name] = Held(expr, on, off)
+            expr = AnyOf.single(Condition(HeldRef(name), Op.EQ, "on"))
         self.resolved[name] = expr
         return expr
 
@@ -339,6 +353,7 @@ def build_defs(
         Style(style.junctions == "dot", style.severity_dots),
         frozenset(model.placeholders or ()),
         _glyphs(model.glyphs or {}, issues, (*prefix, "glyphs")),
+        {**base.held, **exprs.held},
     )
 
 
@@ -842,6 +857,10 @@ def build_page(
         for key in house_wide:
             if getattr(model.defs, key) is not None:
                 issues.add(("defs", key), f"{key} is house-wide: set it in defs.yaml")
+        for name, condition in model.defs.conditions.items():
+            if condition.hold is not None:
+                where = ("defs", "conditions", name, "for")
+                issues.add(where, "a held condition is house-wide: define it in defs.yaml")
         local = build_defs(model.defs, issues, base=shared)
         defs, dupes = shared.merge(local)
         for dupe in dupes:
