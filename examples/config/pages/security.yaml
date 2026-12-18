@@ -4,14 +4,10 @@
 # window open while the system is armed is a caution. Generic entity ids; a
 # real floorplan belongs in the private config repo only. Keep the bottom 40
 # units clear for the banner and keys.
-page: security
-title: Security
-canvas: {width: 1000, height: 600}
+title: SECURITY
 annunciator: [SEC, FIRE, GAS]   # the band on taller displays, most relevant first
 
 elements:
-  - {id: title, type: text, at: [80, 40], text: SECURITY}
-
   - id: panel
     type: alarm_panel
     at: [880, 110]

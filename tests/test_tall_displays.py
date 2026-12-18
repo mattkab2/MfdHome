@@ -155,7 +155,7 @@ class TestBand:
         (tmp_path / "pages").mkdir()
         (tmp_path / "alerts.yaml").write_text("systems: {GRID: {label: GRID}}\n")
         (tmp_path / "pages" / "p.yaml").write_text(
-            "page: p\ntitle: P\ncanvas: {width: 1000, height: 600}\nannunciator: [GRID, FOO]\n"
+            "title: P\ncanvas: {width: 1000, height: 600}\nannunciator: [GRID, FOO]\n"
         )
         with pytest.raises(ConfigError, match=r"annunciator\[1\]: unknown system 'FOO'"):
             load_config(tmp_path)

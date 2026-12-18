@@ -535,20 +535,20 @@ def _draw_sensor(inp: SymbolInput, theme: Theme) -> str:
     return sensor(*inp.at, code, tripped, inp.status, theme)
 
 
-def _gauge_params(raw: Mapping[str, object], default: str = "number") -> Mapping[str, object]:
-    _check_known(raw, {"format", "unit"})
-    fmt, unit = raw.get("format", default), raw.get("unit")
+def _gauge_params(raw: Mapping[str, object], default: str = "auto") -> Mapping[str, object]:
+    if "unit" in raw:
+        raise ValueError("'unit' goes on the binding: bind: {value: {entity: ..., unit: kPa}}")
+    _check_known(raw, {"format"})
+    fmt = raw.get("format", default)
     if not isinstance(fmt, str) or not is_valid_format(fmt):
         raise ValueError(f"unknown format {fmt!r}; use a named format or a format string")
-    if unit is not None and not isinstance(unit, str):
-        raise ValueError("'unit' must be text")
-    return {"format": fmt, "unit": unit}
+    return {"format": fmt}
 
 
 def _draw_gauge(inp: SymbolInput, theme: Theme) -> str:
-    fmt, unit = inp.params["format"], inp.params["unit"]
-    assert isinstance(fmt, str) and (unit is None or isinstance(unit, str))
-    return gauge(*inp.at, format_value(inp.values["value"], fmt, unit), inp.status, theme)
+    fmt = inp.params["format"]
+    assert isinstance(fmt, str)
+    return gauge(*inp.at, format_value(inp.values["value"], fmt), inp.status, theme)
 
 
 #: A radon reading's default format: Home Assistant reports Bq/m³; bind it with
@@ -561,9 +561,9 @@ def _radon_params(raw: Mapping[str, object]) -> Mapping[str, object]:
 
 
 def _draw_radon(inp: SymbolInput, theme: Theme) -> str:
-    fmt, unit = inp.params["format"], inp.params["unit"]
-    assert isinstance(fmt, str) and (unit is None or isinstance(unit, str))
-    return radon(*inp.at, format_value(inp.values["value"], fmt, unit), inp.status, theme)
+    fmt = inp.params["format"]
+    assert isinstance(fmt, str)
+    return radon(*inp.at, format_value(inp.values["value"], fmt), inp.status, theme)
 
 
 def _fitting_spec(

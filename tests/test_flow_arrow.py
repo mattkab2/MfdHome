@@ -161,7 +161,6 @@ def test_condition_flow_config(tmp_path: Path) -> None:
     page = tmp_path / "p.yaml"
     body = textwrap.dedent(
         """\
-        page: p
         title: P
         canvas: {width: 100, height: 100}
         elements:
@@ -219,7 +218,6 @@ class TestGate:
         page = tmp_path / "p.yaml"
         body = textwrap.dedent(
             """\
-            page: p
             title: P
             canvas: {width: 100, height: 100}
             elements:
@@ -319,7 +317,6 @@ class TestTwoWay:
         page = tmp_path / "p.yaml"
         body = textwrap.dedent(
             """\
-            page: p
             title: P
             canvas: {width: 100, height: 100}
             elements:
@@ -349,7 +346,6 @@ class TestTwoWay:
         page = tmp_path / "p.yaml"
         body = textwrap.dedent(
             """\
-            page: p
             title: P
             canvas: {width: 100, height: 100}
             elements:
@@ -427,7 +423,6 @@ def test_yaml_arrow_forms(tmp_path: Path) -> None:
     path.write_text(
         textwrap.dedent(
             """\
-            page: p
             title: P
             canvas: {width: 400, height: 200}
             elements:

@@ -43,7 +43,7 @@ status: {rules: [{level: caution, when: [{use: grid_lost}]}]}
 status: {caution: [grid_lost]}
 ```
 
-## Pages
+## Pages: done
 
 | # | Today | Proposal | Uses | Break |
 |---|---|---|---|---|

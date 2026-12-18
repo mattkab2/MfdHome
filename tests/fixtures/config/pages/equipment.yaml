@@ -1,19 +1,15 @@
 # House equipment: a standby generator, an EV charger, a furnace's humidifier
 # and appliances, wired through their named ports. Not shown on any display;
 # rendered by the tests.
-page: equipment
-title: Equipment
-canvas: {width: 1000, height: 600}
+title: EQUIPMENT
 
 elements:
-  - {id: title, type: text, at: [80, 40], text: EQUIPMENT}
-
   - id: generator
     type: generator
     at: [120, 180]
     name: GEN
     bind: {state: sensor.generator_status, power: sensor.generator_power, fuel: sensor.generator_fuel}
-    readouts: [{value: power, format: power}, {value: fuel, format: "{:.0f}%", anchor: bottom}]
+    readouts: [power, {value: fuel, format: "{:.0f}%", anchor: bottom}]
 
   - {id: gen_feed, type: line, from: generator.out, to: [300, 180],
      bind: {rate: sensor.generator_power}, flow: {threshold: 10}}
@@ -26,7 +22,7 @@ elements:
     at: [460, 180]
     name: {text: EV, anchor: left}
     bind: {state: sensor.ev_charger_status, power: sensor.ev_power}
-    readouts: [{value: power, format: power}]
+    readouts: [power]
 
   - id: ev_idle
     type: ev_charger
@@ -61,14 +57,14 @@ elements:
     at: [120, 420]
     params: {code: WSH}
     bind: {state: sensor.washer_status, power: sensor.washer_power}
-    readouts: [{value: power, format: power}]
+    readouts: [power]
 
   - id: dryer
     type: appliance
     at: [260, 420]
     params: {code: DRY, threshold: 10}
     bind: {state: sensor.dryer_power, power: sensor.dryer_power}
-    readouts: [{value: power, format: power}]
+    readouts: [power]
 
   - id: dishwasher
     type: appliance

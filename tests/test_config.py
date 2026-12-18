@@ -23,7 +23,6 @@ from mfdhome.render.status import element_status
 from tests.support import ha_state
 
 HEADER = """\
-page: test
 title: Test
 canvas: {width: 100, height: 100}
 """
@@ -71,11 +70,11 @@ class TestValidPages:
             ((0, 0), (10, 0)),
             bind={"rate": EntityRef("sensor.grid_power")},
             name=Name("GRID"),
-            readouts=(Readout("rate", "power", None, True),),
+            readouts=(Readout("rate", "power", True),),
             flow=FlowSpec("rate", 0.0),  # 'flow: true': any nonzero rate
         )
         assert text == TextElement("label", (5, 5), "Hi", "start")
-        assert (page.id, page.width, page.height) == ("test", 100, 100)
+        assert (page.id, page.width, page.height) == ("page", 100, 100)
 
     def test_symbol_with_anchors_params_and_attribute(self, tmp_path: Path) -> None:
         path = page_file(
@@ -88,7 +87,7 @@ class TestValidPages:
               bind:
                 state: {entity: sensor.panel, attribute: main}
               params: {closed: [engaged]}
-              name: {text: MAIN, anchor: center-left, offset: [-2, 0]}
+              name: {text: MAIN, anchor: left, offset: [-2, 0]}
             """,
         )
         [br] = load_page(path).elements
@@ -185,7 +184,6 @@ class TestValidPages:
             write(
                 tmp_path,
                 f"""\
-                page: {name}
                 title: {name}
                 canvas: {{width: 10, height: 10}}
                 elements:
@@ -221,7 +219,10 @@ class TestErrors:
               colour: red
             """,
         )
-        assert errors(path) == ["9: elements[0].colour: unknown key 'colour'"]
+        assert errors(path) == [
+            "8: elements[0].colour: unknown key 'colour'; expected: id, type, bind, name, "
+            "status, readouts, from, to, via, flow, draw, tag"
+        ]
 
     def test_unknown_and_missing_channels(self, tmp_path: Path) -> None:
         path = page_file(
@@ -235,14 +236,14 @@ class TestErrors:
             """,
         )
         assert errors(path) == [
-            "9: elements[0].bind.voltage: unknown breaker channel 'voltage'; expected: state",
-            "8: elements[0].bind: required channel 'state' is not bound",
+            "8: elements[0].bind.voltage: unknown breaker channel 'voltage'; expected: state",
+            "7: elements[0].bind: required channel 'state' is not bound",
         ]
 
     def test_unknown_type(self, tmp_path: Path) -> None:
         path = page_file(tmp_path, "- {id: t, type: teapot, at: [0, 0]}\n")
         [msg] = errors(path)
-        assert msg == "5: elements[0].type: unknown type 'teapot'; not a built-in type or a glyph"
+        assert msg == "4: elements[0].type: unknown type 'teapot'; not a built-in type or a glyph"
 
     def test_reference_errors(self, tmp_path: Path) -> None:
         path = page_file(
@@ -368,13 +369,13 @@ class TestErrors:
             """,
         )
         msgs = errors(path)
-        assert "6: elements[1].id: duplicate element id 'a'" in msgs
-        assert "7: elements[2].text: required, but missing" in msgs
+        assert "5: elements[1].id: duplicate element id 'a'" in msgs
+        assert "6: elements[2].text: required, but missing" in msgs
 
     def test_yaml_syntax_and_duplicate_keys(self, tmp_path: Path) -> None:
-        assert errors(write(tmp_path, HEADER + "elements: [\n"))[0].startswith("5:")
+        assert errors(write(tmp_path, HEADER + "elements: [\n"))[0].startswith("4:")
         dupes = write(tmp_path, HEADER + "title: Again\n", "dupes.yaml")
-        assert errors(dupes)[0].startswith("4:")
+        assert errors(dupes)[0].startswith("3:")
 
     def test_page_defs_cannot_redefine_shared(self, tmp_path: Path) -> None:
         shared = write(tmp_path, "thresholds: {soc: {caution_low: 20}}\n", "defs.yaml")
@@ -394,17 +395,15 @@ class TestErrors:
         )
 
     def test_load_config_collects_across_files(self, tmp_path: Path) -> None:
-        write(tmp_path, HEADER, "pages/one.yaml")
-        write(tmp_path, HEADER, "pages/two.yaml")
+        write(tmp_path, HEADER + "page: one\n", "pages/one.yaml")
         write(tmp_path, HEADER + "bogus: 1\n", "pages/three.yaml")
         with pytest.raises(ConfigError) as info:
             load_config(tmp_path)
         messages = [i.message for i in info.value.issues]
         assert (
-            "unknown key 'bogus'; expected: page, title, canvas, annunciator, defs, elements"
-            in messages
+            "unknown key 'bogus'; expected: title, canvas, annunciator, defs, elements" in messages
         )
-        assert any(m.startswith("duplicate page id 'test'") for m in messages)
+        assert "the page id is the file name: drop 'page:'" in messages
 
     def test_named_condition_channels_checked_at_use_site(self, tmp_path: Path) -> None:
         path = page_file(

@@ -6,9 +6,7 @@
 # are two-way: download above (or right of) the line, upload below. Generic entity
 # ids only (see docs/entities.md). Keep the bottom 40 units clear for the
 # banner and keys.
-page: network
-title: Network
-canvas: {width: 1000, height: 600}
+title: NETWORK
 annunciator: [NET]   # the band on taller displays, most relevant first
 
 defs:
@@ -21,8 +19,6 @@ defs:
       default: caution
 
 elements:
-  - {id: title, type: text, at: [80, 40], text: NETWORK}
-
   # --- internet and gateway ---------------------------------------------------------
   - id: wan
     type: line
@@ -37,8 +33,8 @@ elements:
     status: {from: state, map: {"on": normal}, default: warning}
     flow: {threshold: 1}
     readouts:
-      - {value: rate, format: data_rate, along: 0.45}
-      - {value: rate_back, format: data_rate, along: 0.45}
+      - {value: rate, along: 0.45}
+      - {value: rate_back, along: 0.45}
 
   - id: gateway
     type: router
@@ -72,8 +68,8 @@ elements:
       caution: [{entity: sensor.core_switch_port_1_link_speed, lt: 1000}]    # a gigabit link that came up slow: usually a bad cable
     flow: {threshold: 1}
     readouts:
-      - {value: rate, format: data_rate, along: 0.77}
-      - {value: rate_back, format: data_rate, along: 0.77}
+      - {value: rate, along: 0.77}
+      - {value: rate_back, along: 0.77}
 
   - id: core_switch
     type: network_switch
@@ -172,8 +168,8 @@ elements:
       caution: [{entity: sensor.shop_switch_port_9_link_speed, lt: 10000}]
     flow: {threshold: 1}
     readouts:
-      - {value: rate, format: data_rate, along: 0.77}
-      - {value: rate_back, format: data_rate, along: 0.77}
+      - {value: rate, along: 0.77}
+      - {value: rate_back, along: 0.77}
 
   - id: shop_switch
     type: network_switch

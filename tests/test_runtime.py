@@ -137,7 +137,7 @@ class TestTiming:
         assert load_defs(defs).averaging.entities == {"sensor.soc": False, "sensor.tpl": True}
         page = tmp_path / "p.yaml"
         page.write_text(
-            "page: p\ntitle: P\ncanvas: {width: 1, height: 1}\n"
+            "title: P\ncanvas: {width: 1, height: 1}\n"
             "defs: {averaging: {entities: {sensor.soc: false}}}\n"
         )
         with pytest.raises(ConfigError, match=r"averaging is house-wide: set it in defs\.yaml"):

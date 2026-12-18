@@ -39,3 +39,48 @@ status:
 Two rules at the same level become one `{any: [...]}`, each old `when`
 list an `all:` item in it. A `level: normal` rule never changed anything:
 drop it.
+
+### Pages
+
+```yaml
+# before: pages/electrical.yaml
+page: electrical
+title: Electrical
+canvas: {width: 1000, height: 600}
+elements:
+  - {id: title, type: text, at: [80, 40], text: ELEC}
+  - id: array
+    type: group
+    layout: {grid: {columns: 6, gap: 8, padding: 10}}
+    ...
+# after
+title: ELEC
+elements:
+  - id: array
+    type: group
+    grid: {columns: 6, gap: 8}
+    padding: 10
+    ...
+```
+
+- The page id is the file name: drop `page:` (rename the file if they differ).
+- The page draws its `title` at (80, 40): put the title element's text in
+  `title:` and drop the element.
+- Drop `canvas` if it is 1000 × 600.
+- A group's `padding` default is 12: drop it if it was 12.
+
+### Removed keys
+
+| Before | After |
+|---|---|
+| `type: tile_grid` with `columns`, `gap`, `tiles` | a group with `frame: none`, `padding: 0`, `grid: {columns, gap}`, `item_defaults: {type: tile}` and `items: [{system: GRID}, ...]` |
+| a line's `elbow` or `route: straight` | `via` bends |
+| a readout's `unit`, a gauge's or radon's `unit` param | `unit` on the binding: `bind: {value: {entity: ..., unit: kPa}}` |
+| `top-center`, `bottom-center`, `center-left`, `center-right`, `middle` (anchors and ports) | `top`, `bottom`, `left`, `right`, `center` |
+
+### Optional: readouts
+
+Not required, but shorter: `format: power`, `data_rate` or `percent` can
+usually go (the default `auto` picks it from the unit), as can `abs: true`
+on a line, and `{value: rate}` alone is `rate`. A readout of a data rate with
+no unit needs `format: data_rate` still (it assumes Mbit/s).

@@ -14,6 +14,21 @@
   [...]}` and `warning: [...]` (a list that must all hold, or `{any: [...]}`)
   replace `rules: [{level: caution, when: [...]}]`; a `normal` rule never
   changed anything. `rules:` is a load error naming the new form.
+- **Config break: pages.** The page id is the file name (`page:` is a load
+  error); the page draws its `title` top left, so the `title` text element
+  goes (an element with id `title` is a load error) and the status and log
+  titles move 10 units down; `canvas` defaults to 1000 × 600. A group's
+  `layout: {grid: {...}}` is `grid: {columns, gap}` with `padding` beside it.
+- **Config break: removed.** `tile_grid` (a frameless group of tiles says the
+  same), a line's `route` and `elbow` (give `via`), a readout's `unit` and a
+  gauge's or radon's `unit` param (a binding's `unit` does it), and the long
+  anchor and port names (`top-center` is `top`, `center-left` is `left`,
+  `middle` is `center`). Each is a load error naming what replaces it.
+- **Readout defaults:** `readouts: [rate]` is `{value: rate}`; `format`
+  defaults to `auto` (`power` for W or kW, `data_rate` for a data rate,
+  `percent` for %, otherwise `number`; gauges too), and line readouts show
+  the magnitude (`abs: false` keeps the sign). `readouts: [{value: rate,
+  format: power, abs: true}]` is now `readouts: [rate]`.
 
 ## 0.15.0
 

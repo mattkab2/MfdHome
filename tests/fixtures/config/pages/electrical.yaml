@@ -2,14 +2,10 @@
 # main breaker and a grid-isolating transfer switch (ATS). Solar, battery and
 # the load panel share the backup bus on the house side of the ATS, so they
 # keep running when the ATS opens (islanded). Generic entity ids only.
-page: electrical
-title: Electrical
-canvas: {width: 1000, height: 600}
+title: ELEC
 annunciator: [GRID, BATT]
 
 elements:
-  - {id: title, type: text, at: [80, 40], text: ELEC}
-
   # --- utility side --------------------------------------------------------
   # Grid power: positive = import (grid -> house), negative = export.
   - id: grid
@@ -20,7 +16,7 @@ elements:
     flow: {threshold: 10}             # W: ignore sensor noise near zero
     status: {systems: [GRID]}       # hatched red while the grid is lost
     name: {text: GRID, along: 0, anchor: left}
-    readouts: [{value: rate, format: power, abs: true}]
+    readouts: [rate]
 
   - id: main_breaker
     type: breaker
@@ -64,7 +60,7 @@ elements:
   - id: array
     type: group
     at: [300, 40]
-    layout: {grid: {columns: 6, gap: 8}}
+    grid: {columns: 6, gap: 8}
     name: {text: SOLAR, anchor: left}
     channels:
       power: {sum: power}
@@ -89,7 +85,7 @@ elements:
     to: bus
     bind: {rate: array.power}
     flow: {threshold: 10}             # W: ignore sensor noise near zero
-    readouts: [{value: rate, format: power, abs: true, along: 0.6}]
+    readouts: [{value: rate, along: 0.6}]
 
   - id: battery
     type: battery
@@ -100,8 +96,8 @@ elements:
       power: sensor.battery_power
     status: {thresholds: battery_soc}
     readouts:
-      - {value: level, format: percent}
-      - {value: power, format: power}
+      - level
+      - power
 
   # Battery power: positive = charging (bus -> battery), negative = discharging.
   - id: battery_feed
@@ -111,7 +107,7 @@ elements:
     bind: {rate: sensor.battery_power}
     status: {alerts: [battery_low, battery_critical]}
     flow: {threshold: 10}             # W: ignore sensor noise near zero
-    readouts: [{value: rate, format: power, abs: true}]
+    readouts: [rate]
 
   - id: loads
     type: load_panel
@@ -125,4 +121,4 @@ elements:
     to: loads.top
     bind: {rate: sensor.load_power}
     flow: {threshold: 10}             # W: ignore sensor noise near zero
-    readouts: [{value: rate, format: power, abs: true}]
+    readouts: [rate]

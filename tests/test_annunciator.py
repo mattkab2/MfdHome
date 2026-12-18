@@ -103,7 +103,7 @@ def test_panel_grows_on_a_taller_display() -> None:
 
 
 def test_panel_is_built_with_every_system_by_default() -> None:
-    [_, element] = config_page("alerts").elements
+    [element] = config_page("alerts").elements
     assert isinstance(element, AlertPanelElement)
     assert element.systems == tuple(CONFIG.alerts.systems)
 

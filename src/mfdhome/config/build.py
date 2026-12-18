@@ -52,14 +52,13 @@ from mfdhome.config.schema import (
     TermModel,
     TextModel,
     ThresholdsModel,
-    TileGridModel,
     TileModel,
     WallModel,
 )
-from mfdhome.layout.anchors import Anchor, anchor_names, parse_anchor
+from mfdhome.layout.anchors import OLD_NAMES, Anchor, anchor_names, parse_anchor
 from mfdhome.layout.grid import grid_centers
 from mfdhome.layout.path import Point
-from mfdhome.layout.route import Elbow, Port, route
+from mfdhome.layout.route import Port, route
 from mfdhome.mfd.display import Display
 from mfdhome.model.alert import AlertDef, AlertTile, Level, LoggedEntity, Severity, System
 from mfdhome.model.binding import ElementRef, EntityRef, Statistic, Status
@@ -345,7 +344,7 @@ def build_defs(
 
 #: Element types that aren't symbols, so a glyph can't take their names.
 BUILTIN_TYPES = (
-    *("line", "text", "tile", "tile_grid", "node", "group", "enclosure"),
+    *("line", "text", "tile", "node", "group", "enclosure"),
     *("alert_log", "alert_panel", "room", "wall"),
 )
 
@@ -444,8 +443,9 @@ def _anchor(name: str | None, loc: Loc, issues: Issues) -> Anchor | None:
         return None
     try:
         return parse_anchor(name)
-    except ValueError:
-        issues.add(loc, unknown("anchor", name, anchor_names()))
+    except ValueError as exc:
+        old = name.strip().lower() in OLD_NAMES
+        issues.add(loc, str(exc) if old else unknown("anchor", name, anchor_names()))
         return None
 
 
@@ -461,8 +461,6 @@ class _PendingLine:
     via: tuple[Point, ...]
     end: Endpoint
     loc: Loc
-    straight: bool = False
-    elbow: Elbow | None = None
 
 
 class _ElementBuilder:
@@ -589,7 +587,15 @@ class _ElementBuilder:
                 )
             anchor = _anchor(r.anchor, (*item, "anchor"), self.issues)
             out.append(
-                Readout(r.value, r.format, r.unit, r.abs, anchor, r.along, r.offset, r.with_flow)
+                Readout(
+                    r.value,
+                    r.format,
+                    flow is not None if r.abs is None else r.abs,
+                    anchor,
+                    r.along,
+                    r.offset,
+                    r.with_flow,
+                )
             )
         return tuple(out)
 
@@ -641,9 +647,6 @@ class _ElementBuilder:
             except ValueError as exc:
                 self.issues.add((*loc, name), str(exc))
                 continue
-            if key in offsets:
-                self.issues.add((*loc, name), f"port {key!r} is given twice")
-                continue
             offsets[key] = port.offset
             given.append(name)
         placed = replace(element, ports=offsets)
@@ -677,17 +680,7 @@ class _ElementBuilder:
             )
             arrow, along = f.arrow is not None, f.arrow.along if f.arrow else None
             flow = FlowSpec(f.from_, f.threshold, when, f.reverse, back, gate, arrow, along)
-        self.pending.append(
-            _PendingLine(
-                model.id,
-                model.from_,
-                tuple(model.via),
-                model.to,
-                loc,
-                straight=model.route == "straight",
-                elbow=Elbow(model.elbow) if model.elbow else None,
-            )
-        )
+        self.pending.append(_PendingLine(model.id, model.from_, tuple(model.via), model.to, loc))
         return LineElement(
             id=model.id,
             bind=bound,
@@ -700,15 +693,6 @@ class _ElementBuilder:
             draw=LineDraw(model.draw),
             tag=None if model.tag is None else LineTag(model.tag.text, model.tag.along),
         )
-
-    def tile_grid(self, model: TileGridModel, loc: Loc) -> list[Element]:
-        """Shorthand for a frameless, unpadded group of tiles."""
-        tiles: list[Element] = []
-        for i, system in enumerate(model.tiles):
-            self.system(system, (*loc, "tiles", i))
-            tiles.append(TileElement(system, (0.0, 0.0), system))
-        layout = GridLayout(model.columns, model.gap, padding=0.0)
-        return [_arrange(model.id, model.at, layout, tiles, frame=Frame.NONE)]
 
     def group(self, model: GroupModel, loc: Loc) -> GroupElement | None:
         items: list[Element] = []
@@ -742,9 +726,7 @@ class _ElementBuilder:
             return None
         derived = self.derived(model, items, (*loc, "channels"))
         bound = dict.fromkeys(derived)
-        layout = GridLayout(
-            model.layout.grid.columns, model.layout.grid.gap, model.layout.grid.padding
-        )
+        layout = GridLayout(model.grid.columns, model.grid.gap, model.padding)
         group = _arrange(model.id, model.at, layout, items, frame=Frame(model.frame))
         group = replace(
             group,
@@ -781,7 +763,7 @@ class _ElementBuilder:
         return out
 
     def element(self, raw: dict[str, Any], loc: Loc) -> list[Element]:
-        """Build one YAML element; a ``tile_grid`` expands to several."""
+        """Build one YAML element."""
         kind = raw.get("type")
         if not isinstance(kind, str):
             self.issues.add((*loc, "type"), "every element needs a 'type'")
@@ -834,8 +816,11 @@ class _ElementBuilder:
                 if (wall := validate(WallModel, raw, loc, self.issues)) is not None:
                     built = WallElement(wall.id, tuple(wall.points), wall.exterior)
             case "tile_grid":
-                grid = validate(TileGridModel, raw, loc, self.issues)
-                return [] if grid is None else self.tile_grid(grid, loc)
+                self.issues.add(
+                    (*loc, "type"),
+                    "'tile_grid' is removed: use a group of tiles, with 'frame: none', "
+                    "'padding: 0' and 'grid: {columns: N}'",
+                )
             case _:
                 if (symbol := validate(SymbolModel, raw, loc, self.issues)) is not None:
                     built = self.symbol(symbol, loc)
@@ -843,12 +828,13 @@ class _ElementBuilder:
 
 
 def build_page(
-    model: PageModel, shared: Defs, issues: Issues, alerts: Alerts | None = None
+    page_id: str, model: PageModel, shared: Defs, issues: Issues, alerts: Alerts | None = None
 ) -> Page:
     """Build a page, merging page-local ``defs`` over the shared ones (no redefinition).
 
     ``alerts`` supplies the systems and alert ids that tiles, the band
-    (``annunciator``) and status may reference.
+    (``annunciator``) and status may reference. The id ``title`` is the page's
+    own title (drawn by the renderer).
     """
     defs = shared
     if model.defs is not None:
@@ -864,6 +850,13 @@ def build_page(
     elements: list[Element] = []
     locs: dict[str, Loc] = {}
     for i, raw in enumerate(model.elements):
+        if raw.get("id") == "title":
+            issues.add(
+                ("elements", i, "id"),
+                "the page draws its 'title:' now: drop this element (its text goes in "
+                "'title:') or give it another id",
+            )
+            continue
         for element in builder.element(raw, ("elements", i)):
             if element.id in locs:
                 issues.add(("elements", i, "id"), f"duplicate element id {element.id!r}")
@@ -874,7 +867,7 @@ def build_page(
     for i, system in enumerate(model.annunciator):
         builder.system(system, ("annunciator", i))
     size = (model.canvas.width, model.canvas.height)
-    return Page(model.page, model.title, *size, tuple(elements), tuple(model.annunciator))
+    return Page(page_id, model.title, *size, tuple(elements), tuple(model.annunciator))
 
 
 def _enclose(
@@ -1104,10 +1097,10 @@ def _connect(
         end = _endpoint(line.end, by_id, (*line.loc, "to"), issues, line.id, attached)
         if start is None or end is None:
             continue
-        if line.via or line.straight:
+        if line.via:
             points[line.id] = (start.point, *line.via, end.point)
         else:
-            points[line.id] = route(start, end, line.elbow)
+            points[line.id] = route(start, end)
     out: list[Element] = []
     for e in elements:
         if isinstance(e, (LineElement, SymbolElement)):

@@ -55,7 +55,6 @@ class TestTransforms:
         path.write_text(
             textwrap.dedent(
                 """\
-                page: p
                 title: P
                 canvas: {width: 10, height: 10}
                 elements:
@@ -76,7 +75,6 @@ class TestTransforms:
         path.write_text(
             textwrap.dedent(
                 """\
-                page: p
                 title: P
                 canvas: {width: 10, height: 10}
                 defs:

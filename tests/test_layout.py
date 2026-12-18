@@ -41,9 +41,11 @@ def test_aliases_and_names() -> None:
     assert parse_anchor("Bottom") is Anchor.BOTTOM_CENTER
     assert parse_anchor("left") is Anchor.CENTER_LEFT
     assert parse_anchor("right") is Anchor.CENTER_RIGHT
-    assert parse_anchor("center-right") is Anchor.CENTER_RIGHT
+    assert parse_anchor("bottom-right") is Anchor.BOTTOM_RIGHT
     with pytest.raises(ValueError):
         parse_anchor("upper-left")
+    with pytest.raises(ValueError, match="'center-right' is now 'right'"):
+        parse_anchor("center-right")
 
 
 def test_bottom_stack_grows_downward() -> None:

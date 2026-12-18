@@ -37,7 +37,6 @@ def test_config(tmp_path: Path) -> None:
     page.write_text(
         textwrap.dedent(
             """\
-            page: p
             title: P
             canvas: {width: 100, height: 100}
             elements:

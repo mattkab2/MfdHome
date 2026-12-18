@@ -8,7 +8,7 @@ from mfdhome.symbols import svg
 NO_DATA = "---"
 
 #: Named formatters accepted in readouts.
-FORMATS = frozenset({"power", "data_rate", "percent", "number", "raw"})
+FORMATS = frozenset({"auto", "power", "data_rate", "percent", "number", "raw"})
 
 
 def is_valid_format(fmt: str) -> bool:
@@ -67,6 +67,18 @@ def format_data_rate(value: float, unit: str | None) -> str:
     return f"{text} {label}"
 
 
+def auto_format(unit: str | None) -> str:
+    """The named format for a unit: ``power`` for W or kW, ``data_rate`` for a data
+    rate, ``percent`` for %, otherwise ``number``."""
+    if unit is None:
+        return "number"
+    if unit.lower() in ("w", "kw"):
+        return "power"
+    if unit in DATA_RATE_UNITS:
+        return "data_rate"
+    return "percent" if unit == "%" else "number"
+
+
 def format_value(value: Value, fmt: str, unit: str | None = None, absolute: bool = False) -> str:
     """Format a bound value for display; missing or non-numeric data shows ``---``.
 
@@ -82,6 +94,8 @@ def format_value(value: Value, fmt: str, unit: str | None = None, absolute: bool
     if absolute:
         number = abs(number)
     unit = unit if unit is not None else value.unit
+    if fmt == "auto":
+        fmt = auto_format(unit)
     match fmt:
         case "power":
             return format_power(number, unit)

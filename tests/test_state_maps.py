@@ -25,7 +25,6 @@ def page(tmp_path: Path, status: str, local: str = "") -> SymbolElement:
     path.write_text(
         textwrap.dedent(
             f"""\
-            page: p
             title: P
             canvas: {{width: 100, height: 100}}
             {local}

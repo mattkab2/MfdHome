@@ -57,10 +57,13 @@ class TestGauge:
         svg = render("gauge", "value", "unavailable", {})
         assert ">---<" in svg and "stroke-dasharray" in svg
 
-    def test_format_and_unit_params(self) -> None:
-        assert ">55 kPa<" in render("gauge", "value", "55", {"unit": "kPa"})
+    def test_format_params(self) -> None:
+        assert ">55 °F<" in render("gauge", "value", "55", {})  # auto: a number and its unit
+        assert ">55.0<" in render("gauge", "value", "55", {"format": "{:.1f}"})
         with pytest.raises(ValueError, match="unknown format 'fancy'"):
             get_symbol("gauge").params({"format": "fancy"})
+        with pytest.raises(ValueError, match="'unit' goes on the binding"):
+            get_symbol("gauge").params({"unit": "kPa"})
 
 
 def test_caution_text_is_never_pale_yellow_on_paper() -> None:
@@ -98,7 +101,7 @@ class TestRadon:
         assert ">---<" in svg and "stroke-dasharray" in svg and svg.count("<path") == 3
         assert f'fill="{LCD.color(Status.UNAVAILABLE)}"' in svg
 
-    def test_format_and_unit_params(self) -> None:
-        assert ">78 Bq/m³<" in render("radon", "value", "78", {"format": "number", "unit": "Bq/m³"})
+    def test_format_params(self) -> None:
+        assert ">78 °F<" in render("radon", "value", "78", {"format": "number"})
         with pytest.raises(ValueError, match="unknown parameter 'code'"):
             get_symbol("radon").params({"code": "RN"})

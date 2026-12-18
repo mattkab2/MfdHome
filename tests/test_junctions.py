@@ -40,7 +40,7 @@ STATE = snapshot_from_ha_states(
 def load(tmp_path: Path, style: str = "") -> Page:
     (tmp_path / "defs.yaml").write_text(style)
     page = tmp_path / "p.yaml"
-    head = "page: p\ntitle: P\ncanvas: {width: 540, height: 260}\nelements:\n"
+    head = "title: P\ncanvas: {width: 540, height: 260}\nelements:\n"
     page.write_text(head + textwrap.indent(JOINTS, "  "))
     return load_page(page, load_defs(tmp_path / "defs.yaml"))
 
@@ -75,7 +75,7 @@ def test_every_bore_lies_between_the_casings_and_the_cores(tmp_path: Path) -> No
 
 def test_style_is_house_wide(tmp_path: Path) -> None:
     page = tmp_path / "p.yaml"
-    body = "page: p\ntitle: P\ncanvas: {width: 100, height: 100}\n"
+    body = "title: P\ncanvas: {width: 100, height: 100}\n"
     page.write_text(body + "defs: {style: {junctions: none}}\nelements: []\n")
     with pytest.raises(ConfigError) as info:
         load_page(page)

@@ -129,7 +129,7 @@ async def test_watch_reloads_and_keeps_serving_through_a_bad_config(
 
 
 def break_page(config: Path) -> None:
-    edit(config / "pages" / "electrical.yaml", "title: Electrical", "title: Electrical\nsize: big")
+    edit(config / "pages" / "electrical.yaml", "title: ELEC", "title: ELEC\nsize: big")
 
 
 def test_a_config_that_does_not_load_gets_a_stand_in(config: Path) -> None:

@@ -92,7 +92,6 @@ def write_page(tmp_path: Path, *lines: str) -> Path:
     page.write_text(
         textwrap.dedent(
             """\
-            page: p
             title: P
             canvas: {width: 10, height: 10}
             elements:
@@ -130,4 +129,6 @@ def test_config_rejects_styles_and_the_old_casing_key(tmp_path: Path) -> None:
     assert "'casing: false' is 'draw: plain'" in msgs
     assert "elements[1].draw" in msgs
     for i, key in ((2, "style"), (3, "weight"), (4, "color")):
-        assert f"elements[{i}].{key}: unknown key {key!r}" in msgs.splitlines()
+        assert any(
+            m.startswith(f"elements[{i}].{key}: unknown key {key!r}") for m in msgs.splitlines()
+        )
