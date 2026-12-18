@@ -48,7 +48,6 @@ from mfdhome.sources.averaging import Samples, averaged
 from mfdhome.sources.bridging import Bridges, bridge_zeros
 from mfdhome.sources.scenario import Ack
 from mfdhome.sources.staleness import mark_stale
-from mfdhome.themes.builtin import THEMES
 from mfdhome.themes.target import Target
 from mfdhome.themes.theme import Theme
 
@@ -357,7 +356,10 @@ class Runtime:
         would open it, without switching to it."""
         page_id, state, theme, target, view, controls = self._inputs(display_id, now, page)
         page_def = self.config.pages[page_id]
-        return render_page(page_def, state, theme, target, view, controls, as_of, self.caption)
+        style = self.config.defs.style
+        return render_page(
+            page_def, state, theme, target, view, controls, as_of, self.caption, style
+        )
 
     def touch_map(
         self,
@@ -370,7 +372,8 @@ class Runtime:
         arguments (for a panel's touchscreen)."""
         page_id, state, _theme, target, view, controls = self._inputs(display_id, now, page)
         page_def = self.config.pages[page_id]
-        return touch_map(page_def, state, view, target, controls is not None, as_of is not None)
+        keys, stamped = controls is not None, as_of is not None
+        return touch_map(page_def, state, view, target, keys, stamped, self.config.defs.style)
 
     def _inputs(
         self, display_id: str, now: datetime | None, page: str | None
@@ -396,7 +399,8 @@ class Runtime:
             alert_status = None if urgent is None else SEVERITY_STATUS[view.severity(urgent)]
             actions = self.actions(display_id, page_id)
             controls = Controls(alert_status, self.locked[display_id], actions)
-        return page_id, self.view(display_id, now), THEMES[display.theme], target, view, controls
+        theme = self.config.theme(display_id)
+        return page_id, self.view(display_id, now), theme, target, view, controls
 
     def signature(self, display_id: str, page: str | None = None) -> tuple[object, ...]:
         """What a display's image depends on besides measurements: the config, the

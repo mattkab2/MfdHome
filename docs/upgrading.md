@@ -5,6 +5,20 @@ An old config fails to load with an error naming the new form, and the
 server keeps serving the last config that loaded, so push the changed
 config before updating the add-on (`docs/releasing.md`).
 
+## 0.17
+
+### `severity_dots` is per kind of tile
+
+`style: {severity_dots: false}` is now `dots` on each kind of alert tile
+(it never reached the server before: tiles kept their dots):
+
+```yaml
+# before
+style: {severity_dots: false}
+# after
+style: {tiles: {panel: {dots: false}, band: {dots: false}}}
+```
+
 ## 0.16
 
 ### Named conditions are bare names

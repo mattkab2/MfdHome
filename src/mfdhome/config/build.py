@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
+from itertools import combinations
 from types import MappingProxyType
 from typing import Any
 
@@ -55,6 +56,7 @@ from mfdhome.config.schema import (
     SymbolModel,
     TermModel,
     TextModel,
+    ThemeColorsModel,
     ThresholdsModel,
     TileModel,
     WallModel,
@@ -100,6 +102,8 @@ from mfdhome.model.page import (
     WallElement,
 )
 from mfdhome.model.state import AveragingPolicy, StalePolicy
+from mfdhome.model.style import DEFAULT_STYLE, ClearedMark, Style, TileStyle
+from mfdhome.render.annunciator import PLATE_GAP as BAND_PLATE_GAP
 from mfdhome.render.panels import PANELS
 from mfdhome.symbols.format import FORMATS, is_valid_format
 from mfdhome.symbols.geometry import element_box, find_port, port_key
@@ -111,17 +115,10 @@ from mfdhome.symbols.registry import (
     glyph_spec,
     line_primary,
 )
-from mfdhome.symbols.tile import TILE_CHARS, tile_lines
+from mfdhome.symbols.style import CHAR_WIDTH
+from mfdhome.symbols.tile import RING_OUTSET, TILE_COLUMN, tile_lines
 from mfdhome.themes.builtin import THEMES
-
-
-@dataclass(frozen=True)
-class Style:
-    """House-wide drawing choices: whether nodes where three or more lines meet get a
-    junction dot, and whether alert tiles show severity dots."""
-
-    junctions: bool = True
-    severity_dots: bool = True
+from mfdhome.themes.theme import Theme
 
 
 @dataclass(frozen=True)
@@ -348,6 +345,108 @@ class _Exprs:
         return result
 
 
+#: Text in tiles and keys is this wide a character, at the widest theme font.
+_CHAR = CHAR_WIDTH * max(t.font_size for t in THEMES.values())
+#: Room beside a tile's label when it has no side columns.
+_TILE_PAD = 4.0
+#: The color roles a house may set per theme.
+_ROLES = {
+    "normal": Status.NORMAL,
+    "caution": Status.CAUTION,
+    "warning": Status.WARNING,
+    "active": Status.ACTIVE,
+    "unavailable": Status.UNAVAILABLE,
+}
+
+
+def _tile_style(
+    base: TileStyle, width: float | None, dots: bool | None, clear: str | None, chars: int | None
+) -> TileStyle:
+    return TileStyle(
+        base.width if width is None else width,
+        base.dots if dots is None else dots,
+        base.cleared if clear is None else ClearedMark(clear),
+        base.chars if chars is None else chars,
+    )
+
+
+def _tile_room(style: TileStyle) -> float:
+    """The width a tile in ``style`` needs: its longest label line, centered between
+    its side columns (severity dots on the left, a CLR column on the right)."""
+    left = TILE_COLUMN if style.dots else _TILE_PAD
+    right = TILE_COLUMN if style.cleared is ClearedMark.COLUMN else _TILE_PAD
+    return style.chars * _CHAR + 2 * max(left, right)
+
+
+def _theme(name: str, base: Theme, model: ThemeColorsModel, issues: Issues, loc: Loc) -> Theme:
+    """``base`` in the house's colors. Roles that differ in the built-in theme stay
+    apart, so status never reads as another status."""
+    given = model.model_dump(exclude_none=True)
+    colors = {**base.colors, **{_ROLES[k]: v.lower() for k, v in given.items() if k in _ROLES}}
+    background = given.get("background", base.background).lower()
+    if name == "mirror" and background != base.background:
+        issues.add(
+            (*loc, "background"), "the mirror's background stays black: any other lights the glass"
+        )
+    roles = {**{r: base.colors[s] for r, s in _ROLES.items()}, "background": base.background}
+    new = {**{r: colors[s] for r, s in _ROLES.items()}, "background": background}
+    for a, b in combinations(roles, 2):
+        if roles[a] != roles[b] and new[a] == new[b]:
+            issues.add(loc, f"{a} and {b} are both {new[a]}: give them different colors")
+    return replace(base, colors=colors, background=background)
+
+
+def _style(model: StyleModel, issues: Issues, loc: Loc) -> Style:
+    """The house's style, checked so tiles hold their labels, rings stay apart and
+    plates fit beside and above their tiles."""
+    base, tiles, keys = DEFAULT_STYLE, model.tiles, model.keys
+    chars = tiles.chars
+    panel = _tile_style(
+        base.panel_tile, tiles.panel.width, tiles.panel.dots, tiles.panel.clear, chars
+    )
+    band = _tile_style(base.band_tile, tiles.band.width, tiles.band.dots, tiles.band.clear, chars)
+    system = _tile_style(base.system_tile, tiles.system.width, None, tiles.system.clear, chars)
+    across, down = tiles.gap or (base.gap_across, base.gap_down)
+    themes = dict(base.themes)
+    for name, colors in model.themes.items():
+        if name not in themes:
+            issues.add((*loc, "themes", name), unknown("theme", name, themes))
+            continue
+        themes[name] = _theme(name, themes[name], colors, issues, (*loc, "themes", name))
+    style = Style(
+        model.junctions == "dot",
+        panel,
+        band,
+        system,
+        across,
+        down,
+        base.key_width if keys.width is None else keys.width,
+        base.key_height if keys.height is None else keys.height,
+        themes,
+    )
+    for kind, tile_style in (("panel", panel), ("band", band), ("system", system)):
+        need = _tile_room(tile_style)
+        if tile_style.width < need:
+            issues.add(
+                (*loc, "tiles", kind, "width"),
+                f"{kind} tiles must be at least {need:g} wide for "
+                f"{tile_style.chars}-character labels",
+            )
+    if min(across, down) < 2 * RING_OUTSET:
+        issues.add(
+            (*loc, "tiles", "gap"),
+            f"tiles at least {2 * RING_OUTSET:g} apart, or their e-paper rings touch",
+        )
+    beside = band.width + 2 * across - BAND_PLATE_GAP - RING_OUTSET
+    if style.key_width > min(beside, style.panel_slot):
+        issues.add(
+            (*loc, "keys", "width"),
+            f"a system plate is a key wide: at most {min(beside, style.panel_slot):g} with "
+            "these tiles (beside the band's first tile, within an alert panel's column)",
+        )
+    return style
+
+
 def build_defs(
     model: DefsModel, issues: Issues, base: Defs | None = None, prefix: Loc = ("defs",)
 ) -> Defs:
@@ -374,7 +473,7 @@ def build_defs(
         maps,
         averaging,
         model.bridge_zero or {},
-        Style(style.junctions == "dot", style.severity_dots),
+        _style(style, issues, (*prefix, "style")),
         frozenset(model.placeholders or ()),
         _glyphs(model.glyphs or {}, issues, (*prefix, "glyphs")),
         {**base.held, **exprs.held},
@@ -824,9 +923,10 @@ class _ElementBuilder:
             case "tile":
                 if (t := validate(TileModel, raw, loc, self.issues)) is not None:
                     self.system(t.system, (*loc, "system"))
-                    if t.label is not None and tile_lines(t.label) is None:
-                        self.issues.add((*loc, "label"), _too_long(t.label))
-                    built = TileElement(t.id, t.at, t.system, t.label)
+                    tile_style = self.defs.style.system_tile
+                    if t.label is not None and tile_lines(t.label, tile_style.chars) is None:
+                        self.issues.add((*loc, "label"), _too_long(t.label, tile_style.chars))
+                    built = TileElement(t.id, t.at, t.system, t.label, tile_style)
             case "node":
                 if (node := validate(NodeModel, raw, loc, self.issues)) is not None:
                     built = NodeElement(node.id, node.at)
@@ -1168,7 +1268,10 @@ def _connect(
 
 
 def build_displays(
-    model: DisplaysModel, page_ids: Collection[str], issues: Issues
+    model: DisplaysModel,
+    page_ids: Collection[str],
+    issues: Issues,
+    themes: Mapping[str, Theme] = THEMES,
 ) -> dict[str, Display]:
     """Build displays; their themes and pages must exist. ``home`` (default: the first
     of ``pages``) is always selectable."""
@@ -1189,7 +1292,7 @@ def build_displays(
             if page not in page_ids:
                 issues.add(where, unknown("page", page, sorted(page_ids)))
         if d.panel is not None:
-            _check_panel(loc, d.theme, d.panel, issues)
+            _check_panel(loc, d.theme, d.panel, issues, themes)
         refresh, average = _timing(d, loc, issues)
         alerts_page = d.alerts_page or home
         pages = (home, *(p for p in d.pages if p != home))
@@ -1237,15 +1340,18 @@ def _timing(d: DisplayModel, loc: Loc, issues: Issues) -> tuple[timedelta | None
     return refresh, average or None
 
 
-def _check_panel(loc: Loc, theme: str, panel: str, issues: Issues) -> None:
-    """The panel profile must exist and show every color the theme draws."""
+def _check_panel(
+    loc: Loc, theme: str, panel: str, issues: Issues, themes: Mapping[str, Theme]
+) -> None:
+    """The panel profile must exist and show every color the theme draws (in the
+    house's colors)."""
     profile = PANELS.get(panel)
     if profile is None:
         issues.add((*loc, "panel"), unknown("panel", panel, PANELS))
         return
-    if theme not in THEMES:
+    if theme not in themes:
         return
-    missing = profile.unsupported(THEMES[theme])
+    missing = profile.unsupported(themes[theme])
     if missing:
         issues.add(
             (*loc, "panel"),
@@ -1307,15 +1413,15 @@ def _instanced(key: str, value: Any, instance: InstanceModel, sep: str = " ") ->
     return value
 
 
-def _too_long(label: str) -> str:
+def _too_long(label: str, chars: int) -> str:
     shown = label.replace("\n", " / ")
     return (
-        f"tile label {shown!r} doesn't fit a tile (at most {TILE_CHARS} characters a line,"
+        f"tile label {shown!r} doesn't fit a tile (at most {chars} characters a line,"
         " two lines split at a space)"
     )
 
 
-def _instance_sep(short: str, base: dict[str, Any], each: list[Any]) -> str:
+def _instance_sep(short: str, base: dict[str, Any], each: list[Any], chars: int) -> str:
     """How a parameterized alert's labels join the instance's: a space, or a line
     break for all of its instances when any joined label wouldn't fit a tile."""
     levels = base.get("levels")
@@ -1325,12 +1431,12 @@ def _instance_sep(short: str, base: dict[str, Any], each: list[Any]) -> str:
         if isinstance(lv, dict) and isinstance(lv.get("short"), str)
     ]
     shorts = [i["short"] for i in each if isinstance(i, dict) and isinstance(i.get("short"), str)]
-    long = any(len(f"{p} {s}") > TILE_CHARS for p in prefixes for s in shorts)
+    long = any(len(f"{p} {s}") > chars for p in prefixes for s in shorts)
     return "\n" if long else " "
 
 
 def _expanded(
-    raws: list[dict[str, Any]], issues: Issues
+    raws: list[dict[str, Any]], issues: Issues, chars: int
 ) -> Iterator[tuple[dict[str, Any], Loc, AlertTile | None]]:
     """Each raw alert with its location, a parameterized one (with ``each``) as one
     plain alert per instance: id ``<id>.<short>``, message ``<message>: <name>``,
@@ -1351,7 +1457,7 @@ def _expanded(
             continue
         short = str(base.get("short") or message)
         tile = AlertTile(alert_id, short)
-        sep = _instance_sep(short, base, each)
+        sep = _instance_sep(short, base, each, chars)
         for j, item in enumerate(each):
             where: Loc = (*loc, "each", j)
             instance = validate(InstanceModel, item, where, issues)
@@ -1401,7 +1507,8 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
     }
     alerts: list[AlertDef] = []
     seen: set[str] = set()
-    for raw, loc, tile in _expanded(model.alerts, issues):
+    chars = defs.style.alert_chars
+    for raw, loc, tile in _expanded(model.alerts, issues, chars):
         a = validate(AlertModel, raw, loc, issues)
         if a is None:
             continue
@@ -1452,8 +1559,8 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
         labels = [((*loc, "short" if a.short else "message"), alert.label)]
         labels += [((*loc, "levels", j, "short"), lv.short) for j, lv in enumerate(levels)]
         for where, label in labels:
-            if tile_lines(label) is None:
-                issues.add(where, _too_long(label) + ": give a shorter 'short'")
+            if tile_lines(label, chars) is None:
+                issues.add(where, _too_long(label, chars) + ": give a shorter 'short'")
         alerts.append(alert)
     logged = []
     for i, entry in enumerate(model.log):

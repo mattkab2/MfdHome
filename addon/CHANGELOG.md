@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.17.0 (unreleased)
+
+- **Style from the config** (`style:` in `defs.yaml`): alert tiles in the
+  panel and the band and system tiles each take a `width`, severity
+  `dots` and where CLR goes (`clear: column | corner`); `chars` (the
+  longest label line) and `gap` between tiles; the soft keys' `width`
+  (system plates follow it) and the bottom strip's `height`; and each
+  built-in theme's role colors and background. Checked at load: tiles
+  hold their labels, rings stay apart, plates fit, roles stay distinct,
+  panels show their theme's colors. `check` warns about an element in
+  the bottom strip and a banner squeezed by wide keys.
+- **Config break:** `style: {severity_dots: false}` is `tiles: {panel:
+  {dots: false}, band: {dots: false}}` (a load error names it). The old
+  key never reached the server's tiles.
+
 ## 0.16.2
 
 - **A binding from a condition:** a channel binds to `{when: [...]}` or

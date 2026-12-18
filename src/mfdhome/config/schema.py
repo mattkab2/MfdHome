@@ -681,12 +681,74 @@ class GlyphModel(Strict):
     shapes: Annotated[list[ShapeModel], Field(min_length=1)]
 
 
+#: A color as ``#rrggbb``.
+Color = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
+
+
+class ThemeColorsModel(Strict):
+    """A built-in theme's colors, by role; those left out keep the theme's."""
+
+    normal: Color | None = None
+    caution: Color | None = None
+    warning: Color | None = None
+    active: Color | None = None
+    unavailable: Color | None = None
+    background: Color | None = None
+
+
+class TileStyleModel(Strict):
+    """One kind of tile: its width, severity dots, and where a cleared tile's CLR goes
+    (``column`` down the right side, or the top-right ``corner``)."""
+
+    width: Annotated[float, Field(gt=0)] | None = None
+    dots: bool | None = None
+    clear: Literal["column", "corner"] | None = None
+
+
+class SystemTileStyleModel(Strict):
+    """System tiles (no severity dots)."""
+
+    width: Annotated[float, Field(gt=0)] | None = None
+    clear: Literal["column", "corner"] | None = None
+
+
+class TilesModel(Strict):
+    """Alert tiles in the alert panel and the band, system tiles, the longest label
+    line (``chars``) and the gaps between tiles (``[across, down]``)."""
+
+    panel: TileStyleModel = TileStyleModel()
+    band: TileStyleModel = TileStyleModel()
+    system: SystemTileStyleModel = SystemTileStyleModel()
+    chars: Annotated[int, Field(ge=1)] | None = None
+    gap: Gap | None = None
+
+
+class KeysModel(Strict):
+    """The soft keys: each key's width (a system plate's too) and the bottom strip's
+    height (keys and banner)."""
+
+    width: Annotated[float, Field(ge=80)] | None = None
+    height: Annotated[float, Field(ge=24)] | None = None
+
+
 class StyleModel(Strict):
-    """House-wide drawing choices: junction dots (``dot`` or ``none``) and the
-    severity dots on alert tiles."""
+    """House-wide drawing choices: junction dots (``dot`` or ``none``), tiles, soft
+    keys, and the built-in themes' colors."""
 
     junctions: Literal["dot", "none"] = "dot"
-    severity_dots: bool = True
+    tiles: TilesModel = TilesModel()
+    keys: KeysModel = KeysModel()
+    themes: dict[str, ThemeColorsModel] = {}
+
+    @model_validator(mode="before")
+    @classmethod
+    def _dots_per_tile(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "severity_dots" in data:
+            raise ValueError(
+                "'severity_dots' is replaced by 'dots' per kind of tile: "
+                "'severity_dots: false' is 'tiles: {panel: {dots: false}, band: {dots: false}}'"
+            )
+        return data
 
 
 class StaleModel(Strict):

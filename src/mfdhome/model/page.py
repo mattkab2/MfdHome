@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING
 from mfdhome.layout.anchors import Anchor
 from mfdhome.layout.path import Point
 from mfdhome.model.binding import Binding
+from mfdhome.model.style import DEFAULT_STYLE, TileStyle
 
 if TYPE_CHECKING:
     # Annotation-only: conditions imports model.binding, so a runtime import would cycle.
@@ -196,13 +197,14 @@ class TextElement:
 class TileElement:
     """An annunciator tile for one system, centered at ``at``.
 
-    ``label`` overrides the system's label.
+    ``label`` overrides the system's label; ``style`` is the house's system tile.
     """
 
     id: str
     at: Point
     system: str
     label: str | None = None
+    style: TileStyle = DEFAULT_STYLE.system_tile
 
 
 @dataclass(frozen=True)
