@@ -52,6 +52,29 @@ class TestCabinets:
         assert not filled(idle, "path") and not filled(idle, "circle")
         assert "<polyline" not in heating  # no coil unless asked for
 
+    def test_a_bound_blower_runs_the_fan(self) -> None:
+        def furnace(action: str, blower: str | None) -> str:
+            element = SymbolElement(
+                "c",
+                "furnace",
+                (100, 100),
+                bind={
+                    "action": EntityRef("climate.main", "hvac_action"),
+                    "blower": EntityRef("binary_sensor.blower"),
+                },
+                params=get_symbol("furnace").params({}),
+            )
+            states = [ha_state("climate.main", "heat", hvac_action=action)]
+            if blower is not None:
+                states.append(ha_state("binary_sensor.blower", blower))
+            return render_element(element, snapshot_from_ha_states(states), LCD)
+
+        starting = furnace("heating", "off")  # the burner lit, the blower not yet
+        assert filled(starting, "path") and not filled(starting, "circle")
+        running_on = furnace("idle", "on")  # the call ended, the blower still running
+        assert not filled(running_on, "path") and filled(running_on, "circle")
+        assert not filled(furnace("heating", None), "circle")  # no data: not shown running
+
     def test_coil_while_cooling(self) -> None:
         cooling = cabinet("furnace", "cooling", {"coil": True})
         heating = cabinet("furnace", "heating", {"coil": True})
@@ -141,6 +164,9 @@ class TestCabinets:
     def test_params(self) -> None:
         with pytest.raises(ValueError, match="'coil' must be true or false"):
             get_symbol("furnace").params({"coil": "yes"})
+        assert get_symbol("furnace").params({"blower_on": ["Spinning"]})["blower_on"] == {
+            "spinning"
+        }
 
 
 def damper(state: str, params: dict[str, object] | None = None) -> str:

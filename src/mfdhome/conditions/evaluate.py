@@ -18,12 +18,15 @@ from mfdhome.conditions.model import (
     ValueRef,
 )
 from mfdhome.conditions.values import MISSING, Value, as_number, read
-from mfdhome.model.binding import Binding, ElementRef, EntityRef, Status
+from mfdhome.model.binding import Binding, ConditionBinding, ElementRef, EntityRef, Status
 from mfdhome.model.state import StateSnapshot
 
 #: State key prefix for held conditions' values (``mfdhome.conditions.hold``): never
 #: a Home Assistant entity id.
 HELD_PREFIX = "mfdhome.held:"
+
+#: A condition binding's values.
+ON, OFF = Value("on"), Value("off")
 
 #: Rule levels in increasing precedence.
 SEVERITY_ORDER = (Status.NORMAL, Status.CAUTION, Status.WARNING)
@@ -56,10 +59,23 @@ class EvalContext:
                 return MISSING
             if isinstance(bound, ElementRef):
                 return self.elements.get(bound.element_id, {}).get(bound.channel, MISSING)
+            if isinstance(bound, ConditionBinding):
+                return self._condition(bound.expr)
             return read(bound, self.state)
         if isinstance(ref, HeldRef):
             return read(EntityRef(HELD_PREFIX + ref.name), self.state)
         return read(ref, self.state)
+
+    def _condition(self, expr: AnyOf) -> Value:
+        """A condition binding's value: ``on``/``off``, or missing when every value it
+        reads is (judged on entities alone: it has no channels)."""
+        ctx = EvalContext(self.state, now=self.now)
+        if holds(expr, ctx):
+            return ON
+        refs = [r for t in expr.terms for c in t.conditions for r in c.refs()]
+        if refs and not any(ctx.value(r).available for r in refs):
+            return MISSING
+        return OFF
 
     def has(self, channel: str) -> bool:
         """Whether ``channel`` is bound or derived on the evaluating element."""

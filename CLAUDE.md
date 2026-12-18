@@ -247,6 +247,11 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   `mfdhome.held:<name>`, read by a `HeldRef`; render stays pure. House-wide
   (defs.yaml), entity-only, on live readings; the server and `simulate`
   wake at `Runtime.next_change()`.
+- **A binding from a condition** (0.16.2): `bind: {x: {when: [...]}}` (or
+  `any`) is a `ConditionBinding`, read `on`/`off` by `EvalContext` (no data
+  when every value it reads is missing); entities only, so no channel
+  cycles. Furnaces and air handlers take a `blower` channel that runs the
+  fan in place of `action` when bound (`SymbolInput.bound`).
 
 - **Colors come from Gruvbox.** Aqua replaces Gruvbox green for "normal"
   because green and yellow are nearly indistinguishable under color-vision

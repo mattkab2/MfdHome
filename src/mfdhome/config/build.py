@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
+from types import MappingProxyType
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
@@ -64,7 +65,14 @@ from mfdhome.layout.path import Point
 from mfdhome.layout.route import Port, route
 from mfdhome.mfd.display import Display
 from mfdhome.model.alert import AlertDef, AlertTile, Level, LoggedEntity, Severity, System
-from mfdhome.model.binding import ElementRef, EntityRef, Statistic, Status
+from mfdhome.model.binding import (
+    Binding,
+    ConditionBinding,
+    ElementRef,
+    EntityRef,
+    Statistic,
+    Status,
+)
 from mfdhome.model.page import (
     Aggregate,
     AlertPanelElement,
@@ -194,8 +202,23 @@ def _channels(expr: AnyOf) -> Iterator[str]:
 
 type Bound = Mapping[str, object] | None
 
-#: ``bound`` value for contexts that have no channels at all (alerts).
-NO_CHANNELS: Mapping[str, object] = {}
+#: ``bound`` values for contexts that have no channels at all: alerts, and a
+#: binding from a condition. Told apart by identity, for their messages.
+NO_CHANNELS: Mapping[str, object] = MappingProxyType({})
+IN_BINDING: Mapping[str, object] = MappingProxyType({})
+
+
+def _entity_only(bound: Bound) -> tuple[str, str] | None:
+    """For a context without channels: what a channel reference there is told
+    ("... use 'entity'") and why a named condition using one is refused."""
+    if bound is NO_CHANNELS:
+        return "alerts have no channels", "alerts can only use 'entity'"
+    if bound is IN_BINDING:
+        return (
+            "a binding's condition has no channels",
+            "a binding's condition can only use 'entity'",
+        )
+    return None
 
 
 class _Exprs:
@@ -226,7 +249,8 @@ class _Exprs:
         expr = self._resolve(name, loc)
         if bound is None:
             return expr
-        why = "; alerts can only use 'entity'" if bound is NO_CHANNELS else ", which is not bound"
+        entity_only = _entity_only(bound)
+        why = f"; {entity_only[1]}" if entity_only else ", which is not bound"
         for channel in sorted(set(_channels(expr)) - bound.keys()):
             self.issues.add(loc, f"condition {name!r} uses channel {channel!r}{why}")
         return expr
@@ -267,8 +291,8 @@ class _Exprs:
         """A channel or entity reference, checking the channel is bound where it's used."""
         if channel is None:
             return EntityRef(str(entity), attribute, stat=stat)
-        if bound is NO_CHANNELS:
-            self.issues.add((*loc, "channel"), "alerts have no channels; use 'entity'")
+        if (entity_only := _entity_only(bound)) is not None:
+            self.issues.add((*loc, "channel"), f"{entity_only[0]}; use 'entity'")
         elif bound is not None and channel not in bound:
             self.issues.add((*loc, "channel"), f"channel {channel!r} is not bound")
         return ChannelRef(channel)
@@ -497,7 +521,7 @@ class _ElementBuilder:
         allowed: tuple[str, ...],
         required: frozenset[str],
         loc: Loc,
-    ) -> dict[str, EntityRef]:
+    ) -> dict[str, EntityRef | ConditionBinding]:
         for channel in model.bind:
             if channel not in allowed:
                 self.issues.add(
@@ -506,11 +530,17 @@ class _ElementBuilder:
                 )
         for channel in sorted(required - model.bind.keys()):
             self.issues.add((*loc, "bind"), f"required channel {channel!r} is not bound")
-        return {
-            k: EntityRef(v.entity, v.attribute, v.scale, v.unit, _statistic(v.stat, v.window))
-            for k, v in model.bind.items()
-            if k in allowed
-        }
+        out: dict[str, EntityRef | ConditionBinding] = {}
+        for k, v in model.bind.items():
+            if k not in allowed:
+                continue
+            if isinstance(v, ExprModel):
+                out[k] = ConditionBinding(self.exprs.expr(v, (*loc, "bind", k), IN_BINDING))
+            else:
+                out[k] = EntityRef(
+                    v.entity, v.attribute, v.scale, v.unit, _statistic(v.stat, v.window)
+                )
+        return out
 
     def bound_channel(self, channel: str, bound: Mapping[str, object], loc: Loc) -> bool:
         if channel not in bound:
@@ -1067,14 +1097,14 @@ def _element_bindings(
     by_id: Mapping[str, Element],
     issues: Issues,
     loc: Loc,
-) -> dict[str, EntityRef | ElementRef]:
+) -> dict[str, Binding]:
     """Turn bindings that name another element's channel (``array.power``) into ElementRefs.
 
     A binding is an element channel when the part before its last dot is a
     top-level element id. The target must be a symbol or group exposing that
     channel, and the channel must not itself bind another element (no chains).
     """
-    out: dict[str, EntityRef | ElementRef] = {}
+    out: dict[str, Binding] = {}
     for name, ref in element.bind.items():
         target_id, _, channel = (
             ref.entity_id.rpartition(".") if isinstance(ref, EntityRef) else ("", "", "")

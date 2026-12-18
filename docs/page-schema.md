@@ -89,7 +89,7 @@ Any registered symbol type, or a glyph the house defines (see "Glyphs"), centere
 | `sensor` | `state` | none | `code`: up to 3 characters drawn inside (`W`, `S`, `CO`, ...); `active`: states that mean tripped, default `[on]` |
 | `gauge` | `value` (numeric) | `value` | `format`: a named format or format string, default `auto` (a binding's `unit` replaces the entity's) |
 | `radon` | `value` (numeric) | `value` | as for `gauge`; `format` defaults to `"{:.1f} pCi/L"` |
-| `furnace` | `action` | none | `coil`: true adds an AC coil; `heating`: actions that light the burner, default `[heating, on]`; `cooling`: actions that chill the coil, default `[cooling]`; `blowing`: actions that run the blower, default `[heating, cooling, fan, on]`; `mirror` (return on the right, refrigerant and gas on the left) |
+| `furnace` | `action`, `blower` | none | `coil`: true adds an AC coil; `heating`: actions that light the burner, default `[heating, on]`; `cooling`: actions that chill the coil, default `[cooling]`; `blowing`: actions that run the blower, default `[heating, cooling, fan, on]`; `blower_on`: `blower` states that run it, default `[on, true, running]` (when `blower` is bound, `blowing` is ignored); `mirror` (return on the right, refrigerant and gas on the left) |
 | `air_handler` | `action` | none | as for `furnace` (no burner); `coil` defaults to true; `mirror` likewise |
 | `condenser` | `action`, `power` (numeric) | none | `running`: actions that run the compressor, default `[cooling, on]`; `mirror` (`refrigerant` on the right) |
 | `humidifier` | `action`, `humidity` (numeric), `setpoint` (numeric), `panel` (numeric: the water panel's life, %) | none | `humidifying`: actions that fill the drop, default `[humidifying, on]`; ports `in` (left), `out` (right), `water` (bottom); `mirror` |
@@ -257,6 +257,19 @@ bind:
   (no `state_class`; `check` names those). No `attribute` with `stat`.
 - `mfdhome dump-states --config DIR` stores them in the dump, so `render` and
   `check` work offline.
+
+A channel can also bind to a condition, `{when: [...]}` or `{any: [...]}`,
+written as anywhere else: it reads `on` while the condition holds and `off`
+otherwise, and has no data when every value the condition reads is missing.
+For something with nothing to measure it by, such as a furnace's blower
+following a held condition (see "Held conditions"); the condition reads
+entities only (no `channel:`):
+
+```yaml
+bind:
+  action: {entity: climate.main, attribute: hvac_action}
+  blower: {when: [heat_blower]}      # later: binary_sensor.blower_running
+```
 
 A channel can also bind to another element's channel by naming it
 `element.channel`, for example `rate: array.power` (a group's derived sum).
@@ -611,7 +624,10 @@ An `air_handler` is a cabinet with an AC evaporator coil on top and its
 blower (a fan); a `furnace` is one with a gas burner (a flame) at the bottom,
 and a coil only with `coil: true`. Bind `action` to the thermostat's
 `hvac_action` attribute: the coil is filled while cooling, the fan while the
-blower runs and the flame while heating. Ports: `supply` (top), `return`
+blower runs and the flame while heating. A blower that lags the burner (a
+furnace's fixed delays) binds `blower` too, to a sensor or a held condition,
+so the fan follows it rather than `action`; bound with no data, the fan
+isn't shown running. Ports: `supply` (top), `return`
 (left, at the blower), `refrigerant` (right, at the coil) and `gas` (right,
 at the burner), each only where the cabinet has that section; `mirror: true`
 swaps left and right, for a system on the left of a page with its condenser
@@ -1040,10 +1056,10 @@ conditions:
 
 The server judges a held condition once for the whole house, on live
 readings (never averaged ones), so it goes in `defs.yaml` and may use only
-`entity`. Its change shows on time, not at the next 30 s tick. Wherever it's
-used (status, flow, alerts, other conditions) it reads as it's shown. Without
-a history (`render`, a restart) it shows its raw value at once; `simulate`
-plays the delays. A fixed delay is a model, not a measurement: a failed
+`entity`. Its change shows on time, not at the next 30 s tick. Wherever
+it's used (status, flow, a binding, alerts, other conditions) it reads as
+it's shown. Without a history (`render`, a restart) it shows its raw value
+at once; `simulate` plays the delays. A fixed delay is a model, not a measurement: a failed
 blower still shows air moving, so a sensor is better once there is one.
 
 
