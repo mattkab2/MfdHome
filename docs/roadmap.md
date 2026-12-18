@@ -27,7 +27,7 @@ history for it.
 | 0.13 | House feedback | Junction dots off (`style: {junctions: none}`), with clean joins where cased lines meet; flow arrows off or placed per line (`flow: {arrow: ...}`); advisories escalate (an advisory level, `escalate` on an advisory); alert tiles show severity dots and a CLR column (108 x 48, 7 characters a line) |
 | 0.14 | Simulation and demo | 0.14.0: per-instance severity and hold; placeholders (`defs.yaml`); `mfdhome alerts`. Then `mfdhome simulate` (scripted timelines through the alert engine, with expectations); a demo house with a control page, and `mfdhome record` |
 | 0.15 | Customization | User-defined glyphs; `mirror` on every asymmetric symbol; per-element port offsets |
-| 0.16 | Simpler config | A pass over every config file so a dedicated person can write one by hand. 0.16.1: held conditions (`for:` on a named condition) |
+| 0.16 | Simpler config | A pass over every config file so a dedicated person can write one by hand. 0.16.1: held conditions (`for:` on a named condition). 0.16.2: a cabinet's blower from a condition |
 | 0.17 | Style | Layout sizes and theme colors from the config, in the simplified format |
 | 0.18 | Docs and examples | Every doc and example tightened: shorter, one way to say each thing |
 | 1.0 | Release | Friends install it |
@@ -317,6 +317,34 @@ so the format should also be easy for a program to read and write.
 2. **Changes**, in PRs grouped by file, each with its config breaks in the
    changelog and an entry in the upgrade guide (`docs/upgrading.md`, new).
    The house config moves with each release.
+
+### 0.16.2 Blower from a condition
+
+A `furnace` or `air_handler` fills its fan on `blowing` states of `action`,
+so in heat the fan lights with the burner. A house that models its blower
+with a held condition (0.16.1) shows ducts that wait 30 s and run on 120 s
+while the fan in the cabinet does neither (house report, 2026-12-18).
+
+```yaml
+- id: furnace
+  type: furnace
+  bind:
+    action: {entity: climate.main, attribute: hvac_action}
+    blower: {when: [heat_blower]}     # or an entity: binary_sensor.blower_running
+```
+
+- **A binding from a condition**: `{when: [...]}` or `{any: [...]}` (as in
+  `flow:`) reads `on` while the condition holds and `off` otherwise; no
+  data when the condition can't be judged. Any channel takes it; held
+  conditions read as shown.
+- **`blower` channel** on `furnace` and `air_handler`, optional: when
+  bound, the fan fills while it reads one of `blower_on` (default `[on,
+  true, running]`) and `blowing` is ignored; unbound, as today. An entity
+  binding is the same channel, so a current clamp or airflow switch
+  replaces the condition without touching the page.
+- Docs (page-schema.md: Symbols table, HVAC, Held conditions), changelog;
+  tests: render with the fan off while heating and the blower condition
+  false, and on after the burner stops while it holds.
 
 ## 0.17 Style
 
