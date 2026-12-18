@@ -32,8 +32,8 @@ history for it.
 | 0.18 | Docs and examples | Every doc and example tightened: shorter, one way to say each thing |
 | 1.0 | Release | Friends install it |
 
-Order: as listed. 0.6-0.11 are in git history and the changelog; 0.12-0.15
-are released (0.15.0 on 2026-12-15; their notes below stay until the 0.18
+Order: as listed. 0.6-0.11 are in git history and the changelog; 0.12-0.16
+are released (0.16.0 on 2026-12-17; their notes below stay until the 0.18
 docs pass). The config pass comes before `style:` so the new keys follow its
 rules, and the docs pass comes last because every change before it rewrites
 docs.
@@ -298,7 +298,7 @@ rest ship as 0.14.x.
   12}}` on a symbol or group slides an edge or named port along its edge,
   in canvas axes; checked at load to stay on the box (a return dropping
   from a floor group needs no `via` jog).
-## 0.16 Simpler config
+## 0.16 Simpler config (released 2026-12-17)
 
 Goal: a dedicated person, comfortable with YAML and Home Assistant, writes
 a house config by hand from the docs alone. Later in 1.x a GUI builds it,

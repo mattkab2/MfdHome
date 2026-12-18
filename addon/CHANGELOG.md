@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.16.0 (unreleased)
+## 0.16.0
 
 - **Load errors name the fix:** an unknown key, type, value or name
   suggests the closest one (`unknown key 'flwo' (did you mean 'flow'?)`),
