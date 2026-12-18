@@ -534,9 +534,11 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
    and demo (`alerts`, placeholders, per-instance severity, `simulate`,
    `/demo` and `--demo`, `--freeze`, `relay`, `record`); 0.15
    customization (glyphs, `mirror` everywhere, port offsets); next 0.16
-   `style:`. 1.0 = friends can install
-   and test it; config formats may still break. Time of day stays in Home
-   Assistant (Schedule helpers).
+   a simpler config (hand-writable), 0.17 `style:`, 0.18 docs and
+   examples pass, then 1.0: friends can install and test it, and the
+   config format freezes (1.x adds keys; a break only when holding it
+   would stall releases). Time of day stays in Home Assistant (Schedule
+   helpers).
 
 ## Future work (not yet scheduled)
 
