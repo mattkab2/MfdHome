@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.17.0 (unreleased)
+## 0.17.0
 
 - **Style from the config** (`style:` in `defs.yaml`): alert tiles in the
   panel and the band and system tiles each take a `width`, severity
