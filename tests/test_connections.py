@@ -26,7 +26,7 @@ VBREAKER = SymbolElement("vb", "breaker", (100, 100), orientation=Orientation.VE
         (BATTERY, "top", (200, 242)),  # top of the terminal nub
         (BATTERY, "bottom", (200, 350)),
         (BATTERY, "top-left", (170, 242)),
-        (BATTERY, "center-right", (230, 300)),
+        (BATTERY, "right", (230, 300)),
         (BREAKER, "in", (630, 300)),
         (BREAKER, "out", (670, 300)),
         (VBREAKER, "in", (100, 80)),
@@ -54,7 +54,7 @@ def test_port_errors() -> None:
 
 def page(tmp_path: Path, elements: str) -> Path:
     path = tmp_path / "p.yaml"
-    body = "page: p\ntitle: P\ncanvas: {width: 1000, height: 600}\nelements:\n"
+    body = "title: P\ncanvas: {width: 1000, height: 600}\nelements:\n"
     path.write_text(body + textwrap.indent(textwrap.dedent(elements), "  "))
     return path
 

@@ -40,7 +40,7 @@ def test_check_passes_when_every_entity_exists(tmp_path: Path) -> None:
 
 def test_check_config_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (tmp_path / "pages").mkdir()
-    (tmp_path / "pages" / "p.yaml").write_text("page: p\ntitle: P\ncanvas: {width: 1}\n")
+    (tmp_path / "pages" / "p.yaml").write_text("title: P\ncanvas: {width: 1}\n")
     assert main(["check", str(tmp_path)]) == 1
     assert "canvas.height: required, but missing" in capsys.readouterr().err
 
@@ -50,11 +50,11 @@ def test_check_warns_of_arrows_hidden_under_frames(
 ) -> None:
     (tmp_path / "pages").mkdir()
     floor = (
-        "- {id: floor, type: group, at: [100, 50], layout: {grid: {columns: 1, padding: 30}},\n"
+        "- {id: floor, type: group, at: [100, 50], grid: {columns: 1}, padding: 30,\n"
         "   items: [{id: t, type: gauge, bind: {value: sensor.t}}]}\n"
     )
     riser = "- {id: riser, type: line, from: [130, 60], to: [130, 200], flow: {when: []%s}}\n"
-    page = "page: p\ntitle: P\ncanvas: {width: 400, height: 300}\nelements:\n"
+    page = "title: P\ncanvas: {width: 400, height: 300}\nelements:\n"
     path = tmp_path / "pages" / "p.yaml"
     path.write_text(page + floor + riser % "")
     assert main(["check", str(tmp_path)]) == 0  # a warning, not a failure
@@ -191,7 +191,7 @@ def test_check_placeholders(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     (tmp_path / "defs.yaml").write_text(
         "placeholders: [sensor.later, sensor.here, sensor.unused]\n"
     )
-    page = "page: p\ntitle: P\ncanvas: {width: 400, height: 300}\nelements:\n"
+    page = "title: P\ncanvas: {width: 400, height: 300}\nelements:\n"
     gauges = "".join(
         f"- {{id: {e}, type: gauge, at: [{x}, 50], bind: {{value: sensor.{e}}}}}\n"
         for x, e in ((50, "later"), (150, "here"), (250, "real"))

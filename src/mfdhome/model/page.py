@@ -61,10 +61,9 @@ class Name:
 class Readout:
     """A displayed value from one of the element's channels.
 
-    ``format`` is a named formatter (``power``, ``data_rate``, ``percent``,
-    ``number``, ``raw``)
-    or a Python format string applied to the numeric value. ``unit`` overrides
-    the entity's ``unit_of_measurement``. ``absolute`` shows the magnitude only
+    ``format`` is a named formatter (``auto``, by unit; ``power``,
+    ``data_rate``, ``percent``, ``number``, ``raw``) or a Python format string
+    applied to the numeric value. ``absolute`` shows the magnitude only
     (useful when direction is shown by a flow arrow). ``anchor=None`` uses the
     default: bottom for symbols, beside the line for lines. ``with_flow`` (on
     a line) shows it only while its direction's flow arrow is drawn: a
@@ -73,8 +72,7 @@ class Readout:
     """
 
     channel: str
-    format: str = "number"
-    unit: str | None = None
+    format: str = "auto"
     absolute: bool = False
     anchor: Anchor | None = None
     along: float = 0.5

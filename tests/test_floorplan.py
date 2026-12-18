@@ -31,7 +31,7 @@ TABLET = Target("tablet", 1280, 768)
 
 def write_page(tmp_path: Path, elements: str) -> Page:
     path = tmp_path / "p.yaml"
-    body = "page: p\ntitle: P\ncanvas: {width: 1000, height: 600}\nelements:\n"
+    body = "title: P\ncanvas: {width: 1000, height: 600}\nelements:\n"
     path.write_text(body + textwrap.indent(textwrap.dedent(elements), "  "))
     return load_page(path, Defs())
 

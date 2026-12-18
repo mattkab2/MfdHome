@@ -228,7 +228,11 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
 - **Page definitions are YAML** (parsed as YAML 1.2 by ruamel.yaml, so `on`/`off`
   stay strings), validated with pydantic. Format reference: `docs/page-schema.md`.
 - Elements are placed at absolute x/y on a logical canvas. Symbols have a fixed
-  size. Text attaches to elements via nine named anchors.
+  size. Text attaches to elements via nine named anchors (`top`, `left`,
+  `top-left`, ...; the long `top-center` forms went in 0.16).
+- **A page's id is its file name and it draws its `title`** at (80, 40)
+  (0.16); the canvas defaults to 1000 x 600. Readouts default to
+  `format: auto` (by unit) and, on lines, to `abs: true`.
 - Elements bind entities to named channels declared by the symbol registry.
   Status rules are in disjunctive normal form (OR of AND-groups) and may refer
   to any entity, not just the element's own channels. Since 0.16 a status
@@ -242,7 +246,7 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
 - **Alerts live in `alerts.yaml`** (systems + alerts), using the same condition
   format as status rules but entity references only.
 - **Annunciator tiles have a fixed size** (108 x 48, 0.13) and are positioned
-  manually or with `tile_grid`. Manual placement must always remain possible.
+  manually or in a frameless group. Manual placement must always remain possible.
   Alert tiles carry **severity dots** down the left: one for each severity
   the alert can show (levels, or its severity, plus one step with
   `escalate`; 0.14.4), each in its severity's slot (advisory bottom,
@@ -329,7 +333,7 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   (`item_defaults` + listed `items`); connecting to an item is a load error.
   Groups derive channels (`sum`/`min`/`max`/`count`) and default to their
   items' worst caution/warning, unavailable only when every item is.
-  `tile_grid` is shorthand for a frameless group of tiles. Elements can bind
+  Elements can bind
   to another element's channel (`array.power`), without chains.
 - **Enclosures** frame elements sharing a cabinet (a battery gateway's grid
   relay and smart-circuit relays): members stay top-level elements with their

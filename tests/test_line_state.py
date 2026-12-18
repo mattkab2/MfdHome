@@ -17,7 +17,6 @@ def link(tmp_path: Path, bind: str, extra: str = "") -> LineElement:
     page.write_text(
         textwrap.dedent(
             f"""\
-            page: p
             title: P
             canvas: {{width: 100, height: 100}}
             elements:
@@ -63,7 +62,6 @@ def test_map_from_state_beside_a_rate(tmp_path: Path) -> None:
     page.write_text(
         textwrap.dedent(
             """\
-            page: p
             title: P
             canvas: {width: 100, height: 100}
             elements:

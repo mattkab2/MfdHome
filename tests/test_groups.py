@@ -26,7 +26,7 @@ from mfdhome.render.resolve import Resolved, Resolver, derive
 from mfdhome.themes import LCD
 from tests.support import ha_state
 
-HEADER = "page: p\ntitle: P\ncanvas: {width: 1000, height: 600}\nelements:\n"
+HEADER = "title: P\ncanvas: {width: 1000, height: 600}\nelements:\n"
 
 
 def page(tmp_path: Path, elements: str) -> Path:
@@ -39,7 +39,8 @@ ARRAY = """\
 - id: array
   type: group
   at: [100, 50]
-  layout: {grid: {columns: 2, gap: 8, padding: 10}}
+  grid: {columns: 2, gap: 8}
+  padding: 10
   channels:
     power: {sum: power}
     peak: {max: power}
@@ -78,17 +79,20 @@ class TestLoading:
             - id: farm
               type: group
               at: [0, 0]
-              layout: {grid: {columns: 2, padding: 0, gap: 0}}
+              grid: {columns: 2, gap: 0}
+              padding: 0
               channels: {power: {sum: power}}
               items:
                 - id: s1
                   type: group
-                  layout: {grid: {columns: 1, padding: 0}}
+                  grid: {columns: 1}
+                  padding: 0
                   channels: {power: {sum: power}}
                   items: [{id: p, type: solar_panel, bind: {power: sensor.a}}]
                 - id: s2
                   type: group
-                  layout: {grid: {columns: 1, padding: 0}}
+                  grid: {columns: 1}
+                  padding: 0
                   channels: {power: {sum: power}}
                   items: [{id: p, type: solar_panel, bind: {power: sensor.b}}]
             """,
@@ -110,7 +114,7 @@ class TestLoading:
             - id: g
               type: group
               at: [0, 0]
-              layout: {grid: {columns: 2}}
+              grid: {columns: 2}
               channels:
                 watts: {sum: wattage}
                 both: {sum: power, max: power}
@@ -242,7 +246,7 @@ class TestResolution:
             - id: banks
               type: group
               at: [0, 0]
-              layout: {grid: {columns: 2}}
+              grid: {columns: 2}
               item_defaults: {type: battery, status: {thresholds: {caution_low: 20}}}
               items:
                 - {id: a, bind: {level: sensor.a}}

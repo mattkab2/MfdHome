@@ -4,14 +4,10 @@
 # the house cold supply feeds the gas water heater and the kitchen sink (cold
 # and hot). Gas, with its detectors, feeds the water heater. Generic entity
 # ids only. Keep the bottom 40 units clear for the banner and keys.
-page: water
-title: Water
-canvas: {width: 1000, height: 600}
+title: WATER
 annunciator: [WATER]   # the band on taller displays, most relevant first
 
 elements:
-  - {id: title, type: text, at: [80, 40], text: WATER}
-
   # --- service entry -----------------------------------------------------------
   - id: service
     type: line

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from mfdhome.layout.anchors import Anchor, Box, box_point, parse_anchor
+from difflib import get_close_matches
+
+from mfdhome.layout.anchors import OLD_NAMES, Anchor, Box, box_point
 from mfdhome.layout.path import Point
 from mfdhome.layout.route import Port
 from mfdhome.model.page import (
@@ -45,25 +47,33 @@ def port_names(element: Element) -> list[str]:
         else []
     )
     edges = [a.value for a in Anchor if a is not Anchor.CENTER]
-    return [*extra, *edges, "top", "bottom", "left", "right"]
+    return [*extra, *edges]
+
+
+def _edge(element: Element, port: str, valid: list[str]) -> Anchor:
+    """The edge or corner ``port`` names; ``ValueError`` naming the closest port, or
+    the new name of one accepted before 0.16."""
+    key = port.strip().lower()
+    if key in OLD_NAMES:
+        raise ValueError(f"port {port!r} is now {OLD_NAMES[key]!r}")
+    anchor = Anchor(key) if key in set(Anchor) else Anchor.CENTER
+    if anchor is Anchor.CENTER:
+        message = f"unknown port {port!r} on {element.id!r}"
+        close = get_close_matches(port, valid, n=1, cutoff=0.7)
+        if close:
+            raise ValueError(f"{message} (did you mean {close[0]!r}?)")
+        raise ValueError(f"{message}; expected: {', '.join(valid)}")
+    return anchor
 
 
 def port_key(element: Element, port: str) -> str:
-    """``port`` as ``ports`` offsets are keyed: a named port as is, an edge or corner
-    by its anchor (``left`` is ``center-left``). Raises ``ValueError`` listing valid
-    ports."""
+    """``port`` as ``ports`` offsets are keyed: a named port, an edge or a corner.
+    Raises ``ValueError`` naming valid ports."""
     if isinstance(element, SymbolElement):
         spec = symbol_spec(element.type, element.params)
         if port in spec.named_ports(element.params):
             return port
-    try:
-        anchor = parse_anchor(port)
-    except ValueError:
-        anchor = Anchor.CENTER
-    if anchor is Anchor.CENTER:
-        valid = ", ".join(port_names(element))
-        raise ValueError(f"unknown port {port!r} on {element.id!r}; expected: {valid}")
-    return anchor.value
+    return _edge(element, port, port_names(element)).value
 
 
 def find_port(element: Element, port: str | None) -> Port:
@@ -116,20 +126,15 @@ def _base_port(element: Element, port: str | None) -> Port:
     box = element_box(element)
     if box is None:
         raise ValueError(f"{element.id!r} cannot be connected to")
-    valid = ", ".join(port_names(element))
+    valid = port_names(element)
     if port is None:
-        raise ValueError(f"connecting to {element.id!r} needs a port: {valid}")
+        raise ValueError(f"connecting to {element.id!r} needs a port: {', '.join(valid)}")
     if isinstance(element, SymbolElement):
         spec = symbol_spec(element.type, element.params)
         named = spec.named_ports(element.params).get(port)
         if named is not None:
             return named(element.at, element.orientation)
-    try:
-        anchor = parse_anchor(port)
-    except ValueError:
-        anchor = Anchor.CENTER
-    if anchor is Anchor.CENTER:
-        raise ValueError(f"unknown port {port!r} on {element.id!r}; expected: {valid}")
+    anchor = _edge(element, port, valid)
     x, y = box_point(box, anchor)
     # Edge midpoints sit on the element's own axis, not the box center: a box can
     # be asymmetric (the battery's terminal nub makes its box taller on top).

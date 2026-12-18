@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import textwrap
 from collections.abc import Collection, Mapping
 from contextlib import suppress
@@ -43,6 +44,8 @@ DEFS_FILE = "defs.yaml"
 ALERTS_FILE = "alerts.yaml"
 DISPLAYS_FILE = "displays.yaml"
 PAGES_DIR = "pages"
+#: A page file's name (its id), as any id.
+PAGE_ID = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*")
 
 
 #: The stand-in page (see :func:`stand_in_config`): its canvas, and how many lines of
@@ -125,10 +128,16 @@ def load_page(path: str | Path, defs: Defs | None = None, alerts: Alerts | None 
     path = Path(path)
     tree = _read(path)
     issues = Issues(path, tree)
+    if not PAGE_ID.fullmatch(path.stem):
+        issues.add(
+            (),
+            f"the file name {path.stem!r} is the page id: use letters, digits, '_', '.' "
+            "or '-', starting with a letter or '_'",
+        )
     model = validate(PageModel, _plain(tree) or {}, (), issues)
     issues.raise_if_any()
     assert model is not None
-    page = build_page(model, defs or Defs(), issues, alerts)
+    page = build_page(path.stem, model, defs or Defs(), issues, alerts)
     issues.raise_if_any()
     logger.debug("loaded page %s from %s", page.id, path)
     return page
@@ -148,7 +157,6 @@ def load_config(directory: str | Path) -> Config:
     alerts_path = directory / ALERTS_FILE
     alerts = load_alerts(alerts_path, defs) if alerts_path.exists() else Alerts()
     pages: dict[str, Page] = {}
-    sources: dict[str, Path] = {}
     problems: list[Issue] = []
     for path in sorted((directory / PAGES_DIR).glob("*.yaml")):
         try:
@@ -156,18 +164,7 @@ def load_config(directory: str | Path) -> Config:
         except ConfigError as exc:
             problems.extend(exc.issues)
             continue
-        if page.id in pages:
-            problems.append(
-                Issue(
-                    path,
-                    None,
-                    "page",
-                    f"duplicate page id {page.id!r} (also in {sources[page.id]})",
-                )
-            )
-            continue
-        pages[page.id] = page
-        sources[page.id] = path
+        pages[page.id] = page  # ids are file names: never twice
     if problems:
         raise ConfigError(problems)
     displays_path = directory / DISPLAYS_FILE
@@ -232,7 +229,7 @@ def _problem_page(error: ConfigError, directory: Path) -> Page:
         TextElement(f"problem-{i}", (50, 160 + 26 * i), line, "start")
         for i, line in enumerate(lines)
     ]
-    return Page("error", "CONFIG ERROR", *STAND_IN_CANVAS, tuple(heading + listed))
+    return Page("error", "", *STAND_IN_CANVAS, tuple(heading + listed))  # its own heading
 
 
 def load_scenario(path: str | Path) -> Scenario:

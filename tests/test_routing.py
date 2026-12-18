@@ -43,7 +43,7 @@ def test_port_directions() -> None:
 
 def page(tmp_path: Path, elements: str) -> Path:
     path = tmp_path / "p.yaml"
-    body = "page: p\ntitle: P\ncanvas: {width: 1000, height: 600}\nelements:\n"
+    body = "title: P\ncanvas: {width: 1000, height: 600}\nelements:\n"
     path.write_text(body + textwrap.indent(textwrap.dedent(elements), "  "))
     return path
 
@@ -56,8 +56,7 @@ def test_lines_route_from_ports(tmp_path: Path) -> None:
         - {id: bat, type: battery, at: [300, 450], bind: {level: sensor.soc}}
         - {id: up, type: line, from: bat.top, to: bus}
         - {id: across, type: line, from: bat.right, to: bus}
-        - {id: forced, type: line, from: bat.right, to: bus, elbow: vertical-first}
-        - {id: diag, type: line, from: bat.right, to: bus, route: straight}
+        - {id: forced, type: line, from: bat.right, to: bus, via: [[330, 300]]}
         - {id: bent, type: line, from: bat.right, to: bus, via: [[400, 400]]}
         """,
     )
@@ -65,14 +64,11 @@ def test_lines_route_from_ports(tmp_path: Path) -> None:
     assert lines["up"] == ((300, 392), (300, 300), (500, 300))  # leaves the top going up
     assert lines["across"] == ((330, 450), (500, 450), (500, 300))
     assert lines["forced"] == ((330, 450), (330, 300), (500, 300))
-    assert lines["diag"] == ((330, 450), (500, 300))
     assert lines["bent"] == ((330, 450), (400, 400), (500, 300))
 
 
-def test_elbow_needs_auto_routing(tmp_path: Path) -> None:
-    path = page(
-        tmp_path,
-        "- {id: l, type: line, from: [0, 0], to: [5, 5], via: [[1, 1]], elbow: vertical-first}\n",
-    )
-    with pytest.raises(ConfigError, match="'elbow' only applies to auto-routed"):
+@pytest.mark.parametrize("key", ["elbow: vertical-first", "route: straight"])
+def test_route_and_elbow_are_removed(tmp_path: Path, key: str) -> None:
+    path = page(tmp_path, f"- {{id: l, type: line, from: [0, 0], to: [5, 5], {key}}}\n")
+    with pytest.raises(ConfigError, match="'route' and 'elbow' are removed: give the bends"):
         load_page(path)

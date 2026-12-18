@@ -4,9 +4,7 @@
 # own condenser, cooling only. Each has its own filter and thermostat; room
 # temperatures are grouped by floor. Generic entity ids only. Keep the bottom
 # 40 units clear for the banner and keys.
-page: hvac
 title: HVAC
-canvas: {width: 1000, height: 600}
 annunciator: [HVAC, WX]   # the band on taller displays, most relevant first
 
 defs:
@@ -27,8 +25,6 @@ defs:
       when: [{entity: climate.upstairs, attribute: hvac_action, eq: cooling}]
 
 elements:
-  - {id: title, type: text, at: [80, 40], text: HVAC}
-
   - id: outdoor
     type: gauge
     at: [130, 110]
@@ -102,7 +98,7 @@ elements:
   - id: floor_2
     type: group
     at: [470, 70]
-    layout: {grid: {columns: 3, gap: 12, padding: 12}}
+    grid: {columns: 3, gap: 12}
     name: {text: FLOOR 2, anchor: top}
     item_defaults: {type: gauge, status: {thresholds: room_temp}}
     items:
@@ -113,7 +109,7 @@ elements:
   - id: floor_1
     type: group
     at: [470, 190]
-    layout: {grid: {columns: 3, gap: 12, padding: 12}}
+    grid: {columns: 3, gap: 12}
     name: {text: FLOOR 1, anchor: top}
     item_defaults: {type: gauge, status: {thresholds: room_temp}}
     items:

@@ -35,11 +35,10 @@ class TestSliding:
         assert moved(tank, "left", 6) == Port((left.point[0], 106), left.direction)
         assert moved(tank, "top", -4) == Port((96, top.point[1]), top.direction)
 
-    def test_aliases_share_one_offset(self) -> None:
-        tank = replace(symbol("tank"), ports={"center-left": 6.0})
-        assert find_port(tank, "left") == find_port(tank, "center-left")
+    def test_edges_are_keyed_by_their_names(self) -> None:
+        tank = replace(symbol("tank"), ports={"left": 6.0})
         assert find_port(tank, "left").point[1] == 106
-        assert port_key(tank, "left") == "center-left"
+        assert port_key(tank, "left") == "left"
 
     def test_named_ports_slide_across_their_direction(self) -> None:
         valve = symbol("ball_valve")
@@ -75,16 +74,15 @@ class TestSliding:
 
     def test_other_ports_are_unchanged(self) -> None:
         tank = symbol("tank")
-        assert find_port(replace(tank, ports={"center-left": 6.0}), "right") == find_port(
-            tank, "right"
-        )
+        assert find_port(replace(tank, ports={"left": 6.0}), "right") == find_port(tank, "right")
 
 
 GROUP = """\
 - id: floor
   type: group
   at: [100, 100]
-  layout: {grid: {columns: 3, gap: [10, 0], padding: 10}}
+  grid: {columns: 3, gap: [10, 0]}
+  padding: 10
   item_defaults: {type: sensor}
   items: [{id: a}, {id: b}, {id: c}]
   PORTS
@@ -108,7 +106,7 @@ def test_a_group_port_moves_and_its_line_drops_straight(tmp_path: Path) -> None:
         ("{nowhere: {offset: 2}}", "unknown port 'nowhere' on 'v'"),
         ("{top-left: {offset: 2}}", "has no edge to slide along"),
         ("{in: {offset: 50}}", "moves port 'in' off 'v'"),
-        ("{left: {offset: 1}, center-left: {offset: 2}}", "port 'center-left' is given twice"),
+        ("{center-left: {offset: 2}}", "port 'center-left' is now 'left'"),
         ("{in: {shift: 2}}", "shift"),
     ],
 )
@@ -124,7 +122,7 @@ def test_items_take_no_ports(tmp_path: Path) -> None:
     - id: floor
       type: group
       at: [0, 0]
-      layout: {grid: {columns: 1}}
+      grid: {columns: 1}
       items: [{id: a, type: sensor, ports: {left: {offset: 1}}}]
     """
     assert any("connect only through the group" in e for e in errors(page_file(tmp_path, body)))

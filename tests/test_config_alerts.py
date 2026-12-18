@@ -123,12 +123,12 @@ def test_named_condition_with_channel_rejected_in_alerts(tmp_path: Path) -> None
 
 
 def test_config_without_alerts_file(tmp_path: Path) -> None:
-    write(tmp_path / "pages/p.yaml", "page: p\ntitle: P\ncanvas: {width: 1, height: 1}\n")
+    write(tmp_path / "pages/p.yaml", "title: P\ncanvas: {width: 1, height: 1}\n")
     assert load_config(tmp_path).alerts.alerts == ()
 
 
 def page_with(tmp_path: Path, elements: str) -> Path:
-    body = "page: p\ntitle: P\ncanvas: {width: 1000, height: 600}\nelements:\n"
+    body = "title: P\ncanvas: {width: 1000, height: 600}\nelements:\n"
     return write(tmp_path / "p.yaml", body + textwrap.indent(textwrap.dedent(elements), "  "))
 
 
@@ -145,7 +145,8 @@ def test_tiles_grid_and_alert_status(tmp_path: Path) -> None:
     path = page_with(
         tmp_path,
         """\
-        - {id: ann, type: tile_grid, at: [20, 30], columns: 1, gap: 10, tiles: [GRID, BATT]}
+        - {id: ann, type: group, at: [20, 30], frame: none, padding: 0, grid: {columns: 1, gap: 10},
+           item_defaults: {type: tile}, items: [{system: GRID}, {system: BATT}]}
         - {id: solo, type: tile, at: [500, 300], system: BATT, label: BATT SYS}
         - id: feed
           type: line
@@ -156,7 +157,7 @@ def test_tiles_grid_and_alert_status(tmp_path: Path) -> None:
     )
     page = load_page(path, defs, alerts)
     grid, solo, feed = page.elements
-    assert isinstance(grid, GroupElement)  # tile_grid is a frameless, unpadded group
+    assert isinstance(grid, GroupElement)  # a frameless, unpadded group of tiles
     assert grid.frame is Frame.NONE and grid.size == (108, 106)
     assert grid.items == (
         TileElement("ann.GRID", (74, 54), "GRID"),
@@ -174,8 +175,9 @@ def test_tile_reference_errors(tmp_path: Path) -> None:
     path = page_with(
         tmp_path,
         """\
-        - {id: ann, type: tile_grid, at: [0, 0], columns: 0, tiles: [GRID]}
-        - {id: ann2, type: tile_grid, at: [0, 0], columns: 2, tiles: [GRID, HVAC]}
+        - {id: ann, type: tile_grid, at: [0, 0], columns: 1, tiles: [GRID]}
+        - {id: ann2, type: group, at: [0, 0], grid: {columns: 2},
+           items: [{type: tile, system: HVAC}]}
         - {id: t, type: tile, at: [0, 0], system: WX, label: OVERLONG}
         - id: l
           type: line
@@ -187,8 +189,10 @@ def test_tile_reference_errors(tmp_path: Path) -> None:
     with pytest.raises(ConfigError) as info:
         load_page(path, defs, alerts)
     msgs = [f"{i.line}: {i.loc}: {i.message}" for i in info.value.issues]
-    assert any(m.startswith("5: elements[0].columns: must be at least 1") for m in msgs)
-    assert "6: elements[1].tiles[1]: unknown system 'HVAC'; expected: GRID, BATT" in msgs
+    assert any(
+        m.startswith("4: elements[0].type: 'tile_grid' is removed: use a group") for m in msgs
+    )
+    assert "6: elements[1].items[0].system: unknown system 'HVAC'; expected: GRID, BATT" in msgs
     assert "7: elements[2].system: unknown system 'WX'; expected: GRID, BATT" in msgs
     assert (
         "7: elements[2].label: tile label 'OVERLONG' doesn't fit a tile"

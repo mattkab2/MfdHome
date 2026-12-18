@@ -163,7 +163,7 @@ def test_bridge_zero_is_house_wide(tmp_path: Path) -> None:
     config_dir = tmp_path / "config"
     (config_dir / "pages").mkdir(parents=True)
     (config_dir / "pages" / "p.yaml").write_text(
-        f"page: p\ntitle: P\ncanvas: {{width: 100, height: 100}}\n"
+        f"title: P\ncanvas: {{width: 100, height: 100}}\n"
         f"defs: {{bridge_zero: {{{RX}: 60s}}}}\nelements: []\n"
     )
     with pytest.raises(ConfigError, match="bridge_zero is house-wide"):
@@ -213,7 +213,6 @@ def test_the_config_lists_its_statistics(tmp_path: Path) -> None:
     (config_dir / "alerts.yaml").write_text(SYSTEMS + GAS_TODAY)
     (config_dir / "pages" / "p.yaml").write_text(
         textwrap.dedent("""\
-        page: p
         title: P
         canvas: {width: 200, height: 200}
         elements:

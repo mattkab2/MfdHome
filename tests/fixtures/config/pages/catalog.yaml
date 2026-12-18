@@ -1,12 +1,8 @@
 # Symbol catalog: every symbol type that isn't on another test page, wired
 # through its named ports. Not shown on any display; rendered by the tests.
-page: catalog
-title: Catalog
-canvas: {width: 1000, height: 600}
+title: CATALOG
 
 elements:
-  - {id: title, type: text, at: [80, 40], text: CATALOG}
-
   # --- electrical: three branches -> combiner -> net meter -> smart circuit --
   - {id: branch_a, type: line, from: [200, 123.33], to: combiner.in1}
   - {id: branch_b, type: line, from: [200, 150], to: combiner.in2}
@@ -18,7 +14,7 @@ elements:
     params: {inputs: 3}
     name: COMB
     bind: {power: sensor.pv_power}
-    readouts: [{value: power, format: power}]
+    readouts: [power]
 
   - {id: to_meter, type: line, from: combiner.out, to: net_meter.in}
 
@@ -27,7 +23,7 @@ elements:
     at: [420, 150]
     name: NET
     bind: {power: sensor.net_power}   # negative: exporting
-    readouts: [{value: power, format: power}]
+    readouts: [power]
 
   - {id: to_circuit, type: line, from: net_meter.out, to: ev_circuit.in}
 
@@ -56,7 +52,7 @@ elements:
     at: [120, 380]
     name: WATER
     bind: {flow: sensor.water_flow}
-    readouts: [{value: flow}]
+    readouts: [flow]
 
   - {id: to_main, type: line, from: water_meter.out, to: main_valve.in}
 

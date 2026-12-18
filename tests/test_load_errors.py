@@ -23,7 +23,6 @@ PYDANTIC = (
 )
 
 PAGE = """\
-page: p
 title: P
 canvas: {width: 1000, height: 600}
 elements:
@@ -62,7 +61,7 @@ BROKEN = [
     ("page", page("{id: a, type: room, points: [[0, 0], [1, 1]]}")),
     ("page", page("{id: a, type: alert_log, at: [0, 0], size: [0, 10]}")),
     ("page", page("{id: a, type: line, from: [0, 0], to: [1, 1], flow: {threshold: -1}}")),
-    ("page", "page: p\ntitle: P\ncanvas: {width: wide, height: 600}\n"),
+    ("page", "title: P\ncanvas: {width: wide, height: 600}\n"),
     ("alerts", "alerts:\n  - {id: a, system: S, message: M, severity: advisry, when: []}\n"),
     ("alerts", "systems: {S: {label: S}}\nalerts:\n  - {id: a, system: S, message: M}\n"),
     ("alerts", "systems: {S: {lable: S}}\n"),

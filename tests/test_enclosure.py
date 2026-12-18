@@ -12,7 +12,7 @@ from mfdhome.symbols.geometry import element_box
 from mfdhome.themes import LCD, Target
 from tests.support import ha_state
 
-HEADER = "page: p\ntitle: P\ncanvas: {width: 1000, height: 600}\nelements:\n"
+HEADER = "title: P\ncanvas: {width: 1000, height: 600}\nelements:\n"
 
 CABINET = """\
 - {id: relay, type: breaker, at: [100, 100], bind: {state: switch.a},

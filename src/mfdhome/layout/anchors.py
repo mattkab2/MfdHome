@@ -33,50 +33,54 @@ LINE_GAP = 14.0
 
 
 class Anchor(StrEnum):
-    """The nine anchor positions."""
+    """The nine anchor positions, by their config names: edges by the edge's name,
+    corners by row and column."""
 
     TOP_LEFT = "top-left"
-    TOP_CENTER = "top-center"
+    TOP_CENTER = "top"
     TOP_RIGHT = "top-right"
-    CENTER_LEFT = "center-left"
+    CENTER_LEFT = "left"
     CENTER = "center"
-    CENTER_RIGHT = "center-right"
+    CENTER_RIGHT = "right"
     BOTTOM_LEFT = "bottom-left"
-    BOTTOM_CENTER = "bottom-center"
+    BOTTOM_CENTER = "bottom"
     BOTTOM_RIGHT = "bottom-right"
 
     @property
     def row(self) -> str:
         """``top``, ``center`` or ``bottom``."""
-        return self.value.split("-")[0]
+        first = self.value.split("-")[0]
+        return first if first in ("top", "bottom") else "center"
 
     @property
     def column(self) -> str:
         """``left``, ``center`` or ``right``."""
-        parts = self.value.split("-")
-        return parts[1] if len(parts) == 2 else "center"
+        last = self.value.split("-")[-1]
+        return last if last in ("left", "right") else "center"
 
 
-ALIASES = {
-    "top": Anchor.TOP_CENTER,
-    "bottom": Anchor.BOTTOM_CENTER,
-    "left": Anchor.CENTER_LEFT,
-    "right": Anchor.CENTER_RIGHT,
-    "middle": Anchor.CENTER,
+#: Names accepted before 0.16, and what they are now.
+OLD_NAMES = {
+    "top-center": "top",
+    "bottom-center": "bottom",
+    "center-left": "left",
+    "center-right": "right",
+    "middle": "center",
 }
 
 
 def parse_anchor(name: str) -> Anchor:
-    """Parse an anchor name or alias; raises ``ValueError`` for unknown names."""
+    """Parse an anchor name; raises ``ValueError`` for unknown names, naming the new
+    name of one accepted before 0.16."""
     key = name.strip().lower()
-    if key in ALIASES:
-        return ALIASES[key]
+    if key in OLD_NAMES:
+        raise ValueError(f"{name!r} is now {OLD_NAMES[key]!r}")
     return Anchor(key)
 
 
 def anchor_names() -> list[str]:
-    """All accepted anchor names, including aliases."""
-    return [a.value for a in Anchor] + list(ALIASES)
+    """All accepted anchor names."""
+    return [a.value for a in Anchor]
 
 
 @dataclass(frozen=True)

@@ -121,7 +121,7 @@ def test_status_may_name_the_alert_or_an_instance(tmp_path: Path) -> None:
     (tmp_path / "pages").mkdir()
     page = tmp_path / "pages" / "p.yaml"
     page.write_text(
-        "page: p\ntitle: P\ncanvas: {width: 100, height: 100}\nelements:\n"
+        "title: P\ncanvas: {width: 100, height: 100}\nelements:\n"
         "  - {id: s, type: sensor, at: [50, 50], bind: {state: binary_sensor.x},\n"
         "     status: {alerts: [leak, leak.bsm]}}\n"
     )

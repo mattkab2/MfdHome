@@ -322,16 +322,22 @@ Name = Annotated[NameModel | None, _shorthand("text")]
 
 
 class ReadoutModel(Strict):
-    """A displayed channel value."""
+    """A displayed channel value; a bare string is shorthand for ``{value: ...}``.
+
+    ``format`` defaults to ``auto`` (by unit); ``abs`` to true on lines (the
+    arrow shows direction) and false on symbols.
+    """
 
     value: str
-    format: str = "number"
-    unit: str | None = None
-    abs: bool = False
+    format: str = "auto"
+    abs: bool | None = None
     anchor: str | None = None
     along: Fraction = 0.5
     offset: Coord = (0.0, 0.0)
     with_flow: bool = False  # lines: only while that direction's arrow is drawn
+
+
+Readouts = list[Annotated[ReadoutModel, _shorthand("value")]]
 
 
 class TagModel(Strict):
@@ -394,7 +400,7 @@ class _Bound(Strict):
     bind: dict[str, Bind] = {}
     name: Name = None
     status: StatusModel | None = None
-    readouts: list[ReadoutModel] = []
+    readouts: Readouts = []
 
 
 class PortModel(Strict):
@@ -425,8 +431,6 @@ class LineModel(_Bound):
     from_: Endpoint = Field(alias="from")
     to: Endpoint
     via: list[Coord] = []
-    route: Literal["auto", "straight"] = "auto"
-    elbow: Literal["horizontal-first", "vertical-first"] | None = None
     flow: Annotated[
         FlowModel | None,
         BeforeValidator(lambda v: {} if v is True else None if v is False else v),
@@ -438,19 +442,15 @@ class LineModel(_Bound):
 
     @model_validator(mode="before")
     @classmethod
-    def _casing_is_draw(cls, data: Any) -> Any:
+    def _removed_keys(cls, data: Any) -> Any:
         if isinstance(data, dict) and "casing" in data:
             raise ValueError(
                 "'casing' is replaced by 'draw': 'casing: false' is 'draw: plain', "
                 "'casing: true' is 'draw: cased' (the default)"
             )
+        if isinstance(data, dict) and {"route", "elbow"} & data.keys():
+            raise ValueError("'route' and 'elbow' are removed: give the bends with 'via'")
         return data
-
-    @model_validator(mode="after")
-    def _elbow_needs_auto_route(self) -> Self:
-        if self.elbow is not None and (self.via or self.route == "straight"):
-            raise ValueError("'elbow' only applies to auto-routed 'from'/'to' lines (no 'via')")
-        return self
 
 
 class TextModel(Strict):
@@ -521,29 +521,11 @@ class AlertPanelModel(Strict):
     systems: list[Ident] = []
 
 
-class TileGridModel(Strict):
-    """A grid of tiles; ``at`` is the grid's top-left corner. Expanded at load time."""
-
-    id: Ident
-    type: Literal["tile_grid"]
-    at: Coord
-    columns: Annotated[int, Field(ge=1)]
-    gap: Gap = (16.0, 16.0)
-    tiles: Annotated[list[Ident], Field(min_length=1)]
-
-
 class GridModel(Strict):
-    """Grid layout: ``columns`` per row; ``padding`` between the frame and the cells."""
+    """A group's grid: ``columns`` per row, ``gap`` between cells."""
 
     columns: Annotated[int, Field(ge=1)]
     gap: Gap = (16.0, 16.0)
-    padding: Annotated[float, Field(ge=0)] = 12.0
-
-
-class LayoutModel(Strict):
-    """How a group positions its items (only ``grid`` for now)."""
-
-    grid: GridModel
 
 
 class DerivedModel(Strict):
@@ -564,21 +546,33 @@ class DerivedModel(Strict):
 
 
 class GroupModel(Strict):
-    """A container; ``at`` is its top-left corner. Items are validated one by one."""
+    """A container; ``at`` is its top-left corner. Items are validated one by one,
+    laid out by ``grid``, ``padding`` in from the frame."""
 
     id: Ident
     type: Literal["group"]
     at: Coord
-    layout: LayoutModel
+    grid: GridModel
+    padding: Annotated[float, Field(ge=0)] = 12.0
     frame: Literal["outline", "none"] = "outline"
     over_lines: bool = True
     ports: dict[str, PortModel] = {}
     name: Name = None
     status: StatusModel | None = None
-    readouts: list[ReadoutModel] = []
+    readouts: Readouts = []
     channels: dict[Ident, dict[str, Any]] = {}  # validated one by one as DerivedModel
     item_defaults: dict[str, Any] = {}
     items: Annotated[list[dict[str, Any]], Field(min_length=1)]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _layout_is_grid(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "layout" in data:
+            raise ValueError(
+                "'layout: {grid: {...}}' is now 'grid: {columns, gap}', with 'padding' "
+                "beside it on the group"
+            )
+        return data
 
 
 class EnclosureModel(Strict):
@@ -825,14 +819,21 @@ class CanvasModel(Strict):
 
 
 class PageModel(Strict):
-    """A page file. Elements are validated one by one against their type's model."""
+    """A page file (its id is the file name). Elements are validated one by one
+    against their type's model; the page draws its ``title``."""
 
-    page: Ident
     title: str
-    canvas: CanvasModel
+    canvas: CanvasModel = CanvasModel(width=1000, height=600)
     annunciator: list[Ident] = []  # systems in the band on taller displays
     defs: DefsModel | None = None
     elements: list[dict[str, Any]] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def _id_is_file_name(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "page" in data:
+            raise ValueError("the page id is the file name: drop 'page:'")
+        return data
 
 
 class ScenarioStateModel(Strict):

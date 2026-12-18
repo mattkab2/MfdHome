@@ -1,13 +1,10 @@
 # Mirrored symbols: each plain and with `mirror: true`, horizontal on the left and
 # vertical on the right, with lines on their ports. Not shown on any display;
 # rendered by the tests.
-page: mirror
-title: Mirror
+title: MIRROR
 canvas: {width: 1200, height: 700}
 
 elements:
-  - {id: title, type: text, at: [80, 30], text: MIRROR}
-
   # Horizontal: plain at x 140, mirrored at x 400.
   - {id: cv, type: check_valve, at: [140, 90]}
   - {id: cv_m, type: check_valve, at: [400, 90], params: {mirror: true}}

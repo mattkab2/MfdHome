@@ -127,7 +127,7 @@ def _collect_labels(
             )
         )
     for r in readouts:
-        text = format_value(values[r.channel], r.format, r.unit, r.absolute)
+        text = format_value(values[r.channel], r.format, absolute=r.absolute)
         anchor = r.anchor or default_readout(r)
         labels.append(
             _Label(text, theme.font_size, theme.text_in(status), anchor, r.along, r.offset)
@@ -567,6 +567,10 @@ def _layer(element: Element) -> int:
             return 1
 
 
+#: Where a page's title is drawn: the center of its text.
+TITLE_AT = (80.0, 40.0)
+
+
 def render_page(
     page: Page,
     state: StateSnapshot,
@@ -605,8 +609,16 @@ def render_page(
     bores = [bore for _, bore, _ in layers if bore]
     frames = sum(_layer(e) == 0 for e in page.elements)
     groups = [group for _, _, group in layers]
+    title = _text(
+        Placement(*TITLE_AT, "middle", None),
+        page.title,
+        theme.label_font_size,
+        theme.text_color,
+        theme,
+    )
     children = [
         svg.rect(0, 0, page.width, height, {"fill": theme.background}),
+        *([svg.element("g", {"id": "title"}, [title])] if page.title else []),
         *groups[:frames],
         # Every line's casing beneath every bore, and every bore beneath every line's
         # body, so pipes merge at joints with or without a junction dot.

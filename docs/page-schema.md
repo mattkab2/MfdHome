@@ -26,15 +26,17 @@ pages/electrical.yaml:23: elements[3].bind.voltage: unknown breaker channel 'vol
 ## Page
 
 ```yaml
-page: electrical             # page id, unique across the config
-title: Electrical
-canvas: {width: 1000, height: 600}   # logical units; scaled to each display
+# pages/electrical.yaml: the page id is the file name (electrical)
+title: ELEC                  # drawn top left
+canvas: {width: 1000, height: 600}   # optional (this is the default): logical units
 annunciator: [GRID, BATT]    # optional: systems in the band on taller displays
 defs: {...}                  # optional page-local defs (same shape as defs.yaml)
 elements: [...]
 ```
 
-Page-local `defs` may not redefine a name from the shared `defs.yaml`.
+The page draws its `title` centered on (80, 40), so no element may take the
+id `title`. The canvas is in logical units, scaled to each display. Page-local
+`defs` may not redefine a name from the shared `defs.yaml`.
 `annunciator` names the systems this page is about, most relevant first: on
 a taller display their alerts fill the band below the page (see "Taller
 displays").
@@ -42,7 +44,7 @@ displays").
 ## Elements
 
 Every element has an `id` (unique on the page) and a `type`: a symbol type
-(below), `line`, `node`, `text`, `tile`, `tile_grid`, `group`, `enclosure`,
+(below), `line`, `node`, `text`, `tile`, `group`, `enclosure`,
 `alert_log`, `alert_panel`, or a floorplan `room` or `wall`.
 
 ### Symbols
@@ -85,7 +87,7 @@ Any registered symbol type, or a glyph the house defines (see "Glyphs"), centere
 | `water_heater` | `temperature` (numeric), `heating` | none | `heating`: states that mean the burner is lit, default `[on, heating]` |
 | `outlet` | `state` | none | `label`: up to 5 characters, default `OUT`; `outdoor`: true doubles the back edge; `inlets`: 1 (default) or 2 for hot and cold; `mirror` |
 | `sensor` | `state` | none | `code`: up to 3 characters drawn inside (`W`, `S`, `CO`, ...); `active`: states that mean tripped, default `[on]` |
-| `gauge` | `value` (numeric) | `value` | `format`: a named format or format string, default `number`; `unit`: replaces the entity's unit |
+| `gauge` | `value` (numeric) | `value` | `format`: a named format or format string, default `auto` (a binding's `unit` replaces the entity's) |
 | `radon` | `value` (numeric) | `value` | as for `gauge`; `format` defaults to `"{:.1f} pCi/L"` |
 | `furnace` | `action` | none | `coil`: true adds an AC coil; `heating`: actions that light the burner, default `[heating, on]`; `cooling`: actions that chill the coil, default `[cooling]`; `blowing`: actions that run the blower, default `[heating, cooling, fan, on]`; `mirror` (return on the right, refrigerant and gas on the left) |
 | `air_handler` | `action` | none | as for `furnace` (no burner); `coil` defaults to true; `mirror` likewise |
@@ -269,15 +271,13 @@ Chains aren't allowed: the target channel can't itself be bound to an element.
   from: [880, 300]           # a coordinate, a node id, or element.port
   to: main_breaker.out
   via: [[700, 250]]          # optional bend points (otherwise auto-routed)
-  elbow: vertical-first      # optional: horizontal-first | vertical-first
-  route: straight            # optional: allow a diagonal instead of an elbow
   draw: plain                # optional: cased (default) | plain | wavy
   tag: HW                    # optional: what it carries, or {text: HW, along: 0.7}
   bind: {rate: sensor.grid_power}
   flow: {threshold: 10}      # or just 'true' (threshold 0: any nonzero rate), or a condition
   name: {text: GRID, along: 0, anchor: right}
   status: {...}
-  readouts: [{value: rate, format: power, abs: true}]
+  readouts: [rate]
 ```
 
 A line always runs `from` one endpoint `to` another. Give `via` points for an
@@ -312,9 +312,9 @@ elbow:
   has no direction (a node or a coordinate), the last leg enters the end port
   head-on. If neither end has a direction, it goes horizontal first.
 
-`elbow` forces which leg comes first, and `route: straight` draws one
-straight segment between the two ends, diagonal if need be, ignoring port
-directions. Status patterns, flow arrows and tags follow it at any angle.
+For another path, such as the other leg first, give the bends with `via`;
+the segments between its points may be diagonal. Status patterns, flow
+arrows and tags follow a line at any angle.
 
 Lines have three channels. `rate` (numeric, primary) is whatever the line carries,
 such as power in W, water flow in gal/min or throughput in Mbps. With `flow`,
@@ -375,8 +375,8 @@ line.
   bind: {rate: sensor.core_switch_port_1_rx, rate_back: sensor.core_switch_port_1_tx}
   flow: {threshold: 1}
   readouts:
-    - {value: rate, format: data_rate}        # above, over the download harpoon
-    - {value: rate_back, format: data_rate}   # below, under the upload harpoon
+    - rate                   # above, over the download harpoon
+    - rate_back              # below, under the upload harpoon
 ```
 
 `state` is the link's own state, for a line whose health can be read but
@@ -494,7 +494,7 @@ node's center, so cores meeting at a corner leave no notch.
 ### Text
 
 ```yaml
-- {id: title, type: text, at: [80, 40], text: ELEC, align: middle}   # start | middle | end
+- {id: floor_label, type: text, at: [254, 420], text: 1ST FLOOR, align: middle}   # start | middle | end
 ```
 
 ### Tiles
@@ -509,16 +509,19 @@ one wraps at a space onto a second line (`GRID TIE` reads `GRID` over
 - {id: grid_tile, type: tile, at: [224, 232], system: GRID, label: GRID TIE}   # label optional
 ```
 
-`tile_grid` is shorthand for a frameless, unpadded group of tiles laid out row
-by row from its top-left corner `at`. Tile ids are `<grid id>.<system>`:
+For a row or block of tiles, use a frameless, unpadded group of them (see
+Groups). A tile item's id defaults to its system, so the ids below are
+`annunciator.GRID` and so on:
 
 ```yaml
 - id: annunciator
-  type: tile_grid
+  type: group
   at: [144, 200]
-  columns: 4
-  gap: 24          # or [x, y]
-  tiles: [GRID, BATT, WATER, LEAK, HVAC, NET, SEC, WX]
+  frame: none
+  padding: 0
+  grid: {columns: 4, gap: 24}
+  item_defaults: {type: tile}
+  items: [{system: GRID}, {system: BATT}, {system: WATER}, {system: LEAK}]
 ```
 
 What a tile shows:
@@ -654,7 +657,7 @@ of its own runs on a power threshold:
   at: [260, 420]
   params: {code: DRY, threshold: 10}       # W; not with `running`
   bind: {state: sensor.dryer_power, power: sensor.dryer_power}
-  readouts: [{value: power, format: power}]
+  readouts: [power]
 ```
 
 Faults come from `status` as on any symbol (`map: {error: caution}`).
@@ -719,7 +722,8 @@ their own: they connect through the group, which has ports like a symbol.
 - id: array
   type: group
   at: [348, 30]                      # top-left of the group's box
-  layout: {grid: {columns: 6, gap: 8, padding: 12}}
+  grid: {columns: 6, gap: 8}         # gap: [x, y], or one number for both
+  padding: 12                        # frame to cells (default 12)
   frame: outline                     # or none
   over_lines: true                   # drawn above every line (default)
   name: {text: SOLAR, anchor: left}
@@ -728,7 +732,7 @@ their own: they connect through the group, which has ports like a symbol.
     offline: {count: unavailable}    # count of items in a status
   status:
     caution: [{channel: offline, ge: 2}]
-  readouts: [{value: power, format: power}]
+  readouts: [power]
   item_defaults: {type: solar_panel}  # merged into every item
   items:
     - {id: p1, bind: {power: sensor.pv_p1_power}}
@@ -739,8 +743,9 @@ their own: they connect through the group, which has ports like a symbol.
   explicitly. A group's own `ports` (offsets) work as on a symbol (see
   Ports). Item ids are scoped to the group, so `p1` becomes `array.p1`. An
   item can't set `at`.
-- **Layout:** cells are the size of the largest item, and each item is centered
-  in its cell. `padding` is the space between the frame and the cells.
+- **Grid:** items fill `columns` cells a row, in order. Cells are the size of
+  the largest item, and each item is centered in its cell. `padding` is the
+  space between the frame and the cells.
 - **Derived channels** work in rules and readouts like any other channel. Items
   without usable data are left out of `sum`, `min` and `max`.
 - **Status:** without rules, a group takes its items' worst caution or warning.
@@ -784,22 +789,27 @@ connections, which cross the frame.
 ```yaml
 name: {text: BATT, anchor: top, offset: [0, -2]}
 readouts:
-  - {value: level, format: percent, anchor: bottom}
-  - {value: power, format: power}
+  - power                    # shorthand for {value: power}
+  - {value: level, anchor: bottom}
   - {value: temp, format: "{:.1f} °C"}
 ```
 
 - `value` is a channel name, and it must be bound.
 - `format` is one of the named formatters, or a Python format string applied
   to the number:
+  - `auto` (default): by the unit: `power` for W or kW, `data_rate` for a
+    data rate, `percent` for %, otherwise `number`
   - `power`: W below 1000 and kW above; kW input is normalized
   - `data_rate`: bits per second, scaled to b/s, kb/s, Mb/s or Gb/s; any of Home
     Assistant's data rate units is converted (no unit: Mbit/s)
   - `percent`
   - `number`: up to 2 decimals plus the unit
   - `raw`: the state string as-is
-- `unit` overrides the entity's `unit_of_measurement`.
-- `abs: true` shows the magnitude, for use when a flow arrow shows direction.
+- A binding's `unit` replaces the entity's `unit_of_measurement` (see
+  Bindings).
+- `abs` shows the magnitude. It's the default on lines, whose flow arrow shows
+  direction (`abs: false` keeps the sign); symbol readouts keep the sign (a
+  battery's power) unless `abs: true`.
 - `with_flow: true` (line readouts) shows the value only while its direction's
   flow arrow is drawn: a `rate_back` readout with the backward arrow, any other
   with the forward one. Busy pages (the network) then label only what moves.
@@ -813,15 +823,15 @@ status color.
 Nine positions around the element's bounding box:
 
 ```
-  top-left        top-center         top-right
+  top-left           top            top-right
              ┌──────────────────┐
- center-left │      center      │ center-right
+       left  │      center      │  right
              └──────────────────┘
- bottom-left     bottom-center      bottom-right
+ bottom-left        bottom        bottom-right
 ```
 
-Aliases: `top`, `bottom`, `left`, `right` (the edge centers) and `middle` (the
-same as `center`).
+Edges are named by the edge (`top`, `left`), corners by row and column
+(`top-left`). The same names are a box's ports.
 
 - **Columns** set horizontal alignment so text grows away from the symbol: text
   in the left column ends at the anchor, the center column is centered, and text

@@ -1,15 +1,22 @@
 # Status / annunciator page: the home page. One fixed-size tile per system.
 # Keep the bottom 40 units clear for the annunciator banner.
-page: status
-title: Status
-canvas: {width: 1000, height: 600}
+title: STATUS
 
 elements:
-  - {id: title, type: text, at: [80, 40], text: STATUS}
   # 4 x 120 tiles + 3 x 24 gaps = 552 wide, centered: (1000 - 552) / 2 = 224
   - id: annunciator
-    type: tile_grid
+    type: group
     at: [224, 200]
-    columns: 4
-    gap: 24
-    tiles: [GRID, BATT, WATER, LEAK, HVAC, NET, SEC, WX]
+    frame: none
+    padding: 0
+    grid: {columns: 4, gap: 24}
+    item_defaults: {type: tile}
+    items:
+      - {system: GRID}
+      - {system: BATT}
+      - {system: WATER}
+      - {system: LEAK}
+      - {system: HVAC}
+      - {system: NET}
+      - {system: SEC}
+      - {system: WX}

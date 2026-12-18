@@ -1,13 +1,9 @@
 # Grid -> meter -> house bus -> loads, with a battery on the bus.
 # Signs: grid power positive = import; battery power positive = charging.
-page: power
-title: Power
-canvas: {width: 1000, height: 600}
+title: POWER
 annunciator: [GRID, BATT]       # alerts shown under the page on taller displays
 
 elements:
-  - {id: title, type: text, at: [80, 40], text: POWER}
-
   - id: grid
     type: line
     from: [80, 260]
@@ -16,7 +12,7 @@ elements:
     flow: {threshold: 10}       # W: no flow (hollow pipe) below this
     status: {systems: [GRID]}   # hatched red while a GRID warning is raised
     name: {text: GRID, along: 0, anchor: left}
-    readouts: [{value: rate, format: power, abs: true}]
+    readouts: [rate]
 
   - id: meter
     type: electric_meter
@@ -34,7 +30,7 @@ elements:
     to: battery.top
     bind: {rate: sensor.battery_power}
     flow: {threshold: 10}
-    readouts: [{value: rate, format: power, abs: true}]
+    readouts: [rate]
 
   - id: battery
     type: battery
@@ -42,7 +38,7 @@ elements:
     name: {text: BATT, anchor: left}
     bind: {level: sensor.battery_soc, power: sensor.battery_power}
     status: {thresholds: battery_soc}
-    readouts: [{value: level, format: percent}]
+    readouts: [level]
 
   - id: load_feed
     type: line
@@ -50,7 +46,7 @@ elements:
     to: loads.left
     bind: {rate: sensor.load_power}
     flow: {threshold: 10}
-    readouts: [{value: rate, format: power, abs: true}]
+    readouts: [rate]
 
   - id: loads
     type: load_panel

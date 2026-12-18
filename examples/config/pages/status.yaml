@@ -1,12 +1,9 @@
 # Status / alerts page: the home page. Every alert as a tile, in columns of
 # systems framed under their plates; on a taller display the panel reaches
 # down to the bottom strip. Keep the bottom 40 units clear for the banner.
-page: status
-title: Status
-canvas: {width: 1000, height: 600}
+title: STATUS
 
 elements:
-  - {id: title, type: text, at: [80, 30], text: STATUS}
   - id: alerts
     type: alert_panel
     at: [30, 54]
