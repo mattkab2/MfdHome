@@ -7,7 +7,7 @@ repository, apart from this library:
 |---|---|---|
 | `displays.yaml` | Each display: theme, size, home page, selectable pages, e-paper panel | [page-schema: Displays](page-schema.md#displays) |
 | `alerts.yaml` | Systems, alerts, links, logged entities | [page-schema: Alerts](page-schema.md#alerts) |
-| `defs.yaml` | Shared thresholds, maps, named conditions, `stale_after`, averaging | [page-schema: Defs](page-schema.md#defs) |
+| `defs.yaml` | Shared thresholds, maps, named conditions, `stale_after`, `average` | [page-schema: Defs](page-schema.md#defs) |
 | `pages/*.yaml` | One page each: elements on a 1000 × 600 canvas | [page-schema.md](page-schema.md) |
 
 ## 1. Tools

@@ -945,8 +945,7 @@ style:                       # house-wide drawing choices
   junctions: none            # dot (default) | none: no dot where lines meet
   severity_dots: false       # alert tiles' severity dots (default true)
 
-averaging:                   # house-wide; see "Displays"
-  entities: {sensor.battery_soc: false}
+average: {sensor.battery_soc: false}   # house-wide; see "Displays"
 
 bridge_zero:                 # house-wide: a 0 this soon after a non-zero reading is that reading
   sensor.switch_port_3_rx: 60s
@@ -1074,13 +1073,12 @@ glyphs:
 
 `alerts.yaml` declares the house's systems and the alerts grouped under them.
 Each alert is a tile, headed by its system's plate on the alert panel and in
-the band. On the alert panel tiles keep the order of the file; the band
-puts lit ones first:
+the band. The plate reads the system's id, which may contain `&` (`F&G`), as
+any id but a display's may. On the alert panel tiles keep the order of the
+file; the band puts lit ones first:
 
 ```yaml
-systems:
-  GRID: {label: GRID}
-  BATT: {label: BATT}
+systems: [GRID, BATT]          # a plate each, reading the id
 
 alerts:
   - id: grid_lost
@@ -1352,8 +1350,7 @@ displays:
   workshop:
     theme: lcd                 # lcd | mirror | eink_mono | eink_gray | eink_color
     size: [1280, 800]          # pixels
-    home: status               # shown at startup
-    pages: [status, electrical]   # what a viewer can select
+    pages: [status, electrical]   # what a viewer can select; the first is home
     alerts_page: status        # where the ALERTS key goes; default: home
   hallway:
     theme: mirror
@@ -1362,7 +1359,6 @@ displays:
   main_floor:
     theme: eink_mono
     size: [800, 480]           # the panel's own resolution
-    home: status
     pages: [status, electrical]
     panel: mono                # e-paper: served as PNG snapshots
     refresh: 5m                # how often the image is redrawn (panels only; default 5m)
@@ -1399,16 +1395,16 @@ averaged values, so a color always matches the number shown; alerts always
 judge live readings. Override the choice per entity in `defs.yaml`:
 
 ```yaml
-averaging:
-  entities:
-    sensor.battery_soc: false   # show live
-    sensor.template_power: true # a template sensor without a state_class
+average:
+  sensor.battery_soc: false     # show live
+  sensor.template_power: true   # a template sensor without a state_class
 ```
 
 A display shows one page at a time and stays on it until a viewer selects
 another. Pages are never cycled automatically, and alerts never switch pages;
-the annunciator banner overlays whatever page is showing. `home` (and
-`alerts_page`) are always selectable.
+the annunciator banner overlays whatever page is showing. `home` (default:
+the first of `pages`; give one or the other) and `alerts_page` are always
+selectable.
 
 ### Soft keys
 

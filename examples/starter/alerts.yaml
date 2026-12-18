@@ -1,8 +1,6 @@
 # Systems (a plate on the alert panel each) and their alerts (a tile each).
 # Cautions and warnings latch until acknowledged; advisories clear on their own.
-systems:
-  GRID: {label: GRID}
-  BATT: {label: BATT}
+systems: [GRID, BATT]
 
 alerts:
   - id: grid_lost

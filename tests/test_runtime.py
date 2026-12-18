@@ -133,14 +133,13 @@ class TestTiming:
 
     def test_averaging_overrides_are_house_wide(self, tmp_path: Path) -> None:
         defs = tmp_path / "defs.yaml"
-        defs.write_text("averaging: {entities: {sensor.soc: false, sensor.tpl: true}}\n")
+        defs.write_text("average: {sensor.soc: false, sensor.tpl: true}\n")
         assert load_defs(defs).averaging.entities == {"sensor.soc": False, "sensor.tpl": True}
         page = tmp_path / "p.yaml"
         page.write_text(
-            "title: P\ncanvas: {width: 1, height: 1}\n"
-            "defs: {averaging: {entities: {sensor.soc: false}}}\n"
+            "title: P\ncanvas: {width: 1, height: 1}\ndefs: {average: {sensor.soc: false}}\n"
         )
-        with pytest.raises(ConfigError, match=r"averaging is house-wide: set it in defs\.yaml"):
+        with pytest.raises(ConfigError, match=r"average is house-wide: set it in defs\.yaml"):
             load_page(page)
 
 

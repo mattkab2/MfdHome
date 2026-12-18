@@ -12,8 +12,8 @@ from tests.support import ha_state
 
 ALERTS = """\
 systems:
-  GRID: {label: GRID}
-  BATT: {label: BATTERY}
+  - GRID
+  - BATT
 alerts:
   - id: grid_lost
     severity: warning
@@ -54,7 +54,7 @@ def errors(path: Path, defs: Defs | None = None) -> list[str]:
 def test_load_alerts(tmp_path: Path) -> None:
     defs = load_defs(write(tmp_path / "defs.yaml", DEFS))
     alerts = load_alerts(write(tmp_path / "alerts.yaml", ALERTS), defs)
-    assert alerts.systems == {"GRID": System("GRID", "GRID"), "BATT": System("BATT", "BATTERY")}
+    assert alerts.systems == {"GRID": System("GRID", "GRID"), "BATT": System("BATT", "BATT")}
     assert [(a.id, a.severity, a.system) for a in alerts.alerts] == [
         ("grid_lost", Severity.WARNING, "GRID"),
         ("battery_low", Severity.CAUTION, "BATT"),
@@ -76,7 +76,7 @@ def test_alert_errors(tmp_path: Path) -> None:
     path = write(
         tmp_path / "alerts.yaml",
         """\
-        systems: {GRID: {label: GRID}}
+        systems: [GRID]
         alerts:
           - {id: a, severity: warning, system: GRID, message: A,
              when: [{channel: state, eq: off}]}
@@ -111,7 +111,7 @@ def test_named_condition_with_channel_rejected_in_alerts(tmp_path: Path) -> None
     path = write(
         tmp_path / "alerts.yaml",
         """\
-        systems: {GRID: {label: GRID}}
+        systems: [GRID]
         alerts:
           - {id: a, severity: advisory, system: GRID, message: A, when: [off]}
         """,

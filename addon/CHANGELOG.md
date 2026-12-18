@@ -24,6 +24,12 @@
   gauge's or radon's `unit` param (a binding's `unit` does it), and the long
   anchor and port names (`top-center` is `top`, `center-left` is `left`,
   `middle` is `center`). Each is a load error naming what replaces it.
+- **Config break: alerts and defs.** `systems:` is a list of ids, and each
+  plate reads its id (`systems: {SEC: {label: SEC}}` is `systems: [SEC]`);
+  ids, except a display's, may contain `&` (`F&G`). `averaging: {entities:
+  {...}}` in defs is `average: {...}`. Both old forms are load errors naming
+  the new one.
+- **Displays:** `home` defaults to the first of `pages`.
 - **Readout defaults:** `readouts: [rate]` is `{value: rate}`; `format`
   defaults to `auto` (`power` for W or kW, `data_rate` for a data rate,
   `percent` for %, otherwise `number`; gauges too), and line readouts show

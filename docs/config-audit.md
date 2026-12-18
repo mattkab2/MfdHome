@@ -67,7 +67,7 @@ readouts: [{value: rate, format: power, abs: true}]
 
 to `readouts: [rate]`.
 
-## alerts.yaml
+## alerts.yaml: done
 
 | # | Today | Proposal | Uses | Break |
 |---|---|---|---|---|
@@ -77,13 +77,13 @@ to `readouts: [rate]`.
 40 `system:` lines but indent the biggest file one more level and move every
 alert; not worth it.
 
-## defs.yaml
+## defs.yaml: done
 
 | # | Today | Proposal | Uses | Break |
 |---|---|---|---|---|
 | D1 | `averaging: {entities: {sensor.x: false}}` | `average: {sensor.x: false}`: the display's word (`average: 5m`), and flat like `bridge_zero` | 1 | error |
 
-## displays.yaml
+## displays.yaml: done
 
 | # | Today | Proposal | Uses | Break |
 |---|---|---|---|---|

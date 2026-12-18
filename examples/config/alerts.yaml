@@ -3,15 +3,15 @@
 # of the alerts panel), in this order.
 # Cautions and warnings latch until acknowledged; advisories clear on their own.
 systems:
-  GRID: {label: GRID}
-  BATT: {label: BATT}
-  WATER: {label: WATER}
-  HVAC: {label: HVAC}
-  NET: {label: NET}
-  SEC: {label: SEC}
-  GAS: {label: GAS}
-  FIRE: {label: FIRE}
-  WX: {label: WX}
+  - GRID
+  - BATT
+  - WATER
+  - HVAC
+  - NET
+  - SEC
+  - GAS
+  - FIRE
+  - WX
 
 # What alerts depend on: while a link's condition fails, alerts that require
 # it are frozen (no raise, no clear, nothing logged). The UniFi controller

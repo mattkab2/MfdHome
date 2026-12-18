@@ -63,11 +63,11 @@ BROKEN = [
     ("page", page("{id: a, type: line, from: [0, 0], to: [1, 1], flow: {threshold: -1}}")),
     ("page", "title: P\ncanvas: {width: wide, height: 600}\n"),
     ("alerts", "alerts:\n  - {id: a, system: S, message: M, severity: advisry, when: []}\n"),
-    ("alerts", "systems: {S: {label: S}}\nalerts:\n  - {id: a, system: S, message: M}\n"),
-    ("alerts", "systems: {S: {lable: S}}\n"),
+    ("alerts", "systems: [S]\nalerts:\n  - {id: a, system: S, message: M}\n"),
+    ("alerts", "systems: [S]\nlog: [{entity: sensor.a, lable: A, system: S}]\n"),
     (
         "alerts",
-        "systems: {S: {label: S}}\nalerts:\n"
+        "systems: [S]\nalerts:\n"
         "  - {id: a, system: S, message: M, severity: caution, for: 30 sec,\n"
         "     when: [{entity: sensor.x, gt: abc}]}\n",
     ),
@@ -141,10 +141,31 @@ def test_no_pydantic_wording(tmp_path: Path, kind: str, body: str) -> None:
             "alerts[0].severity: unknown value 'advisry' (did you mean 'advisory'?); "
             "expected: advisory, caution, warning",
         ),
-        ("alerts", "systems: {S: {lable: S}}\n", "unknown key 'lable' (did you mean 'label'?)"),
         (
             "alerts",
-            "systems: {S: {label: S}}\nalerts:\n"
+            "systems: [S]\nlog: [{entity: sensor.a, lable: A, system: S}]\n",
+            "log[0].lable: unknown key 'lable' (did you mean 'label'?)",
+        ),
+        (
+            "alerts",
+            "systems: {S: {label: S}}\n",
+            "systems: 'systems' is a list now, and each plate reads its id",
+        ),
+        ("alerts", "systems: [S, S]\n", "systems[1]: system 'S' is listed twice"),
+        (
+            "defs",
+            "averaging: {entities: {sensor.a: false}}\n",
+            "'averaging: {entities: {...}}' is now 'average: {...}'",
+        ),
+        ("displays", "displays: {a: {theme: lcd, size: [10, 10]}}\n", "displays.a: give 'pages'"),
+        (
+            "displays",
+            "displays: {a&b: {theme: lcd, size: [10, 10], home: p}}\n",
+            "displays.a&b: expected a display id",
+        ),
+        (
+            "alerts",
+            "systems: [S]\nalerts:\n"
             "  - {id: a, system: S, message: M, severity: caution, for: 30 sec, when: []}\n",
             "alerts[0].for: expected a duration such as 30s, 15m, 1h or 7d",
         ),

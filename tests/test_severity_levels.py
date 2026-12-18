@@ -164,7 +164,7 @@ def test_log_rows_show_the_severity_at_the_time() -> None:
 # --- levels in alerts.yaml ---------------------------------------------------------
 
 LEVELS = """\
-systems: {BATT: {label: BATT}, WATER: {label: WATER}}
+systems: [BATT, WATER]
 alerts:
   - id: battery
     system: BATT
@@ -226,7 +226,7 @@ def test_a_tile_and_banner_read_the_severity_shown(tmp_path: Path) -> None:
 
 def test_level_errors(tmp_path: Path) -> None:
     body = """\
-    systems: {B: {label: B}}
+    systems: [B]
     alerts:
       - {id: a, system: B, message: A, severity: caution,
          levels: [{severity: warning, when: [{entity: sensor.x, lt: 1}]}]}
@@ -250,7 +250,7 @@ def test_level_errors(tmp_path: Path) -> None:
 
 def test_a_caution_escalates_after_its_time(tmp_path: Path) -> None:
     body = """\
-    systems: {F: {label: F}}
+    systems: [F]
     alerts:
       - {id: warm, severity: caution, system: F, message: FREEZER WARM, short: WARM,
          escalate: 30m, when: [{entity: sensor.freezer, gt: 10}]}
@@ -267,7 +267,7 @@ def test_a_caution_escalates_after_its_time(tmp_path: Path) -> None:
 
 def test_a_warning_never_escalates(tmp_path: Path) -> None:
     body = """\
-    systems: {F: {label: F}}
+    systems: [F]
     alerts:
       - {id: a, severity: warning, system: F, message: A, escalate: 5m, when: []}
       - {id: b, severity: advisory, system: F, message: B, escalate: 5m, when: []}
@@ -343,7 +343,7 @@ def test_an_advisory_escalates_one_step_after_its_time() -> None:
 
 def test_advisory_levels_load(tmp_path: Path) -> None:
     body = """\
-    systems: {AQI: {label: AQI}}
+    systems: [AQI]
     alerts:
       - id: radon
         system: AQI
@@ -363,7 +363,7 @@ def test_advisory_levels_load(tmp_path: Path) -> None:
 
 def test_clear_keeps_an_alert_raised_until_it_holds(tmp_path: Path) -> None:
     body = """\
-    systems: {W: {label: W}}
+    systems: [W]
     alerts:
       - {id: hot, severity: caution, system: W, message: HOT, for: 0,
          when: [{entity: sensor.t, gt: 80}], clear: [{entity: sensor.t, lt: 75}]}
@@ -388,7 +388,7 @@ def test_clear_keeps_an_alert_raised_until_it_holds(tmp_path: Path) -> None:
 # --- links ----------------------------------------------------------------------
 
 LINKS = """\
-systems: {NET: {label: NET}}
+systems: [NET]
 links:
   unifi: {when: [{entity: sensor.gateway, eq: connected}]}
 alerts:
@@ -434,7 +434,7 @@ def test_requires_names_a_link(tmp_path: Path) -> None:
 
 def errors_for(tmp_path: Path, extra: str) -> list[str]:
     body = f"""\
-    systems: {{B: {{label: B}}}}
+    systems: [B]
     alerts:
       - {{id: a, severity: caution, system: B, message: A, {extra},
          when: [{{entity: sensor.x, gt: 1}}]}}
@@ -456,7 +456,7 @@ def test_escalate_zero_is_an_error_not_never(tmp_path: Path) -> None:
 
 
 HYSTERESIS = """\
-systems: {BATT: {label: BATT}}
+systems: [BATT]
 alerts:
   - id: battery
     system: BATT

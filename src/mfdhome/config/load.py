@@ -98,7 +98,7 @@ def _read(path: Path) -> Any:
 
 def load_defs(path: str | Path) -> Defs:
     """Load a shared defs file (thresholds, maps, conditions, ``stale_after`` and
-    ``averaging``)."""
+    ``average``)."""
     path = Path(path)
     tree = _read(path)
     issues = Issues(path, tree)

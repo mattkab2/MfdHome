@@ -17,7 +17,7 @@ from mfdhome.symbols.tile import TileLook
 from tests.support import T0, ha_state
 
 ALERTS = """\
-systems: {WATER: {label: WATER}}
+systems: [WATER]
 alerts:
   - id: leak
     severity: warning
@@ -132,7 +132,7 @@ def test_errors(tmp_path: Path) -> None:
     msgs = errors(
         tmp_path,
         """\
-        systems: {W: {label: W}}
+        systems: [W]
         alerts:
           - {id: a, severity: caution, system: W, message: A, each: []}
           - id: b
@@ -161,7 +161,7 @@ def test_errors(tmp_path: Path) -> None:
 
 def test_two_lines_for_every_instance_once_one_needs_them(tmp_path: Path) -> None:
     body = """\
-    systems: {W: {label: W}}
+    systems: [W]
     alerts:
       - id: tank
         system: W
@@ -183,7 +183,7 @@ def test_two_lines_for_every_instance_once_one_needs_them(tmp_path: Path) -> Non
 
 def test_an_instance_may_set_its_own_severity_and_hold(tmp_path: Path) -> None:
     body = """\
-    systems: {W: {label: W}}
+    systems: [W]
     alerts:
       - id: offline
         severity: caution
@@ -205,7 +205,7 @@ def test_an_instance_of_an_alert_with_levels_has_no_severity(tmp_path: Path) -> 
     msgs = errors(
         tmp_path,
         """\
-        systems: {W: {label: W}}
+        systems: [W]
         alerts:
           - id: tank
             system: W

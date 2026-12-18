@@ -327,7 +327,7 @@ def build_defs(
     groups = stale.groups.values()
     limits = {**stale.entities, **{e: g.after for g in groups for e in g.entities}}
     policy = StalePolicy(stale.default, limits, tuple(frozenset(g.entities) for g in groups))
-    averaging = AveragingPolicy(model.averaging.entities if model.averaging else {})
+    averaging = AveragingPolicy(model.average or {})
     style = model.style or StyleModel()
     return Defs(
         thresholds,
@@ -838,7 +838,7 @@ def build_page(
     """
     defs = shared
     if model.defs is not None:
-        house_wide = ("style", "stale_after", "averaging", "bridge_zero", "placeholders", "glyphs")
+        house_wide = ("style", "stale_after", "average", "bridge_zero", "placeholders", "glyphs")
         for key in house_wide:
             if getattr(model.defs, key) is not None:
                 issues.add(("defs", key), f"{key} is house-wide: set it in defs.yaml")
@@ -1121,13 +1121,18 @@ def _connect(
 def build_displays(
     model: DisplaysModel, page_ids: Collection[str], issues: Issues
 ) -> dict[str, Display]:
-    """Build displays; their themes and pages must exist. ``home`` is always selectable."""
+    """Build displays; their themes and pages must exist. ``home`` (default: the first
+    of ``pages``) is always selectable."""
     out = {}
     for display_id, d in model.displays.items():
         loc: Loc = ("displays", display_id)
         if d.theme not in THEMES:
             issues.add((*loc, "theme"), unknown("theme", d.theme, THEMES))
-        checks: list[tuple[Loc, str]] = [((*loc, "home"), d.home)]
+        if d.home is None and not d.pages:
+            issues.add(loc, "give 'pages' (the first is home), or 'home'")
+            continue
+        home = d.home or d.pages[0]
+        checks: list[tuple[Loc, str]] = [((*loc, "home"), d.home)] if d.home else []
         if d.alerts_page is not None:
             checks.append(((*loc, "alerts_page"), d.alerts_page))
         checks += [((*loc, "pages", i), page) for i, page in enumerate(d.pages)]
@@ -1137,8 +1142,8 @@ def build_displays(
         if d.panel is not None:
             _check_panel(loc, d.theme, d.panel, issues)
         refresh, average = _timing(d, loc, issues)
-        alerts_page = d.alerts_page or d.home
-        pages = (d.home, *(p for p in d.pages if p != d.home))
+        alerts_page = d.alerts_page or home
+        pages = (home, *(p for p in d.pages if p != home))
         if alerts_page not in pages:
             pages = (*pages, alerts_page)
         out[display_id] = Display(
@@ -1146,7 +1151,7 @@ def build_displays(
             d.theme,
             d.size[0],
             d.size[1],
-            d.home,
+            home,
             pages,
             alerts_page,
             d.panel,
@@ -1336,7 +1341,11 @@ def build_alerts(model: AlertsModel, defs: Defs, issues: Issues) -> Alerts:
     A parameterized alert (with ``each``) becomes one alert per instance, all
     lighting one shared tile (see ``_expanded``).
     """
-    systems = {sid: System(sid, s.label) for sid, s in model.systems.items()}
+    systems: dict[str, System] = {}
+    for i, sid in enumerate(model.systems):
+        if sid in systems:
+            issues.add(("systems", i), f"system {sid!r} is listed twice")
+        systems[sid] = System(sid, sid)
     exprs = _Exprs({}, defs.conditions, issues)
     links = {
         name: exprs.expr(link, ("links", name), NO_CHANNELS) for name, link in model.links.items()

@@ -153,7 +153,7 @@ class TestBand:
 
     def test_pages_name_known_systems(self, tmp_path: Path) -> None:
         (tmp_path / "pages").mkdir()
-        (tmp_path / "alerts.yaml").write_text("systems: {GRID: {label: GRID}}\n")
+        (tmp_path / "alerts.yaml").write_text("systems: [GRID]\n")
         (tmp_path / "pages" / "p.yaml").write_text(
             "title: P\ncanvas: {width: 1000, height: 600}\nannunciator: [GRID, FOO]\n"
         )

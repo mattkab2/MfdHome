@@ -238,6 +238,9 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   to any entity, not just the element's own channels. Since 0.16 a status
   has `caution:`/`warning:` lists (or `{any: [...]}`), and a bare string in
   a condition list names a condition from defs (`use:` is gone).
+- **Systems are a list of ids** (0.16); a plate reads its id, so ids may
+  contain `&` (not display ids: they are in URLs). A display's `home`
+  defaults to the first of its `pages`.
 
 - **Colors come from Gruvbox.** Aqua replaces Gruvbox green for "normal"
   because green and yellow are nearly indistinguishable under color-vision
@@ -424,7 +427,7 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   their `refresh`, default 5m; browser displays live unless set) shows each
   measurement as its time-weighted mean over the window ending now, from a
   short in-memory sample buffer, not from extra HA sensors. Only
-  `state_class: measurement` is averaged (overrides under `averaging` in
+  `state_class: measurement` is averaged (overrides under `average` in
   defs.yaml); totals, text states and attributes stay live, as does an
   entity with no data now. Status rules judge the averaged values; alerts
   always judge live readings. The stamp reads `AVG 5M` over `AS OF 14:05`.

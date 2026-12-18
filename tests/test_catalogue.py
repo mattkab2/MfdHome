@@ -66,7 +66,7 @@ def test_catalogue(tmp_path: Path) -> None:
     path.write_text(
         textwrap.dedent(
             """\
-            systems: {B: {label: B}, A: {label: A}}
+            systems: [B, A]
             links: {hub: {when: [{entity: sensor.hub, eq: ready}]}}
             alerts:
               - {id: smoke, severity: warning, system: A, message: SMOKE, life_safety: true,

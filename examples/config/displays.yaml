@@ -1,11 +1,10 @@
 # Physical displays. Each shows one page at a time, chosen by the viewer from
-# 'pages' (which always includes 'home'). A display without 'pages' (like the
-# mirror) is fixed to its home page.
+# 'pages'; the first is home. A display without 'pages' (like the mirror) is
+# fixed to its 'home'.
 displays:
   workshop:
     theme: lcd
     size: [1280, 800]
-    home: status
     pages: [status, electrical, water, hvac, security, network, log]
   hallway:
     theme: mirror
@@ -14,7 +13,6 @@ displays:
   main_floor:                         # a Seeed reTerminal E1003: see examples/esphome/
     theme: eink_gray
     size: [1872, 1404]
-    home: status
     pages: [status, electrical, water, hvac, security, network, log]
     panel: gray16
     # The device polls every 30 s; the server sends a new image when an alert
