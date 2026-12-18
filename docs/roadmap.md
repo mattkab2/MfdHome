@@ -32,8 +32,8 @@ history for it.
 | 0.18 | Docs and examples | Every doc and example tightened: shorter, one way to say each thing |
 | 1.0 | Release | Friends install it |
 
-Order: as listed. 0.6-0.11 are in git history and the changelog; 0.12-0.16
-are released (0.16.2 on 2026-12-18; their notes below stay until the 0.18
+Order: as listed. 0.6-0.11 are in git history and the changelog; 0.12-0.17
+are released (0.17.0 on 2026-12-18; their notes below stay until the 0.18
 docs pass). The config pass comes before `style:` so the new keys follow its
 rules, and the docs pass comes last because every change before it rewrites
 docs.
