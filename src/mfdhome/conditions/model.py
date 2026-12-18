@@ -32,7 +32,15 @@ class ChannelRef:
     channel: str
 
 
-type ValueRef = ChannelRef | EntityRef
+@dataclass(frozen=True)
+class HeldRef:
+    """A held named condition's shown value (``on``/``off``), which the runtime puts in
+    the state snapshot (see ``mfdhome.conditions.hold``)."""
+
+    name: str
+
+
+type ValueRef = ChannelRef | EntityRef | HeldRef
 
 
 @dataclass(frozen=True)

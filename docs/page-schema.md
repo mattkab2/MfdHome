@@ -1019,6 +1019,33 @@ Named conditions can refer to `channel:` values. Those channels are checked
 where the condition is used, so they must be bound on every element that uses
 it.
 
+#### Held conditions
+
+`for` holds a named condition: it shows a change only once the change has
+lasted that long, and a blip back in between starts the wait over. One
+duration holds both ways, or `on` and `off` set each (default 0). It suits
+machinery with fixed delays and nothing to measure them by, such as a
+furnace blower that starts after the burner and runs on after it:
+
+```yaml
+conditions:
+  main_heating:
+    when: [{entity: climate.main, attribute: hvac_action, eq: heating}]
+  heat_blower:
+    when: [main_heating]
+    for: {on: 45s, off: 90s}   # or 'for: 60s' both ways
+  main_running:                # the ducts flow while the blower runs
+    any: [heat_blower, {entity: climate.main, attribute: hvac_action, in: [cooling, fan]}]
+```
+
+The server judges a held condition once for the whole house, on live
+readings (never averaged ones), so it goes in `defs.yaml` and may use only
+`entity`. Its change shows on time, not at the next 30 s tick. Wherever it's
+used (status, flow, alerts, other conditions) it reads as it's shown. Without
+a history (`render`, a restart) it shows its raw value at once; `simulate`
+plays the delays. A fixed delay is a model, not a measurement: a failed
+blower still shows air moving, so a sensor is better once there is one.
+
 
 ### Glyphs
 

@@ -241,6 +241,12 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
 - **Systems are a list of ids** (0.16); a plate reads its id, so ids may
   contain `&` (not display ids: they are in URLs). A display's `home`
   defaults to the first of its `pages`.
+- **Held conditions** (0.16.1): `for:` on a defs named condition (`{on,
+  off}` or one duration). The runtime steps them (`conditions.hold`, pure,
+  its clock) and puts each shown value in the snapshot under
+  `mfdhome.held:<name>`, read by a `HeldRef`; render stays pure. House-wide
+  (defs.yaml), entity-only, on live readings; the server and `simulate`
+  wake at `Runtime.next_change()`.
 
 - **Colors come from Gruvbox.** Aqua replaces Gruvbox green for "normal"
   because green and yellow are nearly indistinguishable under color-vision

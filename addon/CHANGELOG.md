@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.1 (unreleased)
+
+- **Held conditions:** `for:` on a named condition in `defs.yaml` shows a
+  change only once it has lasted that long: one duration both ways, or
+  `{on: 45s, off: 90s}` (a furnace blower's delays). Judged house-wide on
+  live readings, so `entity` only; the server updates when one is due, so
+  it changes on time. `render` and restarts show the raw value; `simulate`
+  plays the delays.
+
 ## 0.16.0
 
 - **Load errors name the fix:** an unknown key, type, value or name

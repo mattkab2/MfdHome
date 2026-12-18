@@ -11,6 +11,7 @@ import logging
 from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta, tzinfo
 
+from mfdhome.conditions.hold import HoldState, held_states, next_change, step_held
 from mfdhome.config.inventory import entity_uses
 from mfdhome.config.load import Config
 from mfdhome.mfd.alerts import (
@@ -102,6 +103,7 @@ class Runtime:
         self.connected: bool | None = None  # unknown until the first update
         self._was_connected = False
         self.pending: Pending = {}  # alerts waiting out their hold time
+        self.holds: dict[str, HoldState] = {}  # held conditions (defs 'for')
         self._logged: dict[str, str] = {}  # last states of logged entities
         self.state: StateSnapshot = {}
         self.updated_at: datetime | None = None
@@ -125,6 +127,7 @@ class Runtime:
         """
         known = config.alerts.by_id()
         self.pending = {k: v for k, v in self.pending.items() if k in known}
+        self.holds = {k: v for k, v in self.holds.items() if k in config.defs.held}
         self.samples = _samples(config, self.samples)
         self.config = config
         self.selected = {
@@ -141,8 +144,9 @@ class Runtime:
         return dict(self.config.displays)
 
     def update(self, raw: StateSnapshot, now: datetime, connected: bool = True) -> bool:
-        """Take a new snapshot: bridge zero readings, mark stale entities, record samples
-        for averaging, step alerts, and save the board if it changed.
+        """Take a new snapshot: bridge zero readings, mark stale entities, step held
+        conditions (their values join the snapshot), record samples for averaging,
+        step alerts, and save the board if it changed.
 
         Returns whether the board changed. Call it on every HA change and on a
         periodic tick (entities go stale without any event).
@@ -156,7 +160,9 @@ class Runtime:
         """
         defs = self.config.defs
         bridged, self._bridges = bridge_zeros(raw, defs.bridge_zero, self._bridges, now)
-        self.state = mark_stale(bridged, defs.stale_after, now)
+        fresh = mark_stale(bridged, defs.stale_after, now)
+        self.holds = step_held(defs.held, fresh, self.holds, now)
+        self.state = {**fresh, **held_states(self.holds)}
         self.updated_at = now
         if self.samples is not None:
             self.samples.record(self.state, now)
@@ -196,10 +202,15 @@ class Runtime:
         self._prune(now)
         return changed
 
+    def next_change(self) -> datetime | None:
+        """When a held condition will next change, if nothing else does: the server
+        updates then, so the change shows on time rather than at the next tick."""
+        return next_change(self.config.defs.held, self.holds)
+
     def reset(self) -> None:
         """Forget the board, history, holds, samples and connection: a demo starting
         over. Pages and locks stay; stores, if any, are emptied too."""
-        self.board, self.history, self.pending = {}, [], {}
+        self.board, self.history, self.pending, self.holds = {}, [], {}, {}
         self._logged, self._bridges = {}, {}
         self.samples = _samples(self.config)
         self.connected, self._was_connected = None, False

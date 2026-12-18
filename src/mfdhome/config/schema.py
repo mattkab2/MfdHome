@@ -252,6 +252,21 @@ class ExprModel(Strict):
         return self
 
 
+class HoldModel(Strict):
+    """How long a held condition waits to show a change: ``on`` once it starts
+    holding, ``off`` once it stops."""
+
+    on: Duration = timedelta(0)
+    off: Duration = timedelta(0)
+
+
+class NamedConditionModel(ExprModel):
+    """A named condition in defs; ``for`` holds it (one duration both ways, or
+    ``{on, off}``)."""
+
+    hold: Duration | HoldModel | None = Field(default=None, alias="for")
+
+
 class AnyModel(Strict):
     """An OR of condition items (``{any: [...]}``)."""
 
@@ -695,7 +710,7 @@ class DefsModel(Strict):
     glyphs: dict[Annotated[str, Field(pattern=r"^[a-z_][a-z0-9_]*$")], GlyphModel] | None = None
     thresholds: dict[Ident, ThresholdsModel] = {}
     maps: dict[Ident, StateMapModel] = {}
-    conditions: dict[Ident, ExprModel] = {}
+    conditions: dict[Ident, NamedConditionModel] = {}
 
     @model_validator(mode="before")
     @classmethod
