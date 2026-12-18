@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.16.1 (unreleased)
+## 0.16.1
 
 - **Held conditions:** `for:` on a named condition in `defs.yaml` shows a
   change only once it has lasted that long: one duration both ways, or
