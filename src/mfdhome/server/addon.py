@@ -132,11 +132,15 @@ class ConfigRepo:
 
     def update(self) -> bool:
         """Clone the branch, or fetch it and reset to it (discarding local edits).
+        An existing checkout follows a changed ``config_repo``.
         Returns whether the checkout moved; raises one of ``GIT_ERRORS``."""
         repo, branch, git = self.options.config_repo, self.options.config_branch, self.checkout
         if not (git / ".git").is_dir():
             _git(["clone", "--depth", "1", "--branch", branch, repo, str(git)], self.env)
             return True
+        if _git(["-C", str(git), "remote", "get-url", "origin"], self.env) != repo:
+            _git(["-C", str(git), "remote", "set-url", "origin", repo], self.env)
+            logger.info("config repository is now %s", repo)
         _git(["-C", str(git), "fetch", "--depth", "1", "origin", branch], self.env)
         head, fetched = _git(["-C", str(git), "rev-parse", "HEAD", "FETCH_HEAD"], self.env).split()
         _git(["-C", str(git), "reset", "--hard", "FETCH_HEAD"], self.env)

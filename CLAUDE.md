@@ -477,8 +477,8 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   (bump `addon/config.yaml` and tag together), on HA's Python 3.14 Alpine
   base. `mfdhome addon` clones or resets the config repo into
   `/config/house` with a read-only deploy key on start and every
-  `config_poll` (a failed pull serves the last copy, warning once per
-  outage), and keeps the board and history in `/data`
+  `config_poll` (an existing checkout follows a changed `config_repo`;
+  a failed pull serves the last copy, warning once per outage), and keeps the board and history in `/data`
   (in HA backups). It connects through the Supervisor (`SUPERVISOR_TOKEN`,
   `ws://supervisor/core/websocket`); explicit `HA_URL`/`HA_TOKEN` win. The
   command runs under `with-contenv`: the base image's s6 init hides the

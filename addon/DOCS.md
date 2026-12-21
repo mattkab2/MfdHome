@@ -53,7 +53,7 @@ read-only **deploy key**:
 
 | Option | Meaning |
 |---|---|
-| `config_repo` | The repository's git URL. Leave it empty to copy the config into the add-on's config folder (`/addon_configs/<id>_mfdhome/` over Samba) by hand instead. |
+| `config_repo` | The repository's git URL. Changing it moves the existing checkout to the new URL on the next pull (same history, new host). Leave it empty to copy the config into the add-on's config folder (`/addon_configs/<id>_mfdhome/` over Samba) by hand instead. |
 | `config_branch` | The branch to serve. |
 | `config_path` | The folder holding the config inside the repository. Leave it empty if the files are at the top of the repository. |
 | `deploy_key` | The private key, for a private repository. |
