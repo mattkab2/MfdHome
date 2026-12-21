@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.17.1 (unreleased)
+## 0.17.1
 
 - **A changed `config_repo` is followed:** the checkout's `origin` now
   moves to the new URL. Before, an existing checkout kept fetching from
