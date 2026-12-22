@@ -50,7 +50,7 @@ SHELL = """<!doctype html>
 <title>{title}</title>
 <style>
 html, body {{ margin: 0; height: 100%; background: {background}; overflow: hidden; }}
-#screen, #screen svg {{ width: 100vw; height: 100vh; display: block; }}
+#screen, #screen svg {{ width: 100vw; height: 100vh; height: 100dvh; display: block; }}
 body.offline::after {{ content: "OFFLINE"; position: fixed; top: 8px; right: 12px;
   font: 14px monospace; color: #928374; }}
 </style></head>
