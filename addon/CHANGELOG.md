@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.1 (unreleased)
+
+- **A changed `config_repo` is followed:** the checkout's `origin` now
+  moves to the new URL. Before, an existing checkout kept fetching from
+  the old one: the pulls failed (or kept the old host) and the last copy
+  was served.
+
 ## 0.17.0
 
 - **Style from the config** (`style:` in `defs.yaml`): alert tiles in the

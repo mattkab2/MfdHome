@@ -131,6 +131,20 @@ class TestSync:
         assert (served / "defs.yaml").read_text() == "# v1\n"
         assert "serving the last copy" in caplog.text
 
+    def test_follows_a_changed_repository(
+        self, tmp_path: Path, house: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        config, data = dirs(tmp_path)
+        sync_config(AddonOptions(config_repo=str(house)), config, data)
+        moved = house.rename(tmp_path / "moved.git")  # a new host for the same history
+        (moved / "config" / "defs.yaml").write_text("# v2\n")
+        git("commit", "-q", "-am", "v2", cwd=moved)
+        with caplog.at_level(logging.INFO):
+            served, _pull = sync_config(AddonOptions(config_repo=str(moved)), config, data)
+        assert (served / "defs.yaml").read_text() == "# v2\n"
+        assert f"config repository is now {moved}" in caplog.text
+        assert "serving the last copy" not in caplog.text
+
     def test_a_failed_first_clone_is_retried_by_the_pulls(
         self, tmp_path: Path, house: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
