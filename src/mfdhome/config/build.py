@@ -118,7 +118,7 @@ from mfdhome.symbols.registry import (
 from mfdhome.symbols.style import CHAR_WIDTH
 from mfdhome.symbols.tile import RING_OUTSET, TILE_COLUMN, tile_lines
 from mfdhome.themes.builtin import THEMES
-from mfdhome.themes.theme import Theme
+from mfdhome.themes.theme import AttentionKind, Theme
 
 
 @dataclass(frozen=True)
@@ -1293,6 +1293,8 @@ def build_displays(
                 issues.add(where, unknown("page", page, sorted(page_ids)))
         if d.panel is not None:
             _check_panel(loc, d.theme, d.panel, issues, themes)
+        if d.attention and d.theme in THEMES and not THEMES[d.theme].attention.animated:
+            issues.add((*loc, "attention"), "attention is for browser displays (lcd, mirror)")
         refresh, average = _timing(d, loc, issues)
         alerts_page = d.alerts_page or home
         pages = (home, *(p for p in d.pages if p != home))
@@ -1309,6 +1311,7 @@ def build_displays(
             d.panel,
             refresh,
             average,
+            AttentionKind(d.attention) if d.attention else None,
         )
     return out
 

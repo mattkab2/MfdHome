@@ -14,6 +14,12 @@ _GRUVBOX_STATUS = {
 
 _FONT = "DejaVu Sans Mono, monospace"
 
+#: The animated cues, by kind; a browser display may choose either (``attention``).
+CUES = {
+    AttentionKind.FLASH: Attention(AttentionKind.FLASH, period=1.0, low_opacity=0.25),
+    AttentionKind.PULSE: Attention(AttentionKind.PULSE, period=2.5, low_opacity=0.35),
+}
+
 #: LCD/LED panels (workshop tablet): Gruvbox dark background, filled lit tiles, 1 Hz flash.
 LCD = Theme(
     name="lcd",
@@ -29,7 +35,7 @@ LCD = Theme(
     font_family=_FONT,
     font_size=16.0,
     label_font_size=20.0,
-    attention=Attention(AttentionKind.FLASH, period=1.0, low_opacity=0.25),
+    attention=CUES[AttentionKind.FLASH],
     tile_fill={
         Status.WARNING: TileFill.FILLED,
         Status.CAUTION: TileFill.FILLED,
@@ -52,7 +58,7 @@ MIRROR = Theme(
     font_family=_FONT,
     font_size=16.0,
     label_font_size=20.0,
-    attention=Attention(AttentionKind.PULSE, period=2.5, low_opacity=0.35),
+    attention=CUES[AttentionKind.PULSE],
     tile_fill={},
     casing_width=8.0,
     casing_wall=1.5,
