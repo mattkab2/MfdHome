@@ -1,0 +1,106 @@
+# Displays
+
+`displays.yaml` lists the physical displays in the house:
+
+```yaml
+displays:
+  workshop:                          # http://<server>:8099/display/workshop
+    theme: lcd
+    size: [1280, 800]
+    pages: [status, electrical, log]
+  hallway:
+    theme: mirror
+    size: [1920, 1080]
+    home: electrical                 # one page, and no keys
+  main_floor:
+    theme: eink_gray
+    size: [1872, 1404]
+    pages: [status, electrical, log]
+    panel: gray16                    # e-paper
+    refresh: 5m
+```
+
+| Key | Meaning |
+|---|---|
+| `theme` | `lcd`, `mirror`, `eink_mono`, `eink_gray` or `eink_color` |
+| `size` | Width and height in pixels; for e-paper, the panel's own resolution |
+| `pages` | The pages a viewer can select |
+| `home` | The page shown first; default the first of `pages`. Without `pages`, the display stays on this page. |
+| `alerts_page` | The page that the ALERTS key opens; default `home` |
+| `average` | Show measurements [averaged](#averaging) over this window, at most `1h` |
+| `attention` | How a browser display marks an unacknowledged alert: `flash` (default for `lcd`) or `pulse` (default for `mirror`). E-paper always draws a ring. |
+| `panel`, `refresh` | [E-paper panels](#e-paper-panels) only |
+
+A display stays on its page until a viewer selects another.
+[running.md](../running.md#serving-displays) describes how to connect a browser or a panel to the server.
+
+## Soft keys
+
+A display with more than one page has four keys along its bottom edge, on either side of the alert banner:
+
+```
+alerts page:    [◀ PREV][ ACK ]    banner   [ LOCK  ][NEXT ▶]
+log pages:      [◀ PREV][▲ PG UP]  banner   [▼ PG DN][NEXT ▶]
+other pages:    [◀ PREV][ALERTS]   banner   [ LOCK  ][NEXT ▶]
+```
+
+| Key | Action |
+|---|---|
+| PREV, NEXT | Step through `pages`, wrapping around |
+| ALERTS | Open `alerts_page`. The key lights while an alert needs acknowledging. |
+| ACK | Acknowledge the alert that the banner names |
+| LOCK | Ignore every key and tap except LOCK, until it is pressed again |
+| PG UP, PG DN | Show older or newer log entries |
+
+An alert can also be acknowledged by tapping the banner or its tile.
+A display starts unlocked after the server restarts.
+
+## Taller displays
+
+Pages are usually 5:3, while some displays are closer to square.
+On a taller display the page stays at the top, the keys move to the bottom edge, and a band of alert tiles fills the space between.
+A display that is only slightly taller, or is wider, shows the page centered with margins.
+
+The band shows the systems in the page's `annunciator` list.
+Each row has eight slots, for the plate of a system followed by its tiles.
+A system starts a new row while there are rows to spare, and a short one otherwise shares a row.
+Lit tiles come first, with the worst leading, followed by dark ones in the order of `alerts.yaml`.
+When there isn't room for every tile, dark ones are dropped from the end, and lit ones that don't fit are counted on a `+N` tile.
+For this reason, put the least informative alerts of a system last in `alerts.yaml`.
+
+A page without `annunciator` has no band.
+
+## Averaging
+
+A display that redraws every few minutes would otherwise hold a passing spike until its next refresh.
+An averaging window avoids this, by showing the mean of each measurement over the window that ends now.
+E-paper panels average over their `refresh` by default, and other displays are live unless `average` is set.
+`average: 0` makes a panel live.
+
+Only entities with `state_class: measurement` are averaged.
+Totals, attributes and states such as `on` are shown as they are now, and an entity with no data now shows no data.
+[`average` in `defs.yaml`](defs.md#averaging-overrides) changes this for a single entity.
+
+An element's status is judged on the averaged value, so that its color matches the number beside it.
+Alerts always use live readings.
+
+## E-paper panels
+
+A display with `panel` is a device that fetches images from the server, instead of a browser.
+`panel` names the colors the device can show, and the theme must use only those:
+
+| `panel` | Colors | Themes |
+|---|---|---|
+| `mono` | Black and white | `eink_mono` |
+| `gray4` | 4 grays | `eink_mono`, `eink_gray` |
+| `gray16` | 16 grays | `eink_mono`, `eink_gray` |
+| `spectra6` | Black, white, red, yellow, blue and green | `eink_mono`, `eink_color` |
+
+`eink_gray` differs from `eink_mono` in drawing walls, cabinets and unlit tiles in gray, so that they recede.
+
+`refresh` is how often the image is redrawn when only measurements have changed (default `5m`, at least `10s`).
+A change to an alert, or a key press, is redrawn at the device's next poll.
+Choose a longer `refresh` for a color panel, which takes 15 to 30 s to redraw.
+
+The key labels are drawn along the bottom edge, so hardware buttons can be mounted beneath them.
+[running.md](../running.md#e-paper-displays) covers the device side, with a complete ESPHome example.

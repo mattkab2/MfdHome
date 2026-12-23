@@ -222,8 +222,8 @@ mfdhome serve CONFIG --port 8099 --board var/board.json
   again. A display with one page (like the mirror) has no keys.
 - **Live behavior:** displays update within a fraction of a second of a
   change in Home Assistant. Data that stops arriving goes dotted after its
-  `stale_after` limit (steady values need a stale group: see Defs in
-  page-schema.md). If Home Assistant is unreachable, everything shows as
+  `stale_after` limit (steady values need a stale group: see
+  [Stale data](config/defs.md#stale-data)). If Home Assistant is unreachable, everything shows as
   unavailable until it reconnects, and the display shows "OFFLINE" while its
   own connection to the server is down. Alerts are frozen while Home
   Assistant is unreachable, so a network blip doesn't raise or clear
@@ -293,7 +293,7 @@ Both take `?token=...` when `MFD_DISPLAY_TOKEN` is set.
   (setpoints) always show as they are now, a sensor that is unavailable now
   shows no data, and alerts always judge live readings. After a restart the
   window fills over its first period. See "Displays" in
-  `docs/page-schema.md` for `refresh`, `average` and per-entity overrides.
+  `docs/config/displays.md` for `refresh`, `average` and per-entity overrides.
 - **The server paces redraws:** poll often (every 30 s suits most panels).
   The server keeps sending the same image until the display's `refresh` has
   passed, or something besides the measurements changes (a new, cleared or

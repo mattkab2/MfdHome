@@ -5,10 +5,10 @@ repository, apart from this library:
 
 | File | Holds | Reference |
 |---|---|---|
-| `displays.yaml` | Each display: theme, size, home page, selectable pages, e-paper panel | [page-schema: Displays](page-schema.md#displays) |
-| `alerts.yaml` | Systems, alerts, links, logged entities | [page-schema: Alerts](page-schema.md#alerts) |
-| `defs.yaml` | Shared thresholds, maps, named conditions, `stale_after`, `average` | [page-schema: Defs](page-schema.md#defs) |
-| `pages/*.yaml` | One page each: elements on a 1000 × 600 canvas | [page-schema.md](page-schema.md) |
+| `displays.yaml` | Each display: theme, size, home page, selectable pages, e-paper panel | [displays.md](config/displays.md) |
+| `alerts.yaml` | Systems, alerts, links, logged entities | [alerts.md](config/alerts.md) |
+| `defs.yaml` | Shared thresholds, maps, named conditions, `stale_after`, `average` | [defs.md](config/defs.md) |
+| `pages/*.yaml` | One page each: elements on a 1000 × 600 canvas | [pages.md](config/pages.md), [symbols.md](config/symbols.md) |
 
 ## 1. Tools
 
@@ -61,7 +61,7 @@ Replace the starter's entity ids with yours. Conventions mfdhome expects
 - `unit` and `scale` convert on binding (`{entity: sensor.x, scale: 0.001, unit: kW}`).
 - Readings that hold steady (a full battery's charge, a load at 0 W) need a
   stale group with a reading of the same device that changes often
-  ([Defs](page-schema.md#defs)); without one, leave them without a limit.
+  ([Stale data](config/defs.md#stale-data)); without one, leave them without a limit.
 
 ## 4. Check and look
 
@@ -79,12 +79,12 @@ alerts latch, the banner and the log: see [running.md](running.md#developing-wit
 
 - Pages: symbols are placed at `at: [x, y]`, lines join their named ports,
   status comes from rules or alerts. Keep the bottom 40 units clear (banner
-  and soft keys). The symbol table and every option: [page-schema.md](page-schema.md).
-- Alerts: pick severities with [Choosing a severity](page-schema.md#choosing-a-severity);
+  and soft keys). Every symbol: [symbols.md](config/symbols.md); every option: [pages.md](config/pages.md).
+- Alerts: pick severities with [Choosing a severity](config/alerts.md#choosing-a-severity);
   `for:` debounces, `levels` gives one alert two severities, `each:` one per
   sensor, `links:` freeze alerts behind a dead controller.
 - Time of day: a Home Assistant Schedule helper in a condition
-  ([Time of day](page-schema.md#time-of-day)).
+  ([Time of day](config/alerts.md#time-of-day)).
 - An e-paper panel: a display with `panel:` ([running.md](running.md#e-paper-displays),
   ESPHome example included).
 

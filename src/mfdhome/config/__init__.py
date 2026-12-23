@@ -4,7 +4,7 @@ A config directory holds an optional ``defs.yaml`` (shared thresholds, state
 maps and named conditions, and the house-wide staleness limits and averaging
 overrides), an optional ``alerts.yaml`` (systems, alerts and logged
 entities), an optional ``displays.yaml`` and one file per page under
-``pages/``. See ``docs/page-schema.md`` for the format.
+``pages/``. See ``docs/config/`` for the format.
 """
 
 from mfdhome.config.build import Alerts, Defs

@@ -75,7 +75,7 @@ src/mfdhome/
                # serve | relay | addon`
                # (see docs/running.md)
   config/      # Loading + validating page definition files (YAML, see
-               # docs/page-schema.md). pydantic stays inside this package;
+               # docs/config/). pydantic stays inside this package;
                # messages.py words its errors (suggestions, plain types).
 tests/
   fixtures/    # Recorded and synthetic HA state snapshots (JSON) and a test
@@ -227,7 +227,7 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
 ## Settled decisions
 
 - **Page definitions are YAML** (parsed as YAML 1.2 by ruamel.yaml, so `on`/`off`
-  stay strings), validated with pydantic. Format reference: `docs/page-schema.md`.
+  stay strings), validated with pydantic. Format reference: `docs/config/`.
 - Elements are placed at absolute x/y on a logical canvas. Symbols have a fixed
   size. Text attaches to elements via nine named anchors (`top`, `left`,
   `top-left`, ...; the long `top-center` forms went in 0.16).
@@ -526,7 +526,7 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   severity; on the annunciator their systems (FIRE, GAS, SEC, LEAK) come
   first. **Logged entities** (`log:` in alerts.yaml, e.g. arming) appear in
   the alert log as information rows. Severities follow the guide in
-  `docs/page-schema.md` ("Choosing a severity").
+  `docs/config/alerts.md` ("Choosing a severity").
 - **Network page:** UniFi devices from Home Assistant's UniFi integration
   (`router`, `network_switch`, `access_point`, `host` symbols sharing a
   named state map, `maps` in defs; the gateway breaks out its LAN ports,
@@ -559,7 +559,7 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
    (labels clear of diagonals, more built-in symbols), 0.8 live config reload, 0.9
    friend-ready docs (new-house guide, starter config, standalone image,
    time of day, docs/releasing.md; tests/test_docs.py fails when a schema
-   key, symbol or channel is missing from page-schema.md), 0.10 house
+   key, symbol or channel is missing from the reference), 0.10 house
    pages, 0.11 resilient startup, 0.12 house data (`bridge_zero`,
    statistics values, `older_than`, fraction thresholds, offline render at
    the dump's time), 0.13 house feedback (junction dots off, flow
