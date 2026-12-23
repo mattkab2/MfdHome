@@ -22,20 +22,30 @@ Any break gets a note in the changelog and an entry in [upgrading.md](upgrading.
 
 ## Later
 
+### Planned for 1.x
+
+**Config builder.** A graphical app that writes the same YAML a person would.
+
+**Strip charts for alerts.** A chart of the Home Assistant data behind an alert, so that a viewer can see how a reading reached its limit.
+How it looks and how a viewer opens it are still to be decided.
+The rest is a starting point:
+
+- **What to plot:** the entities that the alert's conditions read, which the config already names. Numbers are drawn as traces, and states such as `on` as bands.
+- **Limits:** the thresholds in the alert's conditions, including one that follows another value.
+- **Events:** when the alert was raised, escalated, cleared and acknowledged, from mfdhome's own history.
+- **Data:** Home Assistant's recorder, read when a chart is opened. mfdhome keeps no copy. Longer spans can use long-term statistics, for entities that have them.
+- **Rendering:** the server fetches the data and passes it to render with the states, so that render stays pure and charts work on every display.
+
+### Ideas
+
 None of these is scheduled.
 
 **Config**
-- A graphical config builder that writes the same YAML a person would.
 - A rate derived from a running total, for counters that are only displayed. A counter that an alert uses gets a Home Assistant helper instead.
 - Group layouts that adapt, such as wrapping at a width, in addition to the fixed grid.
 - `mirror` for user-defined glyphs.
 
-**Alerts**
-- Switching a display to an alert's page. Alerts would need a `page` key again.
-- A timeline page, with a row for each system, if the log proves hard to scan.
-
 **Displays**
 - Flow animation that moves only the arrows.
 - Hardware buttons for the mirror.
-- A client for a Raspberry Pi Zero with an e-paper panel.
 - Tuning line patterns on the E1003 panel: `hatch_spacing`, dot spacing and `core_inset`.
