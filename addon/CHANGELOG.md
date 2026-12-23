@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.17.3 (unreleased)
+## 0.17.3
 
 - **Locking an e-paper panel redraws only its LOCK key:** the server renders
   the page ahead with the lock toggled, from the readings and stamp it shows,
