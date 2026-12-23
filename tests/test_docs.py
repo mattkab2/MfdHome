@@ -16,7 +16,7 @@ DOCS = Path(__file__).parent.parent / "docs"
 
 def code_words() -> set[str]:
     """Every word in the reference's code blocks and inline code."""
-    files = [*sorted((DOCS / "config").glob("*.md")), DOCS / "running.md"]
+    files = [*sorted((DOCS / "config").glob("*.md")), DOCS / "scenarios.md"]
     text = "".join(path.read_text() for path in files)
     code = re.findall(r"```.*?```", text, re.S) + re.findall(r"`[^`\n]+`", text)
     return set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", " ".join(code)))

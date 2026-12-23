@@ -127,7 +127,7 @@ elements:
     params: {code: W}
     name: {text: LEAK, anchor: right}
     bind: {state: binary_sensor.leak_basement}
-    status: {map: {"on": warning}}
+    status: {map: {on: warning}}
 
   # --- floorplan structure -------------------------------------------------
   - {id: stairs, type: stairs, at: [920, 470], orientation: vertical,

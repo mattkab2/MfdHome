@@ -32,7 +32,7 @@ displays:
 | `panel`, `refresh` | [E-paper panels](#e-paper-panels) only |
 
 A display stays on its page until a viewer selects another.
-[running.md](../running.md#serving-displays) describes how to connect a browser or a panel to the server.
+[running.md](../running.md#serving-displays) describes how to connect a browser to the server.
 
 ## Soft keys
 
@@ -103,4 +103,4 @@ A change to an alert, or a key press, is redrawn at the device's next poll.
 Choose a longer `refresh` for a color panel, which takes 15 to 30 s to redraw.
 
 The key labels are drawn along the bottom edge, so hardware buttons can be mounted beneath them.
-[running.md](../running.md#e-paper-displays) covers the device side, with a complete ESPHome example.
+[e-paper.md](../e-paper.md) covers the device side, with a complete ESPHome example.

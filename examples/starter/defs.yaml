@@ -6,7 +6,7 @@ conditions:
   grid_lost:
     any:
       - {entity: sensor.grid_power, unavailable: true}
-      - {entity: binary_sensor.grid_connected, eq: "off"}
+      - {entity: binary_sensor.grid_connected, eq: off}
 
 # Data counts as missing (dotted) once not reported for this long. Home
 # Assistant sends changes only, so a value that holds steady (a full battery)
