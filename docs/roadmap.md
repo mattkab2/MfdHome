@@ -1,22 +1,14 @@
 # Roadmap
 
-This page lists what is left before 1.0, and ideas for later.
+This page lists what is planned after 1.0, and the policy for the config format.
 The [changelog](../addon/CHANGELOG.md) lists what each release added.
 
-## 1.0
+1.0 means that friends of the owner can install and test mfdhome.
+The add-on hasn't yet been installed on a new Home Assistant, so a friend's install is the first test of that.
 
-1.0 means that friends can install and test mfdhome.
-They know the owner, and have experience with Home Assistant and software.
+## The config format is frozen
 
-| Step | Status |
-|---|---|
-| Rewrite the docs and examples | Done, 2026-12-23 |
-| Test an install from scratch with the starter config, following [new-house.md](new-house.md) | Done except the add-on, 2026-12-23 |
-| Release 1.0.0 | To do |
-
-### The config format freezes
-
-From 1.0, new releases add keys and keep old configs loading (decided 2026-12-15).
+Since 1.0, new releases add keys and keep old configs loading (decided 2026-12-15).
 Keeping development moving still comes first, so a later release may break the format when holding a change back would stall it.
 Any break gets a note in the changelog and an entry in [upgrading.md](upgrading.md).
 
