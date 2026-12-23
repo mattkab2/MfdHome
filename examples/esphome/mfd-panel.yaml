@@ -14,7 +14,7 @@
 # of time, the device reads each page in one go and decodes it straight into
 # the panel's framebuffer, and the Wi-Fi is set up to take a whole page in
 # one burst. See "ESPHome example" in
-# docs/running.md.
+# docs/e-paper.md.
 substitutions:
   name: mfd-panel
   server: http://homeassistant.local:8099   # the add-on (or 'mfdhome serve'); an IP is more reliable

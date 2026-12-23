@@ -30,7 +30,7 @@ elements:
       rate: sensor.gateway_port_5_rx          # download
       rate_back: sensor.gateway_port_5_tx     # upload
       state: binary_sensor.wan_online
-    status: {from: state, map: {"on": normal}, default: warning}
+    status: {from: state, map: {on: normal}, default: warning}
     flow: {threshold: 1}
     readouts:
       - {value: rate, along: 0.45}
@@ -137,7 +137,7 @@ elements:
     to: repeater.left
     draw: wavy
     bind: {state: binary_sensor.meshcore_4d5e6f7a8b_online_yard}
-    status: {map: {"on": normal, "off": caution}}
+    status: {map: {on: normal, off: caution}}
 
   - id: repeater
     type: radio
@@ -147,7 +147,7 @@ elements:
       state: binary_sensor.meshcore_4d5e6f7a8b_online_yard
       hops: sensor.meshcore_4d5e6f7a8b_out_path_len_yard
       snr: sensor.meshcore_4d5e6f7a8b_last_snr_yard
-    status: {map: {"on": normal, "off": caution}}
+    status: {map: {on: normal, off: caution}}
     readouts:
       - {value: hops, format: "HOPS {:.0f}"}
       - {value: snr, format: "SNR {:.1f}"}

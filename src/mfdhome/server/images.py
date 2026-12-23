@@ -8,7 +8,7 @@ measurements changes (an alert, an acknowledgement, a key press, the page; see
 still redraws rarely. An image is rendered from values averaged over the
 display's window and carries an "as of" stamp showing when its content last
 changed as seen at a render, so an unchanged page yields the same image. A
-device that cannot reach the server marks that itself (see docs/running.md).
+device that cannot reach the server marks that itself (see docs/e-paper.md).
 Each image is served as PNG and as QOI, which an ESP32 decodes about twice
 as fast.
 

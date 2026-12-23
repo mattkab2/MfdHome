@@ -7,14 +7,14 @@ actions:
     label: STORY GRID OUTAGE
     steps:
       - {at: 0s, caption: "The grid goes down: the house islands on its battery",
-         set: {binary_sensor.grid_connected: "off", sensor.grid_power: "0",
+         set: {binary_sensor.grid_connected: off, sensor.grid_power: "0",
                sensor.battery_power: "-1700"}}
       - {at: 8s, caption: "Acknowledged on the tablet: the banner goes quiet", ack: banner, by: tablet}
       - {at: 16s, caption: "Four hours later the battery is low", advance: 4h,
          set: {sensor.battery_soc: "24"}}
       - {at: 24s, caption: "Then critical: a second warning", set: {sensor.battery_soc: "9"}}
       - {at: 32s, caption: "The grid returns and the battery recharges",
-         set: {binary_sensor.grid_connected: "on", sensor.grid_power: "2400",
+         set: {binary_sensor.grid_connected: on, sensor.grid_power: "2400",
                sensor.battery_power: "900", sensor.battery_soc: "30"}}
       - {at: 40s, caption: "Cleared alerts stay lit until acknowledged", ack: all}
       - {at: 48s, caption: ""}
@@ -22,11 +22,11 @@ actions:
     label: STORY LEAK
     steps:
       - {at: 0s, caption: "The water heater's pan sensor gets wet",
-         set: {binary_sensor.leak_water_heater: "on"}}
+         set: {binary_sensor.leak_water_heater: on}}
       - {at: 5s, caption: "The smart shutoff closes the main", set: {valve.main_water: closing}}
       - {at: 8s, set: {valve.main_water: closed, sensor.water_flow: "0", sensor.water_pressure: "6"}}
       - {at: 16s, caption: "Fixed: the pan dries and the main reopens",
-         set: {binary_sensor.leak_water_heater: "off", valve.main_water: open,
+         set: {binary_sensor.leak_water_heater: off, valve.main_water: open,
                sensor.water_pressure: "58"}}
       - {at: 24s, caption: "Both stay lit until someone acknowledges", ack: all}
       - {at: 32s, caption: ""}
@@ -45,17 +45,17 @@ actions:
   grid_loss:
     label: GRID LOSS
     steps:
-      - {at: 0s, set: {binary_sensor.grid_connected: "off", sensor.grid_power: "0",
+      - {at: 0s, set: {binary_sensor.grid_connected: off, sensor.grid_power: "0",
                        sensor.battery_power: "-1700"}}
   sensor_battery:
     label: SENSOR BATTERY DIES
     steps:
-      - {at: 0s, caption: "A quiet leak sensor counts as wet while the main is open",
+      - {at: 0s, caption: "A leak sensor stops reporting: its symbol turns gray",
          set: {binary_sensor.leak_basement: unavailable}}
-      - {at: 8s, caption: "Ten minutes on it is also reported offline", advance: 10m}
+      - {at: 8s, caption: "Ten minutes on, it is reported offline", advance: 10m}
       - {at: 16s, caption: ""}
   door_open:
     label: DOOR LEFT OPEN
     steps:
-      - {at: 0s, set: {binary_sensor.front_door: "on"}}
+      - {at: 0s, set: {binary_sensor.front_door: on}}
       - {at: 2s, advance: 10m}     # an advisory after 10 minutes

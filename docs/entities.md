@@ -1,28 +1,17 @@
 # Entity conventions
 
-The example config and the synthetic fixtures follow how Home Assistant
-integrations usually expose each kind of equipment. Map your house's
-entities onto these shapes (`mfdhome check CONFIG --ha`
-lists anything missing); the pages and alerts shouldn't need redesigning.
+This page describes the Home Assistant entities that the example config expects for each kind of equipment.
+Use it to match your own entities to the example pages and alerts.
+`mfdhome check CONFIG --ha` lists any that are missing.
 
-Bindings can read an attribute (`{entity: ..., attribute: ...}`), fix a sign or
-scale (`scale: -1`, `scale: 1000`) and set a unit (`unit: W`). Anything that
-needs real logic, such as "a fixture is in use", is best made a template
-sensor in Home Assistant and bound like any other entity.
+A [binding](config/values.md#bindings) can read an attribute, change a sign or scale, and set a unit.
+Anything that needs more logic, such as "a fixture is in use", is best made a template sensor in Home Assistant.
 
 ## Every entity
 
-- Sensors' `state_class` decides what slow displays average: `measurement`
-  readings (power, flow, temperature, ...) are averaged over the display's
-  window; `total` and `total_increasing` (energy, water used) never are.
-  Template sensors should declare one; otherwise override them under
-  `average` in `defs.yaml`.
-
-- `unavailable` and `unknown` mean no data: the element is drawn gray and
-  dotted, and status rules or alerts can test for it with `unavailable: true`.
-- Binary sensors are `on`/`off`. Their `device_class` says what `on` means
-  (`door` open, `moisture` wet, `motion` detected, `problem` faulty,
-  `connectivity` connected).
+- `unavailable` and `unknown` mean no data. The element is drawn gray and dotted, and conditions can test for it with `unavailable: true`.
+- Binary sensors are `on` or `off`, and their `device_class` says what `on` means. For example, a `door` is open, `moisture` is wet, and `connectivity` is connected.
+- A sensor's `state_class` decides whether slow displays [average](config/displays.md#averaging) it. Only `measurement` readings are averaged, such as power or temperature. A template sensor should declare a `state_class`.
 
 ## Electrical
 
@@ -77,8 +66,8 @@ sensor in Home Assistant and bound like any other entity.
 
 ## Network (UniFi)
 
-From Home Assistant's UniFi Network integration. Entity ids follow the device
-names given in UniFi (`Gateway`, `Core Switch`, ...).
+These come from Home Assistant's UniFi Network integration.
+Entity ids follow the names that the devices have in UniFi, such as `Core Switch`.
 
 | What | Entity | Notes |
 |---|---|---|
@@ -91,15 +80,13 @@ names given in UniFi (`Gateway`, `Core Switch`, ...).
 | Port link speed | `sensor.<device>_port_<n>_link_speed` | Mbit/s; disabled by default |
 | Internet | `binary_sensor.*` | UniFi has no WAN entity: use the Ping integration (`device_class: connectivity`, `on` = reachable, `round_trip_time_avg` in ms) |
 
-On UniFi OS consoles the controller runs on the gateway, so when the gateway
-goes down every UniFi entity becomes unavailable at once. The example alerts
-raise one gateway alert for that, not one per device.
+On a UniFi OS console the controller runs on the gateway, so every UniFi entity becomes unavailable when the gateway goes down.
+The example alerts use a [link](config/alerts.md#links) to raise one alert for that, instead of one for each device.
 
 ## Network (MeshCore LoRa)
 
-From the meshcore-ha integration (HACS), with the companion radio on USB.
-`<pk6>`/`<pk10>` are the first 6 or 10 hex digits of a node's public key and
-`<name>` its advertised name.
+These come from the meshcore-ha integration, installed through HACS, with the companion radio on USB.
+`<pk6>` and `<pk10>` are the first 6 or 10 hex digits of a node's public key, and `<name>` is its advertised name.
 
 | What | Entity | Notes |
 |---|---|---|
@@ -109,8 +96,6 @@ From the meshcore-ha integration (HACS), with the companion radio on USB.
 | Repeater signal | `sensor.meshcore_<pk10>_last_rssi_<name>`, `_last_snr_<name>`, `_noise_floor_<name>` | dBm, dB, dBm |
 | Repeater battery | `sensor.meshcore_<pk10>_battery_percentage_<name>` | solar or battery repeaters only |
 
-Repeater entities only update when the integration polls the repeater (its
-update interval, 2 hours by default; 30 minutes is a reasonable setting for
-a repeater you watch). Give them a `stale_after` longer than that interval,
-or the default limit marks them unavailable between polls; the Online sensor
-already says when a repeater has gone quiet.
+A repeater's entities only change when the integration polls it, which is every 2 hours by default.
+An interval of 30 minutes suits a repeater that you watch.
+If you give these entities a `stale_after` limit, make it longer than the interval, so that they don't go missing between polls.

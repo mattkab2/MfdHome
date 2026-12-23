@@ -1,26 +1,23 @@
 # mfdhome
 
-House status pages for [Home Assistant](https://www.home-assistant.io/), drawn
-as multifunction-display (MFD) schematics: P&ID and avionics-style pages for
-the electrical system, water, HVAC, the network and security, with an
-annunciator panel and an alert log. They're not dashboards.
+mfdhome draws status pages for a house from [Home Assistant](https://www.home-assistant.io/), in the style of the multifunction displays (MFDs) in an aircraft.
+Each page is a schematic of one system, such as electrical, water, HVAC, security or the network.
+An alert panel and a log show what needs attention.
 
-You define a page once in YAML. It then renders to several kinds of display:
+You define a page once in YAML, and it renders on several kinds of display:
 
 | Display | Theme | Notes |
 |---|---|---|
 | A tablet in a kiosk browser | `lcd` | Live, with touch soft keys |
-| A two-way mirror over a monitor | `mirror` | Pure black, thin bright lines |
-| An e-paper panel (ESPHome or a Pi) | `eink_mono`, `eink_gray`, `eink_color` | PNG or QOI snapshots in the panel's own colors, with readings averaged over its refresh interval |
+| A monitor behind a two-way mirror | `mirror` | Thin, bright lines on pure black |
+| An e-paper panel, on an ESP32 or a Raspberry Pi | `eink_mono`, `eink_gray`, `eink_color` | Images in the panel's own colors, with averaged readings |
 
-Status reads the same way on every display, using the Gruvbox palette: aqua is
-normal, yellow is caution, red is warning, blue means flowing, and gray dotted
-means no data. Lines also carry status in their pattern, so it survives a
-one-color e-paper panel.
+Status looks the same on all of them.
+On color displays, aqua is normal, yellow is caution, red is warning, blue is flowing, and gray is missing data.
+Lines also show status by their pattern, so it can be read on a panel with no color.
 
-Cautions and warnings latch until someone acknowledges them, and one
-acknowledgement clears them for the whole house. Every alert is also written
-to a history log.
+A caution or warning stays lit until someone acknowledges it, and one acknowledgement counts for the whole house.
+The displays only show the house, and never switch anything in it.
 
 ## Quick start
 
@@ -30,24 +27,28 @@ poetry run mfdhome check examples/config
 poetry run mfdhome serve examples/config --scenario examples/scenarios/grid_outage.yaml
 ```
 
-Then open `http://localhost:8099/`. The scenario replays a grid outage with
-no Home Assistant needed.
+Then open `http://localhost:8099/`.
+This replays a grid outage in an example house, and needs no Home Assistant.
 
 ## Documentation
 
+To set up your own house, start with [docs/new-house.md](docs/new-house.md).
+
 | Doc | For |
 |---|---|
-| [docs/new-house.md](docs/new-house.md) | Starting your house's config: the starter, your entities, checking offline, deploying |
-| [addon/DOCS.md](addon/DOCS.md) | Installing the Home Assistant add-on: repository, deploy key, options |
-| [docs/config/](docs/config/README.md) | The config reference: pages, symbols, alerts, displays, shared definitions |
-| [docs/running.md](docs/running.md) | Commands, serving displays, the standalone image, e-paper panels (ESPHome example) |
-| [docs/entities.md](docs/entities.md) | Entity conventions the examples follow (signs, units) |
-| [addon/CHANGELOG.md](addon/CHANGELOG.md) | What changed per release, including config format changes |
-| [docs/releasing.md](docs/releasing.md) | Maintainers: cutting a release |
+| [docs/new-house.md](docs/new-house.md) | Starting a house config, from the starter to a running display |
+| [docs/config/](docs/config/README.md) | The configuration reference: pages, symbols, alerts, displays and shared definitions |
+| [docs/entities.md](docs/entities.md) | The Home Assistant entities that the examples expect |
+| [addon/DOCS.md](addon/DOCS.md) | Installing the Home Assistant add-on |
+| [docs/running.md](docs/running.md) | Commands, the display server and the standalone image |
+| [docs/scenarios.md](docs/scenarios.md) | Working without Home Assistant, testing alerts, recordings and demos |
+| [docs/e-paper.md](docs/e-paper.md) | E-paper panels, with an ESPHome example |
+| [docs/upgrading.md](docs/upgrading.md) | What to change in a config when a release breaks the format |
+| [addon/CHANGELOG.md](addon/CHANGELOG.md) | What changed in each release |
+| [docs/releasing.md](docs/releasing.md) | For maintainers: making a release |
 
-Keep your own house's configuration in a separate repository:
-`examples/starter/` is the minimal one to copy, `examples/config/` a full
-example house.
+Keep your house's config in a repository of its own.
+`examples/starter/` is a minimal config to copy, and `examples/config/` is a complete example house.
 
 ## License
 

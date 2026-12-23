@@ -5,7 +5,7 @@ loop: 4m
 steps:
   - at: 20s                         # the grid goes down; the ATS islands the house
     set:
-      binary_sensor.grid_connected: "off"
+      binary_sensor.grid_connected: off
       sensor.grid_power: {state: "0", attributes: {unit_of_measurement: W}}
       sensor.battery_power: {state: "-1700", attributes: {unit_of_measurement: W}}
   - at: 90s                         # the battery runs low
@@ -17,7 +17,7 @@ steps:
     connected: true
   - at: 3m                          # the grid comes back
     set:
-      binary_sensor.grid_connected: "on"
+      binary_sensor.grid_connected: on
       sensor.grid_power: {state: "2400", attributes: {unit_of_measurement: W}}
       sensor.battery_power: {state: "900", attributes: {unit_of_measurement: W}}
 expect:                             # for 'mfdhome simulate' (serve ignores it)

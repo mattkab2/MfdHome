@@ -1,16 +1,17 @@
 # Upgrading a house config
 
-What to change in a house config for each release that breaks the format.
-An old config fails to load with an error naming the new form, and the
-server keeps serving the last config that loaded, so push the changed
-config before updating the add-on (`docs/releasing.md`).
+This page lists what to change in a house config for each release that breaks the format, newest first.
+Work through every release after the one you have.
+
+A config in the old format fails to load, with an error that usually names the new form.
+Run `mfdhome check` from the new release to find each place.
+Push the changed config before you update the add-on, since the running add-on keeps serving the previous config until then.
 
 ## 0.17
 
 ### `severity_dots` is per kind of tile
 
-`style: {severity_dots: false}` is now `dots` on each kind of alert tile
-(it never reached the server before: tiles kept their dots):
+`style: {severity_dots: false}` is now `dots` on each kind of alert tile:
 
 ```yaml
 # before
@@ -23,8 +24,7 @@ style: {tiles: {panel: {dots: false}, band: {dots: false}}}
 
 ### Named conditions are bare names
 
-Wherever conditions go (`when`, `any`, `all`, `clear`, `flow`, levels,
-links, defs), a condition from defs is its name:
+A condition from defs is now written as its name, wherever conditions go:
 
 ```yaml
 # before
@@ -50,9 +50,8 @@ status:
   warning: {any: [{channel: state, eq: tripped}, {channel: state, eq: off}]}
 ```
 
-Two rules at the same level become one `{any: [...]}`, each old `when`
-list an `all:` item in it. A `level: normal` rule never changed anything:
-drop it.
+Two rules at the same level become one `{any: [...]}`, in which each old `when` list is an `all` item.
+Drop any `level: normal` rule, because it never had an effect.
 
 ### Pages
 
@@ -77,11 +76,10 @@ elements:
     ...
 ```
 
-- The page id is the file name: drop `page:` (rename the file if they differ).
-- The page draws its `title` at (80, 40): put the title element's text in
-  `title:` and drop the element.
-- Drop `canvas` if it is 1000 × 600.
-- A group's `padding` default is 12: drop it if it was 12.
+- The page id is now the file name, so drop `page:`. Rename the file if they differ.
+- The page now draws its own `title`. Move the title element's text there, and drop the element.
+- A group's `layout: {grid: ...}` is now `grid`, with `padding` beside it.
+- `canvas` can be dropped if it is 1000 x 600, and `padding` if it is 12, because those are the defaults.
 
 ### Removed keys
 
@@ -92,12 +90,14 @@ elements:
 | a readout's `unit`, a gauge's or radon's `unit` param | `unit` on the binding: `bind: {value: {entity: ..., unit: kPa}}` |
 | `top-center`, `bottom-center`, `center-left`, `center-right`, `middle` (anchors and ports) | `top`, `bottom`, `left`, `right`, `center` |
 
-### Optional: readouts
+### Readouts
 
-Not required, but shorter: `format: power`, `data_rate` or `percent` can
-usually go (the default `auto` picks it from the unit), as can `abs: true`
-on a line, and `{value: rate}` alone is `rate`. A readout of a data rate with
-no unit needs `format: data_rate` still (it assumes Mbit/s).
+Two defaults changed, which can change what a page shows:
+
+- `format` is now `auto`, which picks `power`, `data_rate` or `percent` from the unit. A data rate with no unit still needs `format: data_rate`.
+- On a line, `abs` is now true. Add `abs: false` where the sign matters.
+
+You can drop `format` and `abs` where they match the defaults, and shorten `{value: rate}` to `rate`.
 
 ### alerts.yaml, defs.yaml, displays.yaml
 
@@ -117,7 +117,44 @@ displays:
   tablet: {theme: lcd, size: [1280, 800], pages: [status, power]}
 ```
 
-- A plate reads its system's id. If a label differed, rename the system:
-  its id may contain `&`, and every `system:` and `systems:` naming it
-  changes too.
-- `home` may stay; drop it when it is the first of `pages`.
+- A plate now shows its system's id. If a label differed, rename the system wherever it is used. An id can contain `&`.
+- `home` can be dropped when it is the first of `pages`.
+
+## 0.15
+
+### `mirror` replaces `facing` on outlets
+
+```yaml
+# before
+params: {label: HB, facing: left}
+# after
+params: {label: HB, mirror: true}
+```
+
+## 0.13
+
+### Tile labels hold 7 characters
+
+A line of a tile label holds 7 characters, down from 8 in 0.11 and 0.12, and 11 before that.
+A label with a space wraps onto a second line, so only a longer word is an error.
+Give such an alert a shorter `short`:
+
+```yaml
+# before
+short: HUMIDITY
+# after
+short: HUMID
+```
+
+## 0.10
+
+### Humidifier ports
+
+A humidifier's `duct` port is now `in`, and it has an `out` port as well:
+
+```yaml
+# before
+to: humidifier.duct
+# after
+to: humidifier.in
+```

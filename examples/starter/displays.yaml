@@ -6,8 +6,7 @@ displays:
     size: [1280, 800]           # the display's pixels; pages are scaled to fit
     pages: [status, power, log] # the log last: it sits just before home
 
-  # An e-paper panel polls /display/panel.png (or .qoi) and presses keys with
-  # POST /display/panel/key/<1-4>; see docs/running.md.
+  # An e-paper panel fetches an image instead: see docs/e-paper.md.
   # panel:
   #   theme: eink_gray
   #   size: [1872, 1404]

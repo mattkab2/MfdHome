@@ -1,19 +1,20 @@
 # Releasing
 
-Trunk-based: feature branches merge into `main` by pull request; a release
-is a pull request that only bumps the version. Home Assistant reads
-`addon/config.yaml` on `main`, and the Supervisor builds the release tagged
-`v<version>` on the device, so only release pull requests change the add-on
-version or `addon/Dockerfile`.
+This page is for maintainers.
+Feature branches merge into `main` by pull request, and a release is a pull request that only changes the version.
 
-1. **Bump** on a `release/<version>` branch off `main`, in five places:
-   `pyproject.toml`, `addon/config.yaml`, `BUILD_VERSION` in
-   `addon/Dockerfile`, the heading in `addon/CHANGELOG.md` (drop
-   "unreleased") and "Latest release" in `CLAUDE.md`. Run `poetry run pytest`,
-   `poetry run ruff check .` and `poetry run mypy src`.
-2. **Merge** the pull request into `main` with a merge commit.
-3. **Tag the merge commit** straight away (the Supervisor clones the tag as
-   soon as an update starts):
+Home Assistant reads the version from `addon/config.yaml` on `main`, and then builds the add-on from the tag `v<version>`.
+For this reason, only a release pull request may change the add-on's version or `addon/Dockerfile`.
+
+1. **Bump the version** on a `release/<version>` branch, in five places:
+   - `pyproject.toml`
+   - `addon/config.yaml`
+   - `BUILD_VERSION` in `addon/Dockerfile`
+   - The heading in `addon/CHANGELOG.md`, dropping "unreleased"
+   - "Latest release" in `CLAUDE.md`
+2. **Test** with `poetry run pytest`, `poetry run ruff check .` and `poetry run mypy src`.
+3. **Merge** the pull request into `main` with a merge commit.
+4. **Tag the merge commit** straight away, because an update fails until the tag exists:
 
    ```bash
    git fetch origin
@@ -21,18 +22,16 @@ version or `addon/Dockerfile`.
    git push origin v<version>
    ```
 
-4. **Update in Home Assistant:** Settings → Apps → App store, ⋮ → Check for
-   updates, then MFD Home → Update. The image builds on the device (a few
-   minutes on a Raspberry Pi 5), and the add-on restarts and pulls the house
-   config.
-5. **Check** the add-on's Log tab and `http://homeassistant.local:8099/`.
+5. **Update in Home Assistant.** Under Settings → Apps → App store, choose ⋮ → Check for updates, and then MFD Home → Update. The image takes a few minutes to build on a Raspberry Pi 5.
+6. **Check** the add-on's Log tab and `http://homeassistant.local:8099/`.
 
-A fix needed while `main` holds unreleased features ships with them: cut
-that minor release, then the fix as the next patch.
+A fix that is needed while `main` holds unreleased features ships with them, as part of the next minor release.
 
-When a release changes the config format (the changelog says so), the old
-add-on rejects the new format and the new one the old. Push the config
-first: the running add-on logs that the new config doesn't load and keeps
-serving the old one. Then update the add-on, which starts on the new
-config. (Before 0.8, and on any restart in between, an add-on fails on a
-config it can't load.)
+## Releases that change the config format
+
+An old add-on can't load the new format, and a new add-on can't load the old one.
+Push the changed config first, and then update the add-on.
+In between, the running add-on logs that the new config doesn't load and keeps serving the previous one.
+If it restarts before the update, the displays show a CONFIG ERROR page until the update is done.
+
+Add an entry with a before and after example to [upgrading.md](upgrading.md).
