@@ -16,7 +16,9 @@ Whenever a display gets a new image, the pages its keys would open (PREV,
 NEXT, ALERTS) are rendered ahead in the background, so the fetch after a key
 press finds its image ready. A page rendered ahead is used only while nothing
 but measurements has changed since and its ``refresh`` hasn't passed; its
-stamp shows when it was rendered.
+stamp shows when it was rendered. The current page is also rendered ahead as the
+LOCK key would leave it, from the readings and stamp it shows, so locking changes
+nothing on the panel but that key (which the device then redraws alone).
 
 Each image keeps its touch zones (:func:`mfdhome.render.zones.touch_map`), so a
 touch reported by the panel is placed on the image it was showing.
@@ -34,6 +36,8 @@ from datetime import datetime, timedelta
 from itertools import pairwise
 
 from mfdhome.mfd.display import Display
+from mfdhome.mfd.keys import Action
+from mfdhome.model.state import StateSnapshot
 from mfdhome.render.panels import PANELS, PanelProfile
 from mfdhome.render.raster import encode_png, encode_qoi, panel_image
 from mfdhome.render.zones import TouchMap
@@ -60,10 +64,13 @@ class Image:
 @dataclass(frozen=True)
 class _Ahead:
     """A page rendered ahead at ``at`` for a display whose signature will be
-    ``signature`` once it shows the page: its SVG without the stamp (``content``),
-    with it, the image and its touch zones."""
+    ``signature`` once it shows the page: the time its stamp shows, the ``state``
+    it's drawn from, its SVG without the stamp (``content``), with it, the image and
+    its touch zones."""
 
     at: datetime
+    changed_at: datetime
+    state: StateSnapshot
     signature: tuple[object, ...]
     content: str
     svg: str
@@ -96,6 +103,7 @@ class PanelImages:
         self._changed_at: dict[str, datetime] = {}
         self._image: dict[str, tuple[str, Image]] = {}
         self._touch: dict[str, TouchMap] = {}
+        self._state: dict[str, StateSnapshot] = {}
         self._rendered: dict[str, tuple[datetime, tuple[object, ...]]] = {}
         self._fetches: dict[str, deque[datetime]] = {}
         self._drifting: set[str] = set()
@@ -136,7 +144,8 @@ class PanelImages:
         if ahead is not None:
             self._rendered[display_id] = (ahead.at, signature)
             self._content[display_id] = ahead.content
-            self._changed_at[display_id] = ahead.at
+            self._changed_at[display_id] = ahead.changed_at
+            self._state[display_id] = ahead.state
             self._image[display_id] = (ahead.svg, ahead.image)
             self._touch[display_id] = ahead.touch
             image = ahead.image
@@ -150,6 +159,7 @@ class PanelImages:
         display = self.runtime.config.displays[display_id]
         cached = self._image.get(display_id)
         self._rendered[display_id] = (now, signature)
+        self._state[display_id] = self.runtime.view(display_id, now)
         self.observe(display_id, now)
         stamp = stamp_text(self._changed_at[display_id], display.average)
         svg = self.runtime.render(display_id, stamp, now=now)
@@ -177,8 +187,9 @@ class PanelImages:
         return ahead if now - ahead.at < refresh else None
 
     def _render_ahead(self, display_id: str, now: datetime) -> None:
-        """Start rendering the pages the display's keys would open, dropping
-        those rendered (or being rendered) for an earlier image."""
+        """Start rendering the pages the display's keys would open, and the current
+        one as LOCK would leave it, dropping those rendered (or being rendered) for
+        an earlier image."""
         for job in self._jobs.pop(display_id, {}).values():
             job.cancel()
         self._ahead[display_id] = {}
@@ -186,11 +197,40 @@ class PanelImages:
             page: asyncio.create_task(self._render_page_ahead(display_id, page, now))
             for page in self.runtime.destinations(display_id)
         }
+        if Action.LOCK in self.runtime.actions(display_id):
+            # Never a destination, so the current page's place is free.
+            self._jobs[display_id][self.runtime.selected[display_id]] = asyncio.create_task(
+                self._render_lock_ahead(display_id)
+            )
+
+    async def _render_lock_ahead(self, display_id: str) -> None:
+        """Render the current page with its lock toggled and all else as shown."""
+        runtime, page = self.runtime, self.runtime.selected[display_id]
+        at, shown = self._rendered[display_id]
+        if runtime.signature(display_id) != shown:
+            return  # changed since: the next fetch renders anew
+        locked = not runtime.locked[display_id]
+        changed_at, state = self._changed_at[display_id], self._state[display_id]
+        touch = self._touch[display_id]  # the lock moves nothing
+        display = runtime.config.displays[display_id]
+        try:
+            signature = runtime.signature(display_id, locked=locked)
+            stamp = stamp_text(changed_at, display.average)
+            content = runtime.render(display_id, now=at, locked=locked, state=state)
+            svg = runtime.render(display_id, stamp, now=at, locked=locked, state=state)
+            image = await _rasterize(svg, display, runtime.config.theme(display_id).background)
+        except Exception:
+            logger.exception("could not render the lock ahead for display %s", display_id)
+            return
+        self._ahead[display_id][page] = _Ahead(
+            at, changed_at, state, signature, content, svg, image, touch
+        )
 
     async def _render_page_ahead(self, display_id: str, page: str, now: datetime) -> None:
         display = self.runtime.config.displays[display_id]
         try:
             signature = self.runtime.signature(display_id, page)
+            state = self.runtime.view(display_id, now)
             content = self.runtime.render(display_id, now=now, page=page)
             stamp = stamp_text(now, display.average)
             svg = self.runtime.render(display_id, stamp, now=now, page=page)
@@ -199,7 +239,9 @@ class PanelImages:
         except Exception:
             logger.exception("could not render page %s ahead for display %s", page, display_id)
             return
-        self._ahead[display_id][page] = _Ahead(now, signature, content, svg, image, touch)
+        self._ahead[display_id][page] = _Ahead(
+            now, now, state, signature, content, svg, image, touch
+        )
 
     def touch(self, display_id: str) -> TouchMap | None:
         """The touch zones of the display's last image (``None`` before its first)."""

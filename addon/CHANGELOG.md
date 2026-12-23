@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.3 (unreleased)
+
+- **Locking an e-paper panel redraws only its LOCK key:** the server renders
+  the page ahead with the lock toggled, from the readings and stamp it shows,
+  and the ESPHome example (`mfd_framebuffer.h`) refreshes only the area an
+  image changes, not the whole panel. Copy the new header to the panel's
+  ESPHome config and reinstall it; an old one keeps working as before.
+
 ## 0.17.2
 
 - **Keys stay on screen in a phone's browser:** a display's page fits the

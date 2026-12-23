@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient
-from PIL import Image
+from PIL import Image, ImageChops
 
 from mfdhome.config import load_config
 from mfdhome.mfd import Phase
@@ -262,7 +262,11 @@ async def test_panel_key_press_is_served_from_a_page_rendered_ahead(
     client = await aiohttp_client(create_app(runtime, clock=clock))
     images = client.app["hub"].images
     await client.get("/display/main_floor.png")
-    assert await images.ready("main_floor") == ["log", "electrical"]  # PREV, NEXT (2 is ACK)
+    assert await images.ready("main_floor") == [
+        "log",  # PREV
+        "electrical",  # NEXT (2 is ACK)
+        "status",  # LOCK: this page, locked
+    ]
 
     # NEXT a minute later: the page as rendered then, stamped then, no new render.
     clock.now = T0 + timedelta(minutes=1)
@@ -272,7 +276,43 @@ async def test_panel_key_press_is_served_from_a_page_rendered_ahead(
     display = runtime.config.displays["main_floor"]
     svg = runtime.render("main_floor", stamp_text(T0, display.average), now=T0)
     assert await shown.read() == rasterize(svg, PANELS["mono"], "#ffffff")
-    assert await images.ready("main_floor") == ["status", "log"]  # PREV and ALERTS, NEXT
+    assert await images.ready("main_floor") == ["status", "log", "electrical"]
+
+
+async def test_locking_a_panel_changes_only_its_key(aiohttp_client: ClientFactory) -> None:
+    runtime = islanded()
+    clock = Clock(T0)
+    client = await aiohttp_client(create_app(runtime, clock=clock))
+    images = client.app["hub"].images
+
+    async def shown() -> Image.Image:
+        response = await client.get("/display/main_floor.png")
+        return Image.open(io.BytesIO(await response.read())).convert("L")
+
+    await client.post("/display/main_floor/key/4")  # electrical, which shows measurements
+    unlocked = await shown()
+    await images.ready("main_floor")
+
+    # New readings and two minutes on: neither shows until the page's own refresh.
+    clock.now = T0 + timedelta(minutes=2)
+    items = json.loads((FIXTURES / "electrical_normal.json").read_text())
+    runtime.state = {**snapshot_from_ha_states(items)}
+    await client.post("/display/main_floor/key/3")
+    locked = await shown()
+    changed = ImageChops.difference(unlocked, locked).getbbox()
+    assert changed is not None
+    left, top, right, bottom = changed  # 800 x 480: 0.8 px a unit, key 3 from 800 to 900
+    assert left >= 639 and right <= 721 and top >= 447 and bottom <= 480
+    assert images.changed_at("main_floor") == T0
+
+    assert await images.ready("main_floor") == ["electrical"]  # locked: only unlocking
+    await client.post("/display/main_floor/key/3")
+    assert ImageChops.difference(unlocked, await shown()).getbbox() is None
+
+    clock.now = T0 + timedelta(minutes=6)  # past the refresh, counted from the page's render
+    await client.post("/display/main_floor/key/3")
+    await shown()
+    assert images.changed_at("main_floor") == clock.now
 
 
 async def test_panel_key_press_waits_for_a_page_still_being_rendered_ahead(

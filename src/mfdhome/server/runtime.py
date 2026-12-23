@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from datetime import date, datetime, timedelta, tzinfo
 
 from mfdhome.conditions.hold import HoldState, held_states, next_change, step_held
@@ -350,15 +351,28 @@ class Runtime:
         as_of: str | None = None,
         now: datetime | None = None,
         page: str | None = None,
+        locked: bool | None = None,
+        state: StateSnapshot | None = None,
     ) -> str:
         """The SVG a display should show at ``now`` (default: the last update), with an
         optional "as of" stamp. ``page`` renders another of its pages as a key
-        would open it, without switching to it."""
-        page_id, state, theme, target, view, controls = self._inputs(display_id, now, page)
+        would open it, without switching to it; ``locked`` as the LOCK key would
+        leave it, and ``state`` from this view instead of the one at ``now``."""
+        page_id, seen, theme, target, view, controls = self._inputs(display_id, now, page)
+        if controls is not None and locked is not None:
+            controls = replace(controls, locked=locked)
         page_def = self.config.pages[page_id]
         style = self.config.defs.style
         return render_page(
-            page_def, state, theme, target, view, controls, as_of, self.caption, style
+            page_def,
+            seen if state is None else state,
+            theme,
+            target,
+            view,
+            controls,
+            as_of,
+            self.caption,
+            style,
         )
 
     def touch_map(
@@ -402,17 +416,20 @@ class Runtime:
         theme = self.config.theme(display_id)
         return page_id, self.view(display_id, now), theme, target, view, controls
 
-    def signature(self, display_id: str, page: str | None = None) -> tuple[object, ...]:
+    def signature(
+        self, display_id: str, page: str | None = None, locked: bool | None = None
+    ) -> tuple[object, ...]:
         """What a display's image depends on besides measurements: the config, the
         page, its lock and log page, the alert board and the history (alerts,
         acknowledgements, connection events). E-paper images are redrawn as soon as
         it changes.
-        ``page``: the signature it will have once a key opens that page."""
+        ``page``: the signature it will have once a key opens that page;
+        ``locked``: once the LOCK key leaves it so."""
         page_id = page or self.selected[display_id]
         return (
             self.version,
             page_id,
-            self.locked[display_id],
+            self.locked[display_id] if locked is None else locked,
             self._log_page(display_id, page_id),
             tuple(sorted(self.board.items(), key=lambda item: item[0])),
             len(self.history),

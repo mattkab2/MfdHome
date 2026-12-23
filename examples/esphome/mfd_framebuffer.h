@@ -11,6 +11,7 @@
 // the driver; esphome/esphome#22252 proposes public accessors instead.
 // mfd::read_body reads a page's download at Wi-Fi speed.
 
+#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -30,12 +31,19 @@ struct Panel4 {
   uint8_t invert;
 };
 
+// The panel area whose pixels an image changed: [x0, x1) by [y0, y1), to the
+// byte (2 pixels) across; empty until something changes.
+struct Changed {
+  int x0{INT_MAX}, y0{INT_MAX}, x1{0}, y1{0};
+  bool empty() const { return this->x1 <= this->x0; }
+};
+
 namespace detail {
 
 // Writes runs of one gray level, in image order, into a Panel4.
 class RunWriter {
  public:
-  explicit RunWriter(const Panel4 &panel) : p_(panel) { this->start_row_(); }
+  RunWriter(const Panel4 &panel, Changed &changed) : p_(panel), changed_(changed) { this->start_row_(); }
 
   // `count` more pixels of `level` (0-15); false if they run past the image.
   bool put(uint8_t level, uint32_t count) {
@@ -52,7 +60,7 @@ class RunWriter {
         b = this->p_.width - 1 - a;
         a = mirrored_a;
       }
-      fill_(this->row_, a, b, nibble);
+      this->fill_(a, b, nibble);
       this->x_ += n;
       count -= static_cast<uint32_t>(n);
       if (this->x_ == this->p_.width) {
@@ -68,26 +76,59 @@ class RunWriter {
   void start_row_() {
     if (this->y_ < this->p_.height) {
       const int row = this->p_.mirror_y ? this->p_.height - 1 - this->y_ : this->y_;
+      this->panel_y_ = row;
       this->row_ = this->p_.buffer + static_cast<size_t>(row) * this->p_.stride;
     }
   }
 
-  // Panel columns a..b (inclusive) of `row` to `nibble`: odd ends by halves,
-  // the whole bytes between at once.
-  static void fill_(uint8_t *row, int a, int b, uint8_t nibble) {
+  // Panel columns a..b (inclusive) of the row to `nibble`: odd ends by halves,
+  // the whole bytes between at once. Only what differs is written, and noted.
+  void fill_(int a, int b, uint8_t nibble) {
     if (a & 1) {
-      row[a >> 1] = (row[a >> 1] & 0xF0) | nibble;
+      this->set_(a >> 1, static_cast<uint8_t>((this->row_[a >> 1] & 0xF0) | nibble));
       a++;
     }
     if (a <= b && !(b & 1)) {
-      row[b >> 1] = (row[b >> 1] & 0x0F) | static_cast<uint8_t>(nibble << 4);
+      this->set_(b >> 1, static_cast<uint8_t>((this->row_[b >> 1] & 0x0F) | (nibble << 4)));
       b--;
     }
-    if (a <= b)
-      memset(row + (a >> 1), nibble * 0x11, static_cast<size_t>((b - a) >> 1) + 1);
+    if (a > b)
+      return;
+    const uint8_t value = static_cast<uint8_t>(nibble * 0x11);
+    int first = a >> 1, last = b >> 1;
+    while (first <= last && this->row_[first] == value)
+      first++;
+    if (first > last)
+      return;
+    while (this->row_[last] == value)
+      last--;
+    memset(this->row_ + first, value, static_cast<size_t>(last - first) + 1);
+    this->note_(first, last);
+  }
+
+  void set_(int at, uint8_t value) {
+    if (this->row_[at] == value)
+      return;
+    this->row_[at] = value;
+    this->note_(at, at);
+  }
+
+  // Bytes first..last of the row changed.
+  void note_(int first, int last) {
+    Changed &c = this->changed_;
+    if (first * 2 < c.x0)
+      c.x0 = first * 2;
+    if (last * 2 + 2 > c.x1)
+      c.x1 = last * 2 + 2 < this->p_.width ? last * 2 + 2 : this->p_.width;
+    if (this->panel_y_ < c.y0)
+      c.y0 = this->panel_y_;
+    if (this->panel_y_ + 1 > c.y1)
+      c.y1 = this->panel_y_ + 1;
   }
 
   const Panel4 &p_;
+  Changed &changed_;
+  int panel_y_{0};
   int x_{0};
   int y_{0};
   uint8_t *row_{nullptr};
@@ -108,9 +149,11 @@ inline uint32_t be32(const uint8_t *p) {
 
 // Decode the QOI image `data` (`size` bytes) onto `panel`, which it must
 // match in size. Pixels of one gray level are written a run at a time.
-// Returns false on a malformed, truncated or mismatched image (the buffer may
-// then be partly written).
-inline bool decode_qoi(const Panel4 &panel, const uint8_t *data, size_t size) {
+// `changed` gets the area that differs from what the buffer held. Returns false
+// on a malformed, truncated or mismatched image (the buffer may then be partly
+// written).
+inline bool decode_qoi(const Panel4 &panel, const uint8_t *data, size_t size, Changed &changed) {
+  changed = Changed{};
   static const size_t HEADER = 14, END = 8;
   if (size < HEADER + END || memcmp(data, "qoif", 4) != 0)
     return false;
@@ -120,7 +163,7 @@ inline bool decode_qoi(const Panel4 &panel, const uint8_t *data, size_t size) {
   const uint64_t total = static_cast<uint64_t>(panel.width) * panel.height;
   uint8_t seen[64][4] = {};
   uint8_t px[4] = {0, 0, 0, 255};
-  detail::RunWriter out(panel);
+  detail::RunWriter out(panel, changed);
   uint8_t run_level = 0;
   uint32_t run = 0;
   uint64_t done = 0;
@@ -175,9 +218,12 @@ namespace mfd {
 using esphome::it8951::IT8951Display;
 
 struct Framebuffer : IT8951Display {
-  // Decode the QOI image `data` into the display's framebuffer and mark the
-  // whole panel for the next update. False (with nothing marked) when the
-  // display isn't a grayscale one this can write, or the image doesn't decode.
+  // Decode the QOI image `data` into the display's framebuffer and mark what it
+  // changed for the next update, so a toggled lock redraws just its key. The
+  // whole panel is marked for the first image and after one that didn't decode.
+  // (The driver still cleans the whole panel every `full_update_every` updates.)
+  // False (with nothing marked) when the display isn't a grayscale one this can
+  // write, or the image doesn't decode.
   static bool draw_qoi(IT8951Display &d, const uint8_t *data, size_t size) {
     const uint8_t transform = d.*(&Framebuffer::effective_transform_);
     Panel4 panel{
@@ -190,12 +236,30 @@ struct Framebuffer : IT8951Display {
         static_cast<uint8_t>(d.*(&Framebuffer::invert_colors_) ? 0xFF : 0x00),
     };
     if (panel.buffer == nullptr || !(d.*(&Framebuffer::grayscale_)) ||
-        (transform & esphome::it8951::TRANSFORM_SWAP_XY) || !decode_qoi(panel, data, size))
+        (transform & esphome::it8951::TRANSFORM_SWAP_XY))
       return false;
-    d.*(&Framebuffer::x_low_) = 0;
-    d.*(&Framebuffer::y_low_) = 0;
-    d.*(&Framebuffer::x_high_) = static_cast<uint16_t>(panel.width);
-    d.*(&Framebuffer::y_high_) = static_cast<uint16_t>(panel.height);
+    static bool whole = true;  // the panel may not show what the buffer holds
+    Changed changed;
+    if (!decode_qoi(panel, data, size, changed)) {
+      whole = true;
+      return false;
+    }
+    if (whole)
+      changed = Changed{0, 0, panel.width, panel.height};
+    whole = false;
+    if (changed.empty())
+      return true;
+    // Widen what's marked already: an update may still be due.
+    uint16_t &x_low = d.*(&Framebuffer::x_low_), &y_low = d.*(&Framebuffer::y_low_);
+    uint16_t &x_high = d.*(&Framebuffer::x_high_), &y_high = d.*(&Framebuffer::y_high_);
+    if (changed.x0 < x_low)
+      x_low = static_cast<uint16_t>(changed.x0);
+    if (changed.y0 < y_low)
+      y_low = static_cast<uint16_t>(changed.y0);
+    if (changed.x1 > x_high)
+      x_high = static_cast<uint16_t>(changed.x1);
+    if (changed.y1 > y_high)
+      y_high = static_cast<uint16_t>(changed.y1);
     return true;
   }
 };
