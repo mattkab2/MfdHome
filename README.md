@@ -39,7 +39,7 @@ no Home Assistant needed.
 |---|---|
 | [docs/new-house.md](docs/new-house.md) | Starting your house's config: the starter, your entities, checking offline, deploying |
 | [addon/DOCS.md](addon/DOCS.md) | Installing the Home Assistant add-on: repository, deploy key, options |
-| [docs/page-schema.md](docs/page-schema.md) | The config reference: pages, symbols, lines, status, alerts, displays |
+| [docs/config/](docs/config/README.md) | The config reference: pages, symbols, alerts, displays, shared definitions |
 | [docs/running.md](docs/running.md) | Commands, serving displays, the standalone image, e-paper panels (ESPHome example) |
 | [docs/entities.md](docs/entities.md) | Entity conventions the examples follow (signs, units) |
 | [addon/CHANGELOG.md](addon/CHANGELOG.md) | What changed per release, including config format changes |
