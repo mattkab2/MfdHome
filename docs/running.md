@@ -321,7 +321,8 @@ Both take `?token=...` when `MFD_DISPLAY_TOKEN` is set.
 - **Refresh:** a page change from a button press shows on the next fetch, so
   have the device fetch right after a press. Whenever a panel gets a new
   image, the server renders the pages its keys would open (PREV, NEXT,
-  ALERTS) in the background, so that fetch finds its image ready; it is
+  ALERTS) in the background, and the current page as LOCK would leave it
+  (same readings and stamp), so that fetch finds its image ready; it is
   used while nothing but measurements has changed and the `refresh` hasn't
   passed, stamped with the time it was rendered. Pick a `refresh` that suits the
   panel: a few minutes for mono and gray panels, longer for six-color panels,
@@ -357,7 +358,7 @@ A key press reaches the panel in about half a second:
 | A 0.1 s pause (so that update starts), `POST` the key, fetch the page (rendered ahead) | ~0.25 s |
 | Read the page (60–140 KB) | 15–55 ms |
 | Decode it into the framebuffer | 80–150 ms |
-| Panel redraw | the panel's own (GC16) |
+| Panel redraw, of the area that changed | the panel's own (GC16) |
 
 What makes it fast, each measured on the device:
 
@@ -365,8 +366,11 @@ What makes it fast, each measured on the device:
   page takes about 4.5 s: a decoded copy in memory, then drawn pixel by
   pixel. `mfd::Framebuffer::draw_qoi` decodes the QOI straight into the
   it8951 driver's 4-bit framebuffer (honoring its mirror and invert
-  settings), writing runs of one gray a byte at a time, and marks the panel
-  for the next update.
+  settings), writing runs of one gray a byte at a time, and marks the area
+  that changed for the next update.
+- **Only what changed is refreshed.** The driver sends and redraws the
+  rectangle around the changed pixels (widened to 32-pixel columns): for LOCK,
+  its key. It cleans the whole panel every `full_update_every` updates.
 - **The page is read in one go.** `http_request`'s `capture_response` reads
   only what has arrived at each pass of the main loop (every 16 ms), about
   200 KB/s. The fetch script instead calls `mfd::read_body` from

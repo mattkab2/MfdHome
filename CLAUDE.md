@@ -428,7 +428,10 @@ Before considering a task done: tests pass, ruff is clean, mypy is clean.
   unchanged pages don't redraw; the device marks failed fetches itself.
   Panels are rendered only when fetched, plus **the pages their keys would
   open, rendered ahead** after each new image (used while the signature
-  matches and within `refresh`), so a key press is answered at once.
+  matches and within `refresh`), so a key press is answered at once. The
+  current page is rendered ahead with its lock toggled, from the same readings
+  and stamp, so LOCK changes only its key; the device refreshes only the area
+  an image changes (0.17.3).
   **The device side** (`examples/esphome/`) skips `online_image`: it reads
   each page in one go and decodes the QOI straight into the it8951
   framebuffer, with Wi-Fi receive buffers sized for a page (a key press

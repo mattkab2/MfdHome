@@ -46,6 +46,20 @@ def _decode(
     return done.stdout if done.returncode == 0 else None
 
 
+def _changed(
+    harness: Path,
+    before: bytes,
+    after: bytes,
+    size: tuple[int, int],
+    flags: tuple[bool, bool, bool],
+) -> tuple[bytes, list[int]]:
+    """The panel buffer after decoding one image over another, and the area marked
+    as changed (x0, y0, x1, y1; empty if none)."""
+    args = [str(v) for v in (*size, *(int(f) for f in flags), len(before))]
+    done = subprocess.run([harness, *args], input=before + after, capture_output=True, check=True)
+    return done.stdout, [int(v) for v in done.stderr.split()]
+
+
 def _level(r: int, g: int, b: int) -> int:
     """A color's gray level (0-15), as the it8951 driver converts colors."""
     luma = (r * 77 + g * 151 + b * 29) >> 8
@@ -128,6 +142,33 @@ def test_decodes_every_qoi_op(harness: Path, size: tuple[int, int]) -> None:
     levels = bytes(_level(r, g, b) for r, g, b, _ in pixels)
     for flags in FLAGS:
         assert _decode(harness, qoi.getvalue(), size, flags) == _panel(levels, size, flags)
+
+
+@pytest.mark.parametrize("flags", FLAGS, ids=lambda f: "mx={} my={} inv={}".format(*map(int, f)))
+def test_marks_only_what_changed(harness: Path, flags: tuple[bool, bool, bool]) -> None:
+    size = (801, 481)
+    before = _page(size)
+    after = before.copy()
+    background = before.getpixel((0, 0))
+    ink = next(v for v in before.tobytes() if v != background)
+    box = (601, 450, 680, 475)  # a key's worth, on odd edges
+    after.paste(ink, box)
+    after.putpixel((601, 450), background)
+    after.putpixel((679, 474), background)
+    same = [encode_qoi(before)] * 2
+    assert _changed(harness, same[0], same[1], size, flags) == (
+        _decode(harness, same[0], size, flags),
+        [],
+    )
+    panel, area = _changed(harness, same[0], encode_qoi(after), size, flags)
+    assert panel == _decode(harness, encode_qoi(after), size, flags)
+
+    x0, y0, x1, y1 = box
+    if flags[0]:
+        x0, x1 = size[0] - x1, size[0] - x0
+    if flags[1]:
+        y0, y1 = size[1] - y1, size[1] - y0
+    assert area == [x0 // 2 * 2, y0, (x1 + 1) // 2 * 2, y1]  # to the byte across
 
 
 def test_refuses_broken_images(harness: Path) -> None:
