@@ -39,7 +39,7 @@ from mfdhome.server.relay import run_relay
 from mfdhome.server.runtime import HISTORY_DAYS, Runtime
 from mfdhome.simulate import simulate, unknown_ids
 from mfdhome.sources.fixture import load_fixture
-from mfdhome.sources.ha import HomeAssistant, Wanted
+from mfdhome.sources.ha import AuthError, HomeAssistant, ProtocolError, Wanted
 from mfdhome.sources.scenario import (
     Scenario,
     ScenarioSource,
@@ -102,10 +102,15 @@ def ha_credentials() -> tuple[str, str]:
 
 async def fetch_states(stats: Wanted = ()) -> list[dict[str, Any]]:
     """Every current HA state, plus ``stats`` (statistics, keyed ``entity#kind/window``),
-    in the ``/api/states`` shape."""
+    in the ``/api/states`` shape. Exits with a one-line reason if it can't."""
     url, token = ha_credentials()
-    async with aiohttp.ClientSession() as session:
-        snapshot = await HomeAssistant(url, token, session).states_once(stats)
+    try:
+        async with aiohttp.ClientSession() as session:
+            snapshot = await HomeAssistant(url, token, session).states_once(stats)
+    except AuthError as exc:
+        raise SystemExit(f"Home Assistant at {url} refused HA_TOKEN: {exc}") from None
+    except (aiohttp.ClientError, OSError, ProtocolError, ValueError) as exc:
+        raise SystemExit(f"cannot read Home Assistant at {url}: {exc}") from None
     return [
         {
             "entity_id": entity_id,

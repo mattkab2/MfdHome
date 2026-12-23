@@ -163,6 +163,34 @@ async def test_fetch_states(aiohttp_server: ServerFactory, monkeypatch: pytest.M
     assert await fetch_states() == [{"entity_id": "sensor.a", "state": "1", "attributes": {}}]
 
 
+async def test_fetch_states_says_why_it_failed(
+    aiohttp_server: ServerFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = await aiohttp_server(FakeHA([]).app())
+    monkeypatch.setenv("HA_URL", str(server.make_url("")))
+    monkeypatch.setenv("HA_TOKEN", "wrong")
+    with pytest.raises(SystemExit, match="refused HA_TOKEN"):
+        await fetch_states()
+    await server.close()
+    with pytest.raises(SystemExit, match="cannot read Home Assistant"):
+        await fetch_states()
+
+
+def test_the_image_build_sees_every_file_it_copies() -> None:
+    root = Path(__file__).parent.parent
+    allowed = {
+        line[1:].rstrip("/")
+        for line in (root / ".dockerignore").read_text().splitlines()
+        if line.startswith("!")
+    }
+    copies = [
+        line.split()[1:-1]
+        for line in (root / "Dockerfile").read_text().splitlines()
+        if line.startswith("COPY ")
+    ]
+    assert copies and {source for sources in copies for source in sources} <= allowed
+
+
 def test_render_panel_display_to_png(tmp_path: Path) -> None:
     out = tmp_path / "frame.png"
     states = str(FIXTURES / "electrical_islanded.json")

@@ -46,7 +46,7 @@ For a private repository, the add-on needs a read-only **deploy key**:
 | Option | Meaning |
 |---|---|
 | `config_repo` | The repository's git URL. If it is empty, the add-on reads the files that you copy to its own config folder, `/addon_configs/<id>_mfdhome/`. |
-| `config_branch` | The branch to serve; default `main` |
+| `config_branch` | The branch to serve; default `main`. Some versions of git name the first branch `master`. |
 | `config_path` | The folder that holds the config in the repository; default `config`. Leave it empty if the files are at the top. |
 | `deploy_key` | The private key, for a private repository |
 | `display_token` | Optional. If it is set, every display URL needs `?token=<value>`. |
