@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.17.2 (unreleased)
+## 0.17.2
 
 - **Keys stay on screen in a phone's browser:** a display's page fits the
   area the browser shows (`100dvh`). Before, the bottom strip could sit
