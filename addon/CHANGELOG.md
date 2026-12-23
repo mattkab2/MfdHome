@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0 (unreleased)
+
+- **The standalone image builds again:** `.dockerignore` left out the
+  example house that the Dockerfile copies.
+- **Connection errors in one line:** `dump-states`, `check --ha` and `serve
+  --freeze` say why Home Assistant can't be read (a refused token, no
+  connection) instead of printing a traceback.
+- **Docs rewritten:** the config reference is now `docs/config/`, with a
+  page for each config file, and `docs/scenarios.md` and `docs/e-paper.md`
+  are split from `docs/running.md`.
+
 ## 0.17.3
 
 - **Locking an e-paper panel redraws only its LOCK key:** the server renders

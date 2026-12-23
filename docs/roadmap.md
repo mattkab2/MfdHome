@@ -11,7 +11,7 @@ They know the owner, and have experience with Home Assistant and software.
 | Step | Status |
 |---|---|
 | Rewrite the docs and examples | Done, 2026-12-23 |
-| Test an install from scratch with the starter config, following [new-house.md](new-house.md) | To do |
+| Test an install from scratch with the starter config, following [new-house.md](new-house.md) | Done except the add-on, 2026-12-23 |
 | Release 1.0.0 | To do |
 
 ### The config format freezes

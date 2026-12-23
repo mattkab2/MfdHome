@@ -12,6 +12,8 @@ You need a computer with Python 3.14, pipx and git that can reach Home Assistant
 pipx install "git+https://github.com/mattkab2/MfdHome@v<version>"
 ```
 
+If pipx uses an older Python, add `--python python3.14`.
+
 Use the [latest release](https://github.com/mattkab2/MfdHome/tags).
 Once you have the add-on, keep both on the same version, so that a config that passes the check here also loads there.
 
@@ -19,7 +21,7 @@ Once you have the add-on, keep both on the same version, so that a config that p
 
 ```bash
 git clone --depth 1 https://github.com/mattkab2/MfdHome /tmp/mfdhome
-mkdir -p ~/house/config ~/house/fixtures && cd ~/house && git init
+mkdir -p ~/house/config ~/house/fixtures && cd ~/house && git init -b main
 cp -r /tmp/mfdhome/examples/starter/. config/
 printf '.env\n' > .gitignore
 ```
@@ -99,6 +101,6 @@ A [scenario](scenarios.md) lets you see how an alert behaves before you depend o
 3. Open `http://homeassistant.local:8099/display/tablet` on the tablet.
 
 From then on, run `mfdhome check` and push to change the displays.
-The add-on pulls the repository every 5 minutes.
+The add-on pulls the repository every 5 minutes, and a change appears within about a minute of the pull.
 
 Without the add-on, run the [standalone image](running.md#standalone-image), or `mfdhome serve` on any host.

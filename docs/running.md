@@ -151,6 +151,8 @@ podman run -p 8099:8099 -e TZ=America/New_York \
     -v ./house/config:/config:ro -v mfdhome-data:/data mfdhome
 ```
 
+On a host with SELinux, such as Fedora, the container can't read the config until you add `z` to its mount: `./house/config:/config:ro,z`.
+
 | Mount or variable | Use |
 |---|---|
 | `/config` | The house config, reloaded when it changes |

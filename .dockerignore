@@ -1,9 +1,10 @@
-# Only the package source goes into the image.
+# Only the package source and the example house (serve --demo) go into the image.
 *
 !pyproject.toml
 !poetry.lock
 !README.md
 !LICENSE
 !src/
+!examples/
 !docker/install.sh
 **/__pycache__
