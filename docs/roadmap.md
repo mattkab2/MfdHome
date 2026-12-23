@@ -27,14 +27,16 @@ Any break gets a note in the changelog and an entry in [upgrading.md](upgrading.
 **Config builder.** A graphical app that writes the same YAML a person would.
 
 **Strip charts for alerts.** A chart of the Home Assistant data behind an alert, so that a viewer can see how a reading reached its limit.
-How it looks and how a viewer opens it are still to be decided.
-The rest is a starting point:
+A viewer opens a chart by hand, and an alert never opens one by itself.
+Still to be decided are how it looks and which input opens it. It doesn't necessarily get a page of its own.
 
 - **What to plot:** the entities that the alert's conditions read, which the config already names. Numbers are drawn as traces, and states such as `on` as bands.
 - **Limits:** the thresholds in the alert's conditions, including one that follows another value.
 - **Events:** when the alert was raised, escalated, cleared and acknowledged, from mfdhome's own history.
-- **Data:** Home Assistant's recorder, read when a chart is opened. mfdhome keeps no copy. Longer spans can use long-term statistics, for entities that have them.
+- **Time span:** a few presets, from 5 or 10 minutes up to the length of the alert log (14 days by default).
+- **Data:** Home Assistant's recorder, read when a chart is opened. mfdhome keeps no copy. The recorder keeps 10 days by default, so a longer span needs long-term statistics, which are hourly and only exist for some entities.
 - **Rendering:** the server fetches the data and passes it to render with the states, so that render stays pure and charts work on every display.
+- **Stretch goal:** a chart of any reading on a page, not only those behind an alert.
 
 ### Ideas
 
