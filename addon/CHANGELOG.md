@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.17.2 (unreleased)
+
+- **Keys stay on screen in a phone's browser:** a display's page fits the
+  area the browser shows (`100dvh`). Before, the bottom strip could sit
+  behind the address bar.
+- **`attention: flash | pulse`** on a browser display in `displays.yaml`
+  sets how it marks something unacknowledged, instead of the theme's cue
+  (`lcd` flashes, `mirror` pulses).
+
 ## 0.17.1
 
 - **A changed `config_repo` is followed:** the checkout's `origin` now

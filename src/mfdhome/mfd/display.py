@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import timedelta
 
+from mfdhome.themes.theme import AttentionKind
+
 
 @dataclass(frozen=True)
 class Display:
@@ -18,6 +20,7 @@ class Display:
     (an e-paper panel profile name) is served as PNG snapshots quantized to
     that panel, which the device fetches every ``refresh``. A display with an
     ``average`` window shows measurements averaged over it (``None``: live).
+    ``attention`` replaces the theme's cue for something unacknowledged.
     """
 
     id: str
@@ -30,6 +33,7 @@ class Display:
     panel: str | None = None
     refresh: timedelta | None = None
     average: timedelta | None = None
+    attention: AttentionKind | None = None
 
     @property
     def controls(self) -> bool:

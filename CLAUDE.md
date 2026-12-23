@@ -156,7 +156,8 @@ examples/
   most urgent still-active caution/warning of a system the page doesn't show
   (not in its band or alert panel).
 - Unacknowledged cue by display type: LCD/LED panels flash (≤ 1 Hz), the mirror
-  pulses slowly, e-ink draws a static outline ring.
+  pulses slowly, e-ink draws a static outline ring. A browser display may
+  choose the other (`attention: flash | pulse`, 0.17.2).
 - The Status/annunciator page is the default/home page.
 - A mirror is configured to one page and not normally changed: it has no page
   selection.

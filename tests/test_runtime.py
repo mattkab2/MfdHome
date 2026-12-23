@@ -1,6 +1,7 @@
 """Displays config, the alert-board store and the live runtime."""
 
 import json
+import shutil
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -15,6 +16,7 @@ from mfdhome.mfd.keys import DEFAULT_ACTIONS, Action
 from mfdhome.model import StateSnapshot, snapshot_from_ha_states
 from mfdhome.server.runtime import Runtime
 from mfdhome.server.store import BoardStore, board_from_json, board_to_json
+from mfdhome.themes import LCD, MIRROR
 from tests.support import CONFIG, FIXTURES
 
 T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
@@ -67,6 +69,27 @@ class TestDisplays:
         )
         assert "displays.a.home: unknown page 'nowhere'; expected: status" in msgs
         assert "displays.a.pages[1]: unknown page 'gone'; expected: status" in msgs
+
+    def test_attention(self, tmp_path: Path) -> None:
+        config_dir = Path(shutil.copytree(CONFIG, tmp_path / "config"))
+        path = config_dir / "displays.yaml"
+        line = "  {}: {{theme: {}, size: [10, 10], home: status{}}}\n"
+        path.write_text(
+            "displays:\n"
+            + line.format("plain", "lcd", "")
+            + line.format("calm", "lcd", ", attention: pulse")
+            + line.format("loud", "mirror", ", attention: flash")
+        )
+        config = load_config(config_dir)
+        assert config.theme("plain") == LCD
+        assert config.theme("calm") == replace(LCD, attention=MIRROR.attention)
+        assert config.theme("loud") == replace(MIRROR, attention=LCD.attention)
+        path.write_text("displays:\n" + line.format("a", "eink_mono", ", attention: pulse"))
+        with pytest.raises(ConfigError) as info:
+            load_displays(path, {"status"})
+        assert [f"{i.loc}: {i.message}" for i in info.value.issues] == [
+            "displays.a.attention: attention is for browser displays (lcd, mirror)"
+        ]
 
     def test_panel(self, tmp_path: Path) -> None:
         path = tmp_path / "displays.yaml"

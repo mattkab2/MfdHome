@@ -43,6 +43,7 @@ async def test_pages(aiohttp_client: ClientFactory) -> None:
     html = await page.text()
     assert page.status == 200 and '<body data-display="workshop">' in html
     assert 'data-page="status"' in html and "background: #1d2021" in html
+    assert "height: 100vh; height: 100dvh" in html  # clear of a phone's address bar
     assert (await client.get("/display/nope")).status == 404
     js = await client.get("/static/client.js")
     assert "function patch" in await js.text()

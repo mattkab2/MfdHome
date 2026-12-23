@@ -37,7 +37,7 @@ from mfdhome.model.page import Page, TextElement
 from mfdhome.model.state import EntityState
 from mfdhome.sources.fixture import load_fixture
 from mfdhome.sources.scenario import Button, Expectation, Scenario, Step
-from mfdhome.themes.builtin import THEMES
+from mfdhome.themes.builtin import CUES, THEMES
 from mfdhome.themes.theme import Theme
 
 logger = logging.getLogger(__name__)
@@ -69,8 +69,13 @@ class Config:
     problem: ConfigError | None = None
 
     def theme(self, display_id: str) -> Theme:
-        """A display's theme, in the house's colors (``style: themes``)."""
-        return self.defs.style.themes[self.displays[display_id].theme]
+        """A display's theme, in the house's colors (``style: themes``) and with the
+        display's own ``attention``, if set."""
+        display = self.displays[display_id]
+        theme = self.defs.style.themes[display.theme]
+        if display.attention is None:
+            return theme
+        return replace(theme, attention=CUES[display.attention])
 
 
 def _plain(node: Any) -> Any:

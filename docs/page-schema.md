@@ -544,7 +544,7 @@ What a tile shows:
 | Dark | Nothing lit. |
 | Lit | The worst active or latched severity in the system. Advisories light in the active color. |
 | CLR | Every lit alert at that severity has cleared but is unacknowledged: CLR reads up the tile's right side. |
-| Attention cue | Shown while a caution or warning is unacknowledged: flash, pulse or ring, depending on the theme. |
+| Attention cue | Shown while a caution or warning is unacknowledged: flash, pulse or ring, depending on the theme and the display's `attention`. |
 | Unavailable | Dotted: every entity the system's alerts read has no data. |
 
 ### Alert log
@@ -1450,6 +1450,15 @@ displays:
     refresh: 5m                # how often the image is redrawn (panels only; default 5m)
     average: 5m                # averaging window: default 'refresh' on panels, live
                                # elsewhere; 0 for live values, at most 1h
+```
+
+`attention: flash | pulse` on a browser display sets how it marks something
+unacknowledged: a blink (1 s) or a slow fade (2.5 s). The default is the
+theme's: `lcd` flashes, `mirror` pulses. E-paper always draws a ring.
+
+```yaml
+displays:
+  phone: {theme: lcd, size: [915, 412], pages: [status], attention: pulse}
 ```
 
 **Taller displays.** Pages are usually drawn on a 5:3 canvas. On a display
