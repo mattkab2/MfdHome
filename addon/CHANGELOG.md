@@ -1,6 +1,9 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## 1.0.0
+
+The config format is now stable: 1.x releases add keys and keep old configs
+loading. A config that loads in 0.17 needs no changes.
 
 - **The standalone image builds again:** `.dockerignore` left out the
   example house that the Dockerfile copies.
