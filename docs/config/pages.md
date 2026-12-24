@@ -485,7 +485,7 @@ A log without `systems` also shows when Home Assistant's connection was lost and
 
 An alert that is raised again within 5 minutes of clearing folds into a single FLAPPING row.
 A thin rule separates events more than a minute apart.
-Rows that don't fit go on further pages, which the soft keys PG UP and PG DN turn.
+Rows that don't fit go on further pages, which the soft keys turn: PG DN to older entries, PG UP back to newer ones.
 
 List the log page last in a display's `pages`.
 PREV from the home page then opens it.

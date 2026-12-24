@@ -30,8 +30,8 @@ class Action(StrEnum):
     ALERTS = "alerts"
     LOCK = "lock"
     ACK = "ack"
-    PAGE_UP = "page_up"  # older log entries
-    PAGE_DOWN = "page_down"  # newer log entries
+    PAGE_UP = "page_up"  # newer log entries
+    PAGE_DOWN = "page_down"  # older log entries
 
 
 type KeyActions = tuple[Action, Action, Action, Action]

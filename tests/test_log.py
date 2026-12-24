@@ -147,12 +147,12 @@ class TestPaging:
             Action.PAGE_DOWN,
             Action.NEXT,
         )
-        assert rt.press("workshop", "3", T0) is None  # already newest
-        assert rt.press("workshop", "2", T0) is Action.PAGE_UP and rt.log_page["workshop"] == 1
-        assert rt.press("workshop", "2", T0) is Action.PAGE_UP and rt.log_page["workshop"] == 2
-        assert rt.press("workshop", "2", T0) is None  # 45 rows: three pages
-        assert "39-45 OF 45" in rt.render("workshop")
+        assert rt.press("workshop", "2", T0) is None  # already newest
         assert rt.press("workshop", "3", T0) is Action.PAGE_DOWN and rt.log_page["workshop"] == 1
+        assert rt.press("workshop", "3", T0) is Action.PAGE_DOWN and rt.log_page["workshop"] == 2
+        assert rt.press("workshop", "3", T0) is None  # 45 rows: three pages
+        assert "39-45 OF 45" in rt.render("workshop")
+        assert rt.press("workshop", "2", T0) is Action.PAGE_UP and rt.log_page["workshop"] == 1
         rt.press("workshop", "4", T0)  # away and back: newest again
         rt.press("workshop", "1", T0)
         assert rt.log_page["workshop"] == 0 and "1-19 OF 45" in rt.render("workshop")
