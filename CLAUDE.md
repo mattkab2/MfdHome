@@ -7,7 +7,7 @@ A page is a schematic defined once in YAML, and rendered to each display with th
 The README introduces the project, and `docs/config/` is the reference for the config format.
 This file holds the rules, the structure of the code, and the design decisions with their reasons.
 
-Latest release: `v1.0.0`. The config format is frozen since 1.0; see `docs/roadmap.md`.
+Latest release: `v1.0.1`. The config format is frozen since 1.0; see `docs/roadmap.md`.
 
 ## Working style
 
