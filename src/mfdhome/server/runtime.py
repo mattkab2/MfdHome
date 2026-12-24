@@ -328,7 +328,7 @@ class Runtime:
             case Action.ALERTS:
                 target = display.alerts_page
             case Action.PAGE_UP | Action.PAGE_DOWN:
-                turned = self._turn_log(display_id, 1 if action is Action.PAGE_UP else -1)
+                turned = self._turn_log(display_id, 1 if action is Action.PAGE_DOWN else -1)
                 return action if turned else None
             case _:
                 return None

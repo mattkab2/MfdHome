@@ -50,7 +50,7 @@ other pages:    [◀ PREV][ALERTS]   banner   [ LOCK  ][NEXT ▶]
 | ALERTS | Open `alerts_page`. The key lights while an alert needs acknowledging. |
 | ACK | Acknowledge the alert that the banner names |
 | LOCK | Ignore every key and tap except LOCK, until it is pressed again |
-| PG UP, PG DN | Show older or newer log entries |
+| PG UP, PG DN | Show newer or older log entries (the newest are at the top) |
 
 An alert can also be acknowledged by tapping the banner or its tile.
 A display starts unlocked after the server restarts.
