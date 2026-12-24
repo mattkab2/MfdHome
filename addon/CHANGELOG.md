@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- **PG UP and PG DN on the alert log were swapped:** PG DN now shows older
+  entries, further down the list, and PG UP goes back to newer ones.
+
 ## 1.0.0
 
 The config format is now stable: 1.x releases add keys and keep old configs
