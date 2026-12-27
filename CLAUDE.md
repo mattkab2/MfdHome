@@ -147,7 +147,7 @@ The behavior itself is described in `docs/`.
 - **All alerts freeze while HA is disconnected.**
 - **mfdhome sends no notifications.** It fires events that HA automations route. Only the add-on and the standalone image do so by default, because a second server would notify twice.
 - **There is no clock in conditions.** Time of day comes from a Schedule helper in HA.
-- **Displays never control the house.** They don't switch breakers, or arm, disarm or silence an alarm.
+- **Controlling the house never depends on mfdhome.** It doesn't switch breakers, or arm, disarm or silence an alarm, and no control passes through its server. A device may show a page beside its own controls, which talk to Home Assistant directly and keep working when mfdhome is down.
 
 ### Displays
 
