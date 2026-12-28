@@ -1,5 +1,5 @@
 """The display server: an HTML shell per display and a WebSocket of live frames,
-plus PNG and QOI snapshots, key presses and touches for e-paper displays.
+plus PNG and QOI snapshots, key presses and touches for displays with a panel.
 
 The config is reloaded when its files change (``watch_config``); browsers then
 reload their page. A config that doesn't load at startup doesn't stop the
@@ -32,7 +32,7 @@ from mfdhome.config.inventory import statistics
 from mfdhome.mfd.keys import KEY_SLOTS, Action
 from mfdhome.model.state import StateSnapshot
 from mfdhome.server.history import HistoryStore
-from mfdhome.server.images import PanelImages
+from mfdhome.server.images import Format, PanelImages
 from mfdhome.server.runtime import HISTORY_DAYS, Runtime
 from mfdhome.server.store import BoardStore
 from mfdhome.sources.ha import HomeAssistant
@@ -229,13 +229,13 @@ def create_app(
         display_id = display_of(request)
         if runtime.config.displays[display_id].panel is None:
             raise web.HTTPNotFound(text=f"display {display_id!r} has no panel")
-        current = await hub.images.image(display_id, hub.clock())
+        format: Format = "qoi" if request.match_info["format"] == "qoi" else "png"
+        current = await hub.images.image(display_id, hub.clock(), format)
         headers = {"ETag": f'"{current.etag}"', "Cache-Control": "no-cache"}
         if request.headers.get("If-None-Match") == f'"{current.etag}"':
             return web.Response(status=304, headers=headers)
-        if request.match_info["format"] == "qoi":
-            return web.Response(body=current.qoi, content_type="image/qoi", headers=headers)
-        return web.Response(body=current.png, content_type="image/png", headers=headers)
+        body = await asyncio.to_thread(current.encode, format)
+        return web.Response(body=body, content_type=f"image/{format}", headers=headers)
 
     async def key(request: web.Request) -> web.Response:
         display_id = display_of(request)

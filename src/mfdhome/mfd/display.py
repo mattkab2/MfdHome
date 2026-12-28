@@ -17,8 +17,8 @@ class Display:
     is fixed to it. ``theme`` names a built-in theme; ``width``/``height`` are
     its pixel size. Displays with more than one page have the four keys
     (``controls``); ALERTS jumps to ``alerts_page``. A display with a ``panel``
-    (an e-paper panel profile name) is served as PNG snapshots quantized to
-    that panel, which the device fetches every ``refresh``. A display with an
+    (a panel profile name) is served as PNG or QOI snapshots in that panel's
+    colors, whose measurements are redrawn every ``refresh``. A display with an
     ``average`` window shows measurements averaged over it (``None``: live).
     ``attention`` replaces the theme's cue for something unacknowledged.
     """

@@ -1,6 +1,7 @@
-"""Rasterization to e-paper PNGs: palette compliance, fonts, margins, snapshots."""
+"""Rasterization to panel images: palette compliance, fonts, margins, snapshots."""
 
 import io
+from dataclasses import replace
 
 import pytest
 from PIL import Image
@@ -17,12 +18,16 @@ from mfdhome.render.raster import (
     panel_image,
     quantize,
     rasterize,
+    rgb_image,
 )
-from mfdhome.themes import EINK_COLOR, EINK_MONO, Target, Theme
+from mfdhome.themes import EINK_COLOR, EINK_MONO, LCD, Target, Theme
+from mfdhome.themes.theme import Attention, AttentionKind
 from tests.support import board_from, config_page, fixture_state, image_colors, view
 
 #: A common 7.5" panel.
 PANEL_800 = Target("eink", 800, 480)
+#: The panels with a palette of their own (e-paper).
+PALETTES = [p for p in PANELS.values() if p.colors]
 
 
 def _electrical(target: Target = PANEL_800, theme: Theme = EINK_MONO) -> str:
@@ -50,7 +55,20 @@ def test_color_png_snapshot(png_snapshot: SnapshotAssertion) -> None:
     assert image_colors(_image(png)) <= set(SPECTRA6.colors)
 
 
-@pytest.mark.parametrize("panel", PANELS.values(), ids=lambda p: p.name)
+def test_full_color_png_snapshot(png_snapshot: SnapshotAssertion) -> None:
+    ring = replace(LCD, attention=Attention(AttentionKind.RING))  # as on any panel
+    svg = _electrical(theme=ring)
+    png = rasterize(svg, PANELS["rgb"], LCD.background)
+    assert png == png_snapshot
+    image = _image(png)
+    assert image.mode == "RGB" and image.size == (800, 480)
+    colors = image_colors(image)
+    assert {LCD.background, LCD.colors[Status.WARNING]} <= colors
+    assert colors - LCD.palette()  # smoothed edges
+    assert "animation" not in svg
+
+
+@pytest.mark.parametrize("panel", PALETTES, ids=lambda p: p.name)
 def test_rasterized_page_uses_only_panel_colors(panel: PanelProfile) -> None:
     image = _image(rasterize(_electrical(), panel, EINK_MONO.background))
     assert image.size == (800, 480)
@@ -89,7 +107,7 @@ def test_margins_take_the_background_color() -> None:
     assert image_colors(rgb.crop((70, 0, 100, 40))) == {"#ffffff"}  # the page's own paper
 
 
-@pytest.mark.parametrize("panel", PANELS.values(), ids=lambda p: p.name)
+@pytest.mark.parametrize("panel", PALETTES, ids=lambda p: p.name)
 def test_quantizing_by_band_matches_pixel_by_pixel(panel: PanelProfile) -> None:
     # A rendered gray page: one band tells its colors apart, so the fast path runs.
     rgb = _image(rasterize(_electrical(), GRAY16, "#ffffff")).convert("RGB")
@@ -129,4 +147,12 @@ def test_qoi_runs_longer_than_one_op_and_every_op_kind() -> None:
     image.frombytes(bytes([0] * 100 + [1, 2, 3, 0, 3, 1, 1, 2, 0, 0]))
     reference = io.BytesIO()
     image.convert("RGB").save(reference, format="QOI", colorspace="sRGB")
+    assert encode_qoi(image) == reference.getvalue()
+    assert encode_qoi(image.convert("RGB")) == reference.getvalue()
+
+
+def test_qoi_of_a_full_color_page_matches_a_reference_encoder() -> None:
+    image = rgb_image(_electrical(theme=LCD), LCD.background)
+    reference = io.BytesIO()
+    image.save(reference, format="QOI", colorspace="sRGB")
     assert encode_qoi(image) == reference.getvalue()

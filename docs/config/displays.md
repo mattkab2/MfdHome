@@ -23,13 +23,13 @@ displays:
 | Key | Meaning |
 |---|---|
 | `theme` | `lcd`, `mirror`, `eink_mono`, `eink_gray` or `eink_color` |
-| `size` | Width and height in pixels; for e-paper, the panel's own resolution |
+| `size` | Width and height in pixels; with a `panel`, the size of the image |
 | `pages` | The pages a viewer can select |
 | `home` | The page shown first; default the first of `pages`. Without `pages`, the display stays on this page. |
 | `alerts_page` | The page that the ALERTS key opens; default `home` |
 | `average` | Show measurements [averaged](#averaging) over this window, at most `1h` |
-| `attention` | How a browser display marks an unacknowledged alert: `flash` (default for `lcd`) or `pulse` (default for `mirror`). E-paper always draws a ring. |
-| `panel`, `refresh` | [E-paper panels](#e-paper-panels) only |
+| `attention` | How a browser display marks an unacknowledged alert: `flash` (default for `lcd`) or `pulse` (default for `mirror`). A display with a `panel` always draws a ring. |
+| `panel`, `refresh` | Only for a device that fetches images: [e-paper](#e-paper-panels) or a [color LCD](#color-lcds-without-a-browser) |
 
 A display stays on its page until a viewer selects another.
 [running.md](../running.md#serving-displays) describes how to connect a browser to the server.
@@ -75,7 +75,7 @@ A page without `annunciator` has no band.
 A display that redraws every few minutes would otherwise hold a passing spike until its next refresh.
 An averaging window avoids this, by showing the mean of each measurement over the window that ends now.
 E-paper panels average over their `refresh` by default, and other displays are live unless `average` is set.
-`average: 0` makes a panel live.
+`average: 0` makes an e-paper panel live.
 
 Only entities with `state_class: measurement` are averaged.
 Totals, attributes and states such as `on` are shown as they are now, and an entity with no data now shows no data.
@@ -87,7 +87,7 @@ Alerts always use live readings.
 ## E-paper panels
 
 A display with `panel` is a device that fetches images from the server, instead of a browser.
-`panel` names the colors the device can show, and the theme must use only those:
+For e-paper, `panel` names the colors the device can show, and the theme must use only those:
 
 | `panel` | Colors | Themes |
 |---|---|---|
@@ -104,3 +104,24 @@ Choose a longer `refresh` for a color panel, which takes 15 to 30 s to redraw.
 
 The key labels are drawn along the bottom edge, so hardware buttons can be mounted beneath them.
 [e-paper.md](../e-paper.md) covers the device side, with a complete ESPHome example.
+
+## Color LCDs without a browser
+
+`panel: rgb` is for a device with a color LCD that can't run a browser, such as an ESP32 with a touch screen.
+It shows any color, so it takes any theme, and `lcd` is the one made for it:
+
+```yaml
+displays:
+  door:
+    theme: lcd
+    size: [800, 480]
+    home: security
+    panel: rgb
+    refresh: 1s
+```
+
+`refresh` is how often the image is redrawn when only measurements have changed (default `5s`, at least `1s`).
+Readings are live unless `average` is set.
+A shorter `refresh` costs the server more, because it draws the page again each time.
+
+[lcd.md](../lcd.md) covers the device side.

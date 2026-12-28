@@ -91,6 +91,7 @@ These are the usual next steps:
 | An alert | [Alerts](config/alerts.md), and [Choosing a severity](config/alerts.md#choosing-a-severity) |
 | A display | [Displays](config/displays.md) |
 | An e-paper panel | [e-paper.md](e-paper.md) |
+| A color LCD that has no browser | [lcd.md](lcd.md) |
 
 A [scenario](scenarios.md) lets you see how an alert behaves before you depend on it.
 

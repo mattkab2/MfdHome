@@ -892,17 +892,17 @@ class AlertsModel(Strict):
 
 
 class DisplayModel(Strict):
-    """One display: theme, pixel size, home page, selectable pages, and for e-paper
-    its panel and refresh; ``average`` sets an averaging window."""
+    """One display: theme, pixel size, home page, selectable pages, and for a device
+    that shows images its panel and refresh; ``average`` sets an averaging window."""
 
     theme: str
     size: tuple[Annotated[int, Field(gt=0)], Annotated[int, Field(gt=0)]]
     home: Ident | None = None  # default: the first of pages
     pages: list[Ident] = []
     alerts_page: Ident | None = None  # default: home
-    panel: str | None = None  # e-paper panel profile: served as PNG snapshots
-    refresh: Duration | None = None  # how often a panel fetches its image (default 5m)
-    average: Duration | None = None  # averaging window (panels: refresh; 0: live)
+    panel: str | None = None  # panel profile: served as PNG or QOI snapshots
+    refresh: Duration | None = None  # how often a panel redraws measurements
+    average: Duration | None = None  # averaging window (e-paper: refresh; 0: live)
     attention: Literal["flash", "pulse"] | None = None  # browser displays; default: the theme's
 
 

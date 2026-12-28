@@ -8,8 +8,11 @@ from PIL import Image
 
 from mfdhome.render.panels import GRAY4, MONO, PANELS, SPECTRA6, PanelProfile, hex_rgb
 from mfdhome.render.raster import encode_png, quantize
-from mfdhome.themes.builtin import EINK_COLOR, EINK_MONO, LCD
+from mfdhome.themes.builtin import EINK_COLOR, EINK_MONO, LCD, THEMES
 from tests.support import image_colors
+
+#: The panels with a palette of their own (e-paper).
+PALETTES = [p for p in PANELS.values() if p.colors]
 
 
 def _noise(size: int = 48, seed: int = 7) -> Image.Image:
@@ -23,13 +26,13 @@ def _nearest(pixel: tuple[int, int, int], panel: PanelProfile) -> tuple[int, int
     return min(panel.rgb(), key=lambda c: sum((a - b) ** 2 for a, b in zip(c, pixel, strict=True)))
 
 
-@pytest.mark.parametrize("panel", PANELS.values(), ids=lambda p: p.name)
+@pytest.mark.parametrize("panel", PALETTES, ids=lambda p: p.name)
 def test_quantized_image_uses_only_panel_colors(panel: PanelProfile) -> None:
     out = quantize(_noise(), panel)
     assert image_colors(out) <= {c.lower() for c in panel.colors}
 
 
-@pytest.mark.parametrize("panel", PANELS.values(), ids=lambda p: p.name)
+@pytest.mark.parametrize("panel", PALETTES, ids=lambda p: p.name)
 def test_quantize_maps_to_nearest_color_without_dithering(panel: PanelProfile) -> None:
     source = _noise(16)
     out = quantize(source, panel).convert("RGB")
@@ -69,6 +72,7 @@ def test_theme_support() -> None:
     assert LCD.palette() & MONO.unsupported(LCD) == MONO.unsupported(LCD)
     assert MONO.unsupported(LCD)
     assert SPECTRA6.unsupported(EINK_COLOR) == frozenset()
+    assert all(PANELS["rgb"].unsupported(theme) == frozenset() for theme in THEMES.values())
     assert MONO.unsupported(EINK_COLOR) == {"#ff0000", "#ffff00", "#0000ff", "#00ff00"}
 
 

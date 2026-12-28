@@ -14,7 +14,7 @@ class AttentionKind(StrEnum):
 
     FLASH = "flash"  # on/off blink (LCD/LED panels)
     PULSE = "pulse"  # slow opacity fade (mirror)
-    RING = "ring"  # static outer outline (e-ink: no animation)
+    RING = "ring"  # static outer outline (panels: no animation)
     NONE = "none"
 
 

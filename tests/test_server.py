@@ -3,6 +3,7 @@
 import asyncio
 import io
 import json
+import shutil
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -194,6 +195,12 @@ async def test_panel_qoi_is_the_same_image(aiohttp_client: ClientFactory) -> Non
     assert qoi.headers["ETag"] == png.headers["ETag"]
     pixels = Image.open(io.BytesIO(await qoi.read())).convert("RGB").tobytes()
     assert pixels == Image.open(io.BytesIO(await png.read())).convert("RGB").tobytes()
+    # New images, those rendered ahead too, are encoded only as the device last asked.
+    await client.post("/display/main_floor/key/4")
+    qoi = await client.get("/display/main_floor.qoi")
+    images = client.app["hub"].images
+    assert await images.ready("main_floor")
+    assert all(set(a.image._encoded) == {"qoi"} for a in images._ahead["main_floor"].values())
     etag = qoi.headers["ETag"]
     again = await client.get("/display/main_floor.qoi", headers={"If-None-Match": etag})
     assert again.status == 304
@@ -448,5 +455,69 @@ async def test_panel_warns_only_when_the_device_polls_too_slowly(
     warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
     assert warnings == [
         "display main_floor fetches about every 660s, but its refresh is 300s;"
-        " poll at least that often (every 30s is fine: the server paces redraws)"
+        " poll at least that often (more often is fine: the server paces redraws)"
     ]
+
+
+@pytest.fixture
+def lcd_panel(tmp_path: Path) -> Runtime:
+    """The islanded house on a color LCD without a browser, redrawn every second."""
+    config_dir = Path(shutil.copytree(CONFIG, tmp_path / "config"))
+    (config_dir / "displays.yaml").write_text(
+        "displays:\n  door: {theme: lcd, size: [800, 480], pages: [electrical, status, log],"
+        " panel: rgb, refresh: 1s}\n"
+    )
+    runtime = Runtime(load_config(config_dir))
+    items = json.loads((FIXTURES / "electrical_islanded.json").read_text())
+    runtime.update(snapshot_from_ha_states(items), T0)
+    return runtime
+
+
+async def test_color_lcd_shows_live_values_every_second(
+    aiohttp_client: ClientFactory, lcd_panel: Runtime
+) -> None:
+    clock = Clock(T0)
+    client = await aiohttp_client(create_app(lcd_panel, clock=clock))
+    first = await client.get("/display/door.qoi")
+    assert first.status == 200
+    image = Image.open(io.BytesIO(await first.read()))
+    assert image.size == (800, 480) and len(image_colors(image)) > 16
+    etag = first.headers["ETag"]
+
+    clock.now = T0 + timedelta(seconds=1)  # nothing changed
+    same = await client.get("/display/door.qoi", headers={"If-None-Match": etag})
+    assert same.status == 304
+
+    items = json.loads((FIXTURES / "electrical_islanded.json").read_text())
+    for item in items:
+        if item["entity_id"] == "sensor.load_power":
+            item["state"] = str(float(item["state"]) + 900)
+    lcd_panel.update(snapshot_from_ha_states(items), clock.now)
+    early = await client.get("/display/door.qoi", headers={"If-None-Match": etag})
+    assert early.status == 304  # within the refresh
+    clock.now = T0 + timedelta(seconds=2)
+    due = await client.get("/display/door.qoi", headers={"If-None-Match": etag})
+    assert due.status == 200  # in full, not averaged in
+
+
+async def test_color_lcd_answers_keys_and_touches_without_rendering_ahead(
+    aiohttp_client: ClientFactory, lcd_panel: Runtime
+) -> None:
+    client = await aiohttp_client(create_app(lcd_panel, clock=Clock(T0)))
+    images = client.app["hub"].images
+    etag = (await client.get("/display/door.png")).headers["ETag"]
+    assert await images.ready("door") == [] and not images._jobs.get("door")
+
+    await client.post("/display/door/key/4")  # NEXT, within the same second
+    assert lcd_panel.selected["door"] == "status"
+    opened = await client.get("/display/door.png", headers={"If-None-Match": etag})
+    assert opened.status == 200
+    etag = opened.headers["ETag"]
+    assert not images._jobs.get("door")
+
+    zone = next(z for z in images.touch("door").zones if "grid_lost" in z.alerts)
+    at = f"{round(zone.box.cx * 0.8)}/{round(zone.box.cy * 0.8)}"
+    await client.post(f"/display/door/touch/{at}")
+    assert lcd_panel.board["grid_lost"].phase is Phase.ACTIVE_ACKED
+    acked = await client.get("/display/door.png", headers={"If-None-Match": etag})
+    assert acked.status == 200

@@ -421,7 +421,7 @@ class Runtime:
     ) -> tuple[object, ...]:
         """What a display's image depends on besides measurements: the config, the
         page, its lock and log page, the alert board and the history (alerts,
-        acknowledgements, connection events). E-paper images are redrawn as soon as
+        acknowledgements, connection events). Panel images are redrawn as soon as
         it changes.
         ``page``: the signature it will have once a key opens that page;
         ``locked``: once the LOCK key leaves it so."""

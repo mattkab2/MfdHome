@@ -60,6 +60,7 @@ An alert belongs to a **system** such as `GRID`, and it needs no page of its own
 | Raise one alert for many sensors | [Alerts with instances](alerts.md#alerts-with-instances) |
 | Mark old data as missing | [Stale data](defs.md#stale-data) |
 | Add an e-paper panel | [E-paper panels](displays.md#e-paper-panels) |
+| Add a color LCD that has no browser | [Color LCDs](displays.md#color-lcds-without-a-browser) |
 | Change tile sizes or colors | [Style](defs.md#style) |
 
 ## Rules for every file

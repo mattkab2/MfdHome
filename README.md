@@ -11,6 +11,7 @@ You define a page once in YAML, and it renders on several kinds of display:
 | A tablet in a kiosk browser | `lcd` | Live, with touch soft keys |
 | A monitor behind a two-way mirror | `mirror` | Thin, bright lines on pure black |
 | An e-paper panel, on an ESP32 or a Raspberry Pi | `eink_mono`, `eink_gray`, `eink_color` | Images in the panel's own colors, with averaged readings |
+| A color LCD on a device without a browser, such as an ESP32 | `lcd` | Full-color images, redrawn as often as every second |
 
 Status looks the same on all of them.
 On color displays, aqua is normal, yellow is caution, red is warning, blue is flowing, and gray is missing data.
@@ -43,6 +44,7 @@ To set up your own house, start with [docs/new-house.md](docs/new-house.md).
 | [docs/running.md](docs/running.md) | Commands, the display server and the standalone image |
 | [docs/scenarios.md](docs/scenarios.md) | Working without Home Assistant, testing alerts, recordings and demos |
 | [docs/e-paper.md](docs/e-paper.md) | E-paper panels, with an ESPHome example |
+| [docs/lcd.md](docs/lcd.md) | Color LCDs on devices without a browser |
 | [docs/upgrading.md](docs/upgrading.md) | What to change in a config when a release breaks the format |
 | [addon/CHANGELOG.md](addon/CHANGELOG.md) | What changed in each release |
 | [docs/releasing.md](docs/releasing.md) | For maintainers: making a release |

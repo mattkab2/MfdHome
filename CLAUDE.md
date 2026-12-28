@@ -52,15 +52,15 @@ src/mfdhome/
   symbols/     Symbols as SVG fragments; registry.py declares each type
   layout/      Anchors, line routing and path geometry, grids
   themes/      The Gruvbox palette and the built-in themes
-  render/      Page + states + theme -> SVG; raster.py makes e-paper images
+  render/      Page + states + theme -> SVG; raster.py makes panel images
   sources/     State providers: HA websocket, fixtures, scenarios; also
                staleness, averaging and zero bridging
   mfd/         Alert board (latching, holds, acknowledgement), history
                events, page selection and keys; the caller supplies the clock
-  server/      The live runtime, the aiohttp server, e-paper images, the
+  server/      The live runtime, the aiohttp server, panel images, the
                add-on wrapper and the relay
   simulate.py, record.py, cli.py
-  fonts/       The bundled font, the only one used for e-paper images
+  fonts/       The bundled font, the only one used for panel images
 tests/
   fixtures/    HA states as JSON, and a test config
   snapshots/   Expected SVG and PNG output
@@ -154,7 +154,7 @@ The behavior itself is described in `docs/`.
 - **Pages are never cycled.** A display stays on its page until a viewer changes it.
 - **Keys are positions 1 to 4.** Soft keys, the WebSocket and the e-paper route all send a position, and `mfd/keys.py` decides what it does on each page. PREV and NEXT are always at the ends, so every page can be left.
 - **LOCK has no timeout and isn't saved.** A locked display can't change pages, so it always shows the LOCK key.
-- **Attention cues depend on the display.** LCDs flash at 1 Hz or less, the mirror pulses slowly, and e-paper draws a ring.
+- **Attention cues depend on the display.** LCDs flash at 1 Hz or less, the mirror pulses slowly, and anything shown as an image draws a ring, which `Config.theme` sets for every display with a `panel`.
 - **Browsers only receive SVG.** A WebSocket carries updates and key presses, and the client replaces the top-level `<g id>` groups that changed.
 - **Touch targets on a tablet are at least 48 px,** for use with gloves.
 
@@ -166,6 +166,12 @@ The behavior itself is described in `docs/`.
 - **Touches are matched against the image last served,** using the zones from `render.zones.touch_map`.
 - **Averages come from a short buffer in memory,** not from extra HA sensors. Status uses the averaged value, so that a color matches its number, while alerts always use live readings.
 - **The example firmware avoids `online_image`,** which takes about 4.5 s for a page, where a whole key press now takes about 0.5 s. `tests/test_esphome_decoder.py` builds its decoder on the host.
+
+### Color LCDs without a browser
+
+- **They use the e-paper routes with `panel: rgb`,** a profile with no palette, so images are antialiased and not quantized.
+- **Pages aren't rendered ahead.** Doing so hides how slowly e-paper redraws, which an LCD doesn't need, and it would repeat for every image at a 1 s refresh. `PanelProfile.live` decides this, together with showing live readings by default.
+- **The banner is always drawn.** Leaving it out would need a rule for whether a display may hide a warning.
 
 ### Server and add-on
 

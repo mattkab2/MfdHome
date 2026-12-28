@@ -1,24 +1,27 @@
-"""PNG and QOI snapshots for e-paper displays.
+"""PNG and QOI snapshots for displays with a panel: e-paper, or a color LCD.
 
-The server paces an e-paper display's redraws: the device may poll as often as
+The server paces such a display's redraws: the device may poll as often as
 it likes (every 30 s, say), and keeps getting the same image (a 304 with its
 ETag) until the display's ``refresh`` has passed or something besides
 measurements changes (an alert, an acknowledgement, a key press, the page; see
 ``Runtime.signature``). So new alerts appear within a poll while the panel
 still redraws rarely. An image is rendered from values averaged over the
-display's window and carries an "as of" stamp showing when its content last
+display's window, if it has one, and carries an "as of" stamp showing when its content last
 changed as seen at a render, so an unchanged page yields the same image. A
-device that cannot reach the server marks that itself (see docs/e-paper.md).
-Each image is served as PNG and as QOI, which an ESP32 decodes about twice
-as fast.
+device that cannot reach the server marks that itself (see docs/e-paper.md and docs/lcd.md).
+Each image is served as PNG or as QOI, which an ESP32 decodes about twice
+as fast. It is encoded in the format its device last asked for, and in the
+other only when asked.
 
-Whenever a display gets a new image, the pages its keys would open (PREV,
+Whenever an e-paper display gets a new image, the pages its keys would open (PREV,
 NEXT, ALERTS) are rendered ahead in the background, so the fetch after a key
 press finds its image ready. A page rendered ahead is used only while nothing
 but measurements has changed since and its ``refresh`` hasn't passed; its
 stamp shows when it was rendered. The current page is also rendered ahead as the
 LOCK key would leave it, from the readings and stamp it shows, so locking changes
 nothing on the panel but that key (which the device then redraws alone).
+That hides how slowly e-paper redraws. A ``live`` panel (a color LCD) redraws at
+once and may do so every second, so its pages are rendered only when shown.
 
 Each image keeps its touch zones (:func:`mfdhome.render.zones.touch_map`), so a
 touch reported by the panel is placed on the image it was showing.
@@ -31,17 +34,22 @@ import hashlib
 import logging
 import statistics
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from itertools import pairwise
+from typing import Literal
+
+from PIL import Image as PillowImage
 
 from mfdhome.mfd.display import Display
 from mfdhome.mfd.keys import Action
 from mfdhome.model.state import StateSnapshot
-from mfdhome.render.panels import PANELS, PanelProfile
+from mfdhome.render.panels import PANELS
 from mfdhome.render.raster import encode_png, encode_qoi, panel_image
 from mfdhome.render.zones import TouchMap
 from mfdhome.server.runtime import Runtime
+
+type Format = Literal["png", "qoi"]
 
 logger = logging.getLogger(__name__)
 
@@ -54,11 +62,20 @@ DRIFT = 2.0
 
 @dataclass(frozen=True)
 class Image:
-    """A rendered image as PNG and QOI, and its entity tag (a hash of the PNG)."""
+    """A rendered image, its entity tag (a hash of its pixels, so the same in every
+    format), and the formats it has been encoded in."""
 
-    png: bytes
-    qoi: bytes
+    pixels: PillowImage.Image
     etag: str
+    _encoded: dict[Format, bytes] = field(default_factory=dict)
+
+    def encode(self, format: Format) -> bytes:
+        """The image as a file in ``format``, encoded the first time it's asked for
+        (slow enough to belong in a worker thread)."""
+        if format not in self._encoded:
+            encoder = encode_png if format == "png" else encode_qoi
+            self._encoded[format] = encoder(self.pixels)
+        return self._encoded[format]
 
 
 @dataclass(frozen=True)
@@ -95,13 +112,14 @@ def stamp_text(when: datetime, average: timedelta | None = None) -> str:
 
 
 class PanelImages:
-    """Tracks content changes and caches the current image for each e-paper display."""
+    """Tracks content changes and caches the current image for each display with a panel."""
 
     def __init__(self, runtime: Runtime) -> None:
         self.runtime = runtime
         self._content: dict[str, str] = {}
         self._changed_at: dict[str, datetime] = {}
         self._image: dict[str, tuple[str, Image]] = {}
+        self._format: dict[str, Format] = {}
         self._touch: dict[str, TouchMap] = {}
         self._state: dict[str, StateSnapshot] = {}
         self._rendered: dict[str, tuple[datetime, tuple[object, ...]]] = {}
@@ -121,12 +139,14 @@ class PanelImages:
         """When the display's content last changed, if it has been observed."""
         return self._changed_at.get(display_id)
 
-    async def image(self, display_id: str, now: datetime) -> Image:
+    async def image(self, display_id: str, now: datetime, format: Format) -> Image:
         """The display's current image: the last one while it's fresh (within the
         display's ``refresh`` and nothing but measurements changed), otherwise
         the page as rendered ahead if that still fits, or rendered anew, and
         rasterized only when its SVG changed. A new image starts rendering the
-        pages the display's keys would open next."""
+        pages the display's keys would open next, unless its panel is ``live``.
+        New images are encoded as ``format``, the one the device asks for."""
+        self._format[display_id] = format
         self._fetched(display_id, now)
         display = self.runtime.config.displays[display_id]
         assert display.panel is not None
@@ -151,7 +171,8 @@ class PanelImages:
             image = ahead.image
         else:
             image = await self._render(display_id, signature, now)
-        self._render_ahead(display_id, now)
+        if not PANELS[display.panel].live:
+            self._render_ahead(display_id, now)
         return image
 
     async def _render(self, display_id: str, signature: tuple[object, ...], now: datetime) -> Image:
@@ -166,7 +187,7 @@ class PanelImages:
         self._touch[display_id] = self.runtime.touch_map(display_id, stamp, now=now)
         if cached is not None and cached[0] == svg:
             return cached[1]
-        image = await _rasterize(svg, display, self.runtime.config.theme(display.id).background)
+        image = await self._rasterize(svg, display)
         self._image[display_id] = (svg, image)
         return image
 
@@ -218,7 +239,7 @@ class PanelImages:
             stamp = stamp_text(changed_at, display.average)
             content = runtime.render(display_id, now=at, locked=locked, state=state)
             svg = runtime.render(display_id, stamp, now=at, locked=locked, state=state)
-            image = await _rasterize(svg, display, runtime.config.theme(display_id).background)
+            image = await self._rasterize(svg, display)
         except Exception:
             logger.exception("could not render the lock ahead for display %s", display_id)
             return
@@ -235,13 +256,20 @@ class PanelImages:
             stamp = stamp_text(now, display.average)
             svg = self.runtime.render(display_id, stamp, now=now, page=page)
             touch = self.runtime.touch_map(display_id, stamp, now=now, page=page)
-            image = await _rasterize(svg, display, self.runtime.config.theme(display.id).background)
+            image = await self._rasterize(svg, display)
         except Exception:
             logger.exception("could not render page %s ahead for display %s", page, display_id)
             return
         self._ahead[display_id][page] = _Ahead(
             now, now, state, signature, content, svg, image, touch
         )
+
+    async def _rasterize(self, svg: str, display: Display) -> Image:
+        """``svg`` as the display's panel image, rasterized and encoded in the format
+        its device asks for, in a worker thread."""
+        background = self.runtime.config.theme(display.id).background
+        format = self._format[display.id]
+        return await asyncio.to_thread(_draw, svg, display, background, format)
 
     def touch(self, display_id: str) -> TouchMap | None:
         """The touch zones of the display's last image (``None`` before its first)."""
@@ -284,22 +312,19 @@ class PanelImages:
             self._drifting.add(display_id)
             logger.warning(
                 "display %s fetches about every %.0fs, but its refresh is %.0fs;"
-                " poll at least that often (every 30s is fine: the server paces redraws)",
+                " poll at least that often (more often is fine: the server paces redraws)",
                 display_id,
                 typical,
                 expected,
             )
 
 
-async def _rasterize(svg: str, display: Display, background: str) -> Image:
-    """``svg`` as the display's panel image on ``background``, rasterized in a worker
-    thread."""
+def _draw(svg: str, display: Display, background: str, format: Format) -> Image:
+    """``svg`` rasterized for the display's panel, and encoded as ``format``."""
     assert display.panel is not None
-    png, qoi = await asyncio.to_thread(_encode, svg, PANELS[display.panel], background)
-    return Image(png, qoi, hashlib.sha256(png).hexdigest()[:32])
-
-
-def _encode(svg: str, panel: PanelProfile, background: str) -> tuple[bytes, bytes]:
-    """``svg`` rasterized for ``panel``, as PNG and as QOI."""
-    image = panel_image(svg, panel, background)
-    return encode_png(image), encode_qoi(image)
+    pixels = panel_image(svg, PANELS[display.panel], background)
+    digest = hashlib.sha256(pixels.tobytes())
+    digest.update(bytes(pixels.getpalette() or ()))
+    image = Image(pixels, digest.hexdigest()[:32])
+    image.encode(format)
+    return image

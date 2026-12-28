@@ -152,7 +152,7 @@ style:
 **Tiles:** `dots` are the severity dots, and `clear` puts the `CLR` mark in a `column` at the right or in the top-right `corner`.
 A tile must be wide enough for `chars` characters between them.
 With 7 characters that is 108 units with both, and about 76 with neither.
-Tiles must be at least 10 units apart, so that the rings on e-paper don't touch.
+Tiles must be at least 10 units apart, so that the rings on e-paper and other panels don't touch.
 
 **Keys:** a key must be at least 80 wide and the strip at least 24 tall.
 `check` warns when an element lies in the strip, or when the keys leave less than 200 units for the banner.
