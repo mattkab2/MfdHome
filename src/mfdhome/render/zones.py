@@ -1,9 +1,10 @@
-"""Where a tap acknowledges on a rendered page, for displays that report touches by
-position (an e-paper panel's touchscreen): its tiles and its banner.
+"""Where a touch does something on a rendered page, for displays that report touches
+by position (a panel's touchscreen): its tiles, its banner and its soft keys.
 
 Zones come from the same layout as the drawing (``band_layout``,
-``alert_panel_layout``, ``banner_area``), so they match the image they were
-computed with. A browser needs none of this: its tiles carry ``data-ack``.
+``alert_panel_layout``, ``banner_area``, ``key_boxes``), so they match the image they were
+computed with. A browser needs none of this: its tiles carry
+``data-ack``, and its keys their ids.
 """
 
 from __future__ import annotations
@@ -12,24 +13,28 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from mfdhome.layout.anchors import Box
+from mfdhome.mfd.keys import KEY_SLOTS
 from mfdhome.model.page import AlertPanelElement, Element, GroupElement, Page, TileElement
 from mfdhome.model.state import StateSnapshot
 from mfdhome.model.style import DEFAULT_STYLE, Style, TileStyle
 from mfdhome.render.alerts import AlertView
 from mfdhome.render.annunciator import SystemPlacement, alert_panel_layout, band_layout
+from mfdhome.render.controls import key_boxes
 from mfdhome.render.page import band_box, banner_area, canvas_height
-from mfdhome.symbols.tile import RING_OUTSET, tile_box
+from mfdhome.symbols.tile import RING_OUTSET, banner_strip, tile_box
 from mfdhome.themes.target import Target
 
 
 @dataclass(frozen=True)
 class TouchZone:
     """A box on the canvas that acknowledges ``alerts`` when touched, or, for the
-    ``banner``, the alert it names."""
+    ``banner``, the alert it names; or that presses soft key ``key`` (``"1"`` to
+    ``"4"``)."""
 
     box: Box
     alerts: tuple[str, ...] = ()
     banner: bool = False
+    key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -87,10 +92,10 @@ def touch_map(
     stamped: bool = False,
     style: Style = DEFAULT_STYLE,
 ) -> TouchMap:
-    """Where a tap acknowledges on ``page`` as :func:`render_page` draws it for
+    """Where a touch does something on ``page`` as :func:`render_page` draws it for
     ``target`` (with soft ``keys``, with an "as of" stamp if ``stamped``): system
     tiles (their system's alerts), the alert panel's and the band's tiles (the
-    alerts each stands for) and the banner, if one shows."""
+    alerts each stands for), the banner, if one shows, and the keys."""
     height = canvas_height(page, target)
     zones: list[TouchZone] = []
     shown: list[str] = []
@@ -110,4 +115,8 @@ def touch_map(
     if alerts.banner(shown) is not None:
         area = banner_area(page.width, height, keys, stamped, style)
         zones.append(TouchZone(area, banner=True))
+    if keys:
+        strip = banner_strip(page.width, height, style.key_height)
+        boxes = key_boxes(strip, style.key_width)
+        zones.extend(TouchZone(box, key=slot) for slot, box in zip(KEY_SLOTS, boxes, strict=True))
     return TouchMap(tuple(zones), page.width, height, target.width_px, target.height_px)

@@ -252,6 +252,26 @@ async def test_panel_touch_acknowledges_what_it_lands_on(aiohttp_client: ClientF
     assert (await client.post("/display/workshop/touch/1/1")).status == 404  # no panel
 
 
+async def test_a_touch_on_a_drawn_key_presses_it(aiohttp_client: ClientFactory) -> None:
+    runtime = islanded()
+    client = await aiohttp_client(create_app(runtime, clock=Clock(T0)))
+    await client.get("/display/main_floor.png")
+
+    async def touch(x: int) -> None:  # 800 x 480: keys are 80 x 32 px along the bottom
+        assert (await client.post(f"/display/main_floor/touch/{x}/465")).status == 204
+        await client.get("/display/main_floor.png")
+
+    await touch(760)  # NEXT
+    assert runtime.selected["main_floor"] == "electrical"
+    await touch(680)  # LOCK
+    assert runtime.locked["main_floor"]
+    await touch(40)  # PREV, while locked
+    assert runtime.selected["main_floor"] == "electrical"
+    await touch(680)
+    await touch(40)
+    assert not runtime.locked["main_floor"] and runtime.selected["main_floor"] == "status"
+
+
 async def test_panel_keys_respect_the_lock(aiohttp_client: ClientFactory) -> None:
     runtime = islanded()
     client = await aiohttp_client(create_app(runtime, clock=lambda: T0))

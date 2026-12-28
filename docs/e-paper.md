@@ -17,7 +17,7 @@ mfdhome render CONFIG main_floor --states house.json --page electrical
 | `GET /display/<id>.png` | The current page, at the panel's own size and in its own colors |
 | `GET /display/<id>.qoi` | The same image as QOI, which is about three times larger but much faster to decode. Prefer it on an ESP32. |
 | `POST /display/<id>/key/<1-4>` | Presses a [soft key](config/displays.md#soft-keys), numbered from left to right |
-| `POST /display/<id>/touch/<x>/<y>` | Touches the image at that pixel. A touch on an alert tile or the banner acknowledges it, and any other does nothing. |
+| `POST /display/<id>/touch/<x>/<y>` | Touches the image at that pixel. A touch on an alert tile or the banner acknowledges it, one on a drawn soft key presses that key, and any other does nothing. |
 
 Each route takes `?token=...` when the server has a [display token](running.md#access).
 A locked display ignores keys and touches, except for the LOCK key.
@@ -29,7 +29,10 @@ A locked display ignores keys and touches, except for the LOCK key.
 3. **Fetch again after a key press or a touch**, to show its result at once.
 4. **Show when a fetch fails.** A frozen image otherwise looks the same as a quiet house.
 
-Mount hardware buttons beneath the labels along the bottom of the image.
+A device with a touch screen can send every touch to the touch route, and the server finds the key.
+The example below handles touches on the keys itself instead, so that the pressed key turns black at once.
+
+On a device without one, mount hardware buttons beneath the labels along the bottom of the image.
 The labels change with the page, so a button only has to send its position.
 
 ## When the image changes

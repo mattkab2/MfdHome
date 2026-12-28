@@ -32,6 +32,8 @@ displays:
 | `panel`, `refresh` | Only for a device that fetches images: [e-paper](#e-paper-panels) or a [color LCD](#color-lcds-without-a-browser) |
 
 A display stays on its page until a viewer selects another.
+Give each device a display of its own, even when two are identical.
+The selected page, the lock and the places that react to touch belong to the display, so two devices that shared one would change each other's page.
 [running.md](../running.md#serving-displays) describes how to connect a browser to the server.
 
 ## Soft keys

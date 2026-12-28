@@ -164,7 +164,7 @@ The behavior itself is described in `docs/`.
 - **The server paces redraws.** The device polls often, and `Runtime.signature` and `page_states` decide whether anything besides measurements has changed. Alerts and open doors then arrive within a poll, while the panel redraws rarely.
 - **States redraw, drawings don't.** A battery's fill alone would redraw the panel about 2000 times a day, so `page_states` leaves out what follows a number. Symbols have no limit, so that a door is shown whenever a poll finds it open. Lines wait until the image is a minute old (`LINE_GAP`), because a rate can hover at its threshold.
 - **Pages that the keys lead to are rendered ahead,** so that a key press is answered at once. The current page is also rendered with its lock toggled, from the same readings, so that LOCK changes only its own key.
-- **Touches are matched against the image last served,** using the zones from `render.zones.touch_map`.
+- **Touches are matched against the image last served,** using the zones from `render.zones.touch_map`. These include the soft keys, so that a device doesn't need to know where they are.
 - **Averages come from a short buffer in memory,** not from extra HA sensors. Status uses the averaged value, so that a color matches its number, while alerts always use live readings.
 - **The example firmware avoids `online_image`,** which takes about 4.5 s for a page, where a whole key press now takes about 0.5 s. `tests/test_esphome_decoder.py` builds its decoder on the host.
 

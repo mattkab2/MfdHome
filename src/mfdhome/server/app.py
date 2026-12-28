@@ -247,15 +247,17 @@ def create_app(
 
     async def touch(request: web.Request) -> web.Response:
         """A touch on a panel at display pixel (x, y): acknowledges what it lands on in
-        the image last served (a tile's alerts, the banner's), like a tap in a
-        browser. Anywhere else it does nothing."""
+        the image last served (a tile's alerts, the banner's) or presses the soft key
+        there, like a tap in a browser. Anywhere else it does nothing."""
         display_id = display_of(request)
         if runtime.config.displays[display_id].panel is None:
             raise web.HTTPNotFound(text=f"display {display_id!r} has no panel")
         touched = hub.images.touch(display_id)
         x, y = int(request.match_info["x"]), int(request.match_info["y"])
         zone = touched.at(x, y) if touched is not None else None
-        if zone is not None and zone.banner:
+        if zone is not None and zone.key is not None:
+            await hub.handle(display_id, {"type": "key", "key": zone.key})
+        elif zone is not None and zone.banner:
             await hub.handle(display_id, {"type": "ack", "target": "banner"})
         elif zone is not None:
             await hub.handle(display_id, {"type": "ack", "alerts": list(zone.alerts)})

@@ -2,9 +2,11 @@
 drawing, and how display pixels map onto the canvas."""
 
 import re
+from dataclasses import replace
 
 from mfdhome.layout.anchors import Box
 from mfdhome.model import AlertPanelElement, Page
+from mfdhome.model.style import DEFAULT_STYLE
 from mfdhome.render import render_page
 from mfdhome.render.alerts import AlertView
 from mfdhome.render.controls import Controls
@@ -20,14 +22,22 @@ TILE = re.compile(
     r'<rect x="([\d.]+)" y="([\d.]+)" width="108" height="48"'
 )
 
+#: A drawn soft key: its slot and its corner.
+KEY = re.compile(r'<g id="key-(\d)"><g[^>]*><rect x="([\d.]+)" y="([\d.]+)"')
+
 
 def drawn_tiles(svg: str) -> set[tuple[tuple[str, ...], float, float]]:
     """Each tile drawn: its alerts and its center."""
     return {(tuple(a.split()), float(x) + 54, float(y) + 24) for a, x, y in TILE.findall(svg)}
 
 
+def drawn_keys(svg: str) -> dict[str, tuple[float, float]]:
+    """Each soft key drawn: its slot and its top left corner."""
+    return {slot: (float(x), float(y)) for slot, x, y in KEY.findall(svg)}
+
+
 def zoned_tiles(zones: TouchMap) -> set[tuple[tuple[str, ...], float, float]]:
-    return {(z.alerts, z.box.cx, z.box.cy) for z in zones.zones if not z.banner}
+    return {(z.alerts, z.box.cx, z.box.cy) for z in zones.zones if z.alerts}
 
 
 def check_matches_drawing(page: Page, alerts: AlertView, target: Target, fixture: str) -> int:
@@ -35,6 +45,7 @@ def check_matches_drawing(page: Page, alerts: AlertView, target: Target, fixture
     svg = render_page(page, state, LCD, target, alerts, Controls(), "AS OF 12:00")
     zones = touch_map(page, state, alerts, target, keys=True, stamped=True)
     assert zoned_tiles(zones) == drawn_tiles(svg)
+    assert {z.key: (z.box.left, z.box.top) for z in zones.zones if z.key} == drawn_keys(svg)
     return len(zones.zones)
 
 
@@ -69,6 +80,21 @@ def test_a_tile_zone_reaches_its_ring_and_the_banner_sits_between_the_keys() -> 
     assert banner.box == Box(200, 710, 670, 750)  # two 100-wide keys a side; the stamp 130
     quiet = touch_map(config_page("electrical"), {}, view(board_from("status_clear")), E1003)
     assert not any(z.banner for z in quiet.zones)  # no banner, nothing to touch there
+
+
+def test_a_page_without_keys_has_no_key_zones() -> None:
+    zones = touch_map(config_page("electrical"), {}, view(board_from("status_clear")), WIDE)
+    assert not any(z.key for z in zones.zones)
+
+
+def test_key_zones_follow_the_house_style() -> None:
+    style = replace(DEFAULT_STYLE, key_width=120.0, key_height=60.0)
+    alerts = view(board_from("status_clear"))
+    zones = touch_map(config_page("electrical"), {}, alerts, WIDE, keys=True, style=style)
+    assert [z.box for z in zones.zones if z.key] == [
+        Box(0, 540, 120, 600), Box(120, 540, 240, 600),
+        Box(760, 540, 880, 600), Box(880, 540, 1000, 600),
+    ]  # fmt: skip
 
 
 def test_pixels_map_onto_the_canvas_as_drawn() -> None:
