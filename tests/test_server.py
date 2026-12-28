@@ -454,5 +454,5 @@ async def test_panel_warns_only_when_the_device_polls_too_slowly(
     warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
     assert warnings == [
         "display main_floor fetches about every 660s, but its refresh is 300s;"
-        " poll at least that often (every 30s is fine: the server paces redraws)"
+        " poll at least that often (more often is fine: the server paces redraws)"
     ]

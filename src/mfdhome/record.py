@@ -4,7 +4,7 @@ server: numbered PNGs and an animated GIF per display.
 A frame is drawn whenever what a display shows changes (alerts, captions,
 values; a panel's "as of" stamp alone doesn't count), each held for a time
 that follows the scenario's (clamped, so a long hold doesn't stall the GIF).
-E-paper displays are drawn in their panel's palette, browser displays in full
+Displays with a panel are drawn in its colors, browser displays in full
 color. Attention cues (flashing, pulsing) show steady.
 """
 

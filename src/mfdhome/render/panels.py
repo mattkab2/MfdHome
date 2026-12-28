@@ -1,16 +1,18 @@
-"""E-paper panel profiles: the exact colors a panel can show.
+"""Panel profiles: what a device that shows images (not a browser) can display.
 
-Rasterization quantizes every pixel to one of these colors, without
-dithering (dither noise makes thin lines and small text unreadable). Themes
-for a panel should draw in these colors directly, so only edge pixels are
-quantized; nearest-color mapping of arbitrary colors is not reliable (Gruvbox
-aqua is closer to white than to green).
+An e-paper panel shows a few exact colors. Rasterization quantizes every pixel
+to one of these colors, without dithering (dither noise makes thin lines and
+small text unreadable). Themes for a panel should draw in these colors
+directly, so only edge pixels are quantized; nearest-color mapping of
+arbitrary colors is not reliable (Gruvbox aqua is closer to white than to
+green). A color LCD shows any color, so its images aren't quantized.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 
 from mfdhome.themes.theme import Theme
 
@@ -27,16 +29,25 @@ def hex_rgb(color: str) -> RGB:
 
 @dataclass(frozen=True)
 class PanelProfile:
-    """A panel's palette.
+    """A panel's palette and pace.
 
+    ``colors`` is the palette; empty means full color.
     ``antialias`` is whether edges may be smoothed before quantizing: worth it
     on gray panels, harmful on panels without intermediate tones (edges would
     snap to unrelated colors, e.g. green fringes between black and yellow).
+    ``refresh`` is how often measurements redraw it unless its display says
+    otherwise, and ``min_refresh`` the shortest a display may ask for.
+    ``live`` is a screen that redraws at once: it shows live measurements by
+    default, and pages are rendered when a key opens them. A slow one (e-paper)
+    averages over its refresh, and has those pages rendered ahead.
     """
 
     name: str
     colors: tuple[str, ...]
     antialias: bool
+    refresh: timedelta = timedelta(minutes=5)
+    min_refresh: timedelta = timedelta(seconds=10)
+    live: bool = False
 
     def rgb(self) -> tuple[RGB, ...]:
         """The palette as RGB triples, in order."""
@@ -48,6 +59,8 @@ class PanelProfile:
         On a panel with intermediate grays any gray is fine: it is quantized to
         the nearest one, a neighboring shade (#444444 is #555555 on 4 grays).
         """
+        if not self.colors:
+            return frozenset()
         own = {c.lower() for c in self.colors}
         grays = sum(_gray(c) for c in own) > 2
         return frozenset(
@@ -75,4 +88,14 @@ SPECTRA6 = PanelProfile(
     antialias=False,
 )
 
-PANELS: Mapping[str, PanelProfile] = {p.name: p for p in (MONO, GRAY4, GRAY16, SPECTRA6)}
+#: A color LCD on a device that can't run a browser.
+RGB_LCD = PanelProfile(
+    "rgb",
+    (),
+    antialias=True,
+    refresh=timedelta(seconds=5),
+    min_refresh=timedelta(seconds=1),
+    live=True,
+)
+
+PANELS: Mapping[str, PanelProfile] = {p.name: p for p in (MONO, GRAY4, GRAY16, SPECTRA6, RGB_LCD)}

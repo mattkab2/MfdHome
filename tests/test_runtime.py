@@ -149,7 +149,7 @@ class TestTiming:
                 "c: {theme: lcd, size: [10, 10], home: status, average: 2h}",
             )
         assert [f"{i.loc}: {i.message}" for i in info.value.issues] == [
-            "displays.a.refresh: refresh is for e-paper panels, which fetch on a timer",
+            "displays.a.refresh: refresh is for displays with a panel, which fetch on a timer",
             "displays.b.refresh: refresh must be at least 10s",
             "displays.c.average: average must be at most 1h",
         ]

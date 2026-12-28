@@ -104,7 +104,7 @@ from mfdhome.model.page import (
 from mfdhome.model.state import AveragingPolicy, StalePolicy
 from mfdhome.model.style import DEFAULT_STYLE, ClearedMark, Style, TileStyle
 from mfdhome.render.annunciator import PLATE_GAP as BAND_PLATE_GAP
-from mfdhome.render.panels import PANELS
+from mfdhome.render.panels import MONO, PANELS
 from mfdhome.symbols.format import FORMATS, is_valid_format
 from mfdhome.symbols.geometry import element_box, find_port, port_key
 from mfdhome.symbols.glyph import Fill, Glyph, Shape, edge_direction
@@ -1293,7 +1293,10 @@ def build_displays(
                 issues.add(where, unknown("page", page, sorted(page_ids)))
         if d.panel is not None:
             _check_panel(loc, d.theme, d.panel, issues, themes)
-        if d.attention and d.theme in THEMES and not THEMES[d.theme].attention.animated:
+        still = d.panel is not None or (
+            d.theme in THEMES and not THEMES[d.theme].attention.animated
+        )
+        if d.attention and still:
             issues.add((*loc, "attention"), "attention is for browser displays (lcd, mirror)")
         refresh, average = _timing(d, loc, issues)
         alerts_page = d.alerts_page or home
@@ -1316,28 +1319,31 @@ def build_displays(
     return out
 
 
-#: How often a panel fetches its image unless its display says otherwise.
-DEFAULT_REFRESH = timedelta(minutes=5)
-#: Shortest panel refresh, and longest averaging window.
-MIN_REFRESH = timedelta(seconds=10)
+#: Longest averaging window.
 MAX_AVERAGE = timedelta(hours=1)
 
 
 def _timing(d: DisplayModel, loc: Loc, issues: Issues) -> tuple[timedelta | None, timedelta | None]:
     """A display's refresh period (panels only) and averaging window (``None``: live).
 
-    A panel averages over its refresh period unless ``average`` says otherwise;
-    other displays are live unless given an ``average``.
+    An e-paper panel averages over its refresh period unless ``average`` says
+    otherwise; other displays are live unless given an ``average``.
     """
-    refresh = None
+    refresh = average = None
     if d.panel is None:
         if d.refresh is not None:
-            issues.add((*loc, "refresh"), "refresh is for e-paper panels, which fetch on a timer")
+            issues.add(
+                (*loc, "refresh"), "refresh is for displays with a panel, which fetch on a timer"
+            )
     else:
-        refresh = d.refresh or DEFAULT_REFRESH
-        if refresh < MIN_REFRESH:
-            issues.add((*loc, "refresh"), f"refresh must be at least {MIN_REFRESH.seconds}s")
-    average = d.average if d.average is not None else refresh
+        profile = PANELS.get(d.panel, MONO)  # an unknown panel is reported already
+        refresh = d.refresh or profile.refresh
+        if refresh < profile.min_refresh:
+            shortest = f"{profile.min_refresh.seconds}s"
+            issues.add((*loc, "refresh"), f"refresh must be at least {shortest}")
+        average = None if profile.live else refresh
+    if d.average is not None:
+        average = d.average
     if average is not None and average > MAX_AVERAGE:
         issues.add((*loc, "average"), "average must be at most 1h")
     return refresh, average or None

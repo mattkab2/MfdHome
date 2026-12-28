@@ -1,5 +1,5 @@
-"""Rasterization for e-paper: SVG to an image quantized to a panel's palette,
-encoded as PNG or QOI."""
+"""Rasterization for panels: SVG to an image in a panel's colors, encoded as PNG
+or QOI."""
 
 from __future__ import annotations
 
@@ -24,19 +24,22 @@ def rasterize(svg: str, panel: PanelProfile, background: str) -> bytes:
 
 
 def panel_image(svg: str, panel: PanelProfile, background: str) -> Image.Image:
-    """Render ``svg`` (at its own pixel size) as a palette image of ``panel``'s colors.
+    """Render ``svg`` (at its own pixel size) as a palette image of ``panel``'s colors,
+    or as an RGB image for a full-color panel.
 
     Only the bundled fonts are used, never system fonts. ``background`` fills
     any margin around a page whose shape differs from the display's. Panels
     without intermediate tones are drawn without antialiasing, so edges never
     quantize to unrelated colors.
     """
+    if not panel.colors:
+        return rgb_image(svg, background)
     return quantize(_render(svg, background, panel.antialias), panel)
 
 
 def rgb_image(svg: str, background: str) -> Image.Image:
     """Render ``svg`` (at its own pixel size) in full color, antialiased, with the
-    bundled fonts: a browser display as it looks, for recordings."""
+    bundled fonts: for a full-color panel, or a browser display in a recording."""
     return _render(svg, background, smooth=True).convert("RGB")
 
 

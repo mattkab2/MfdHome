@@ -24,6 +24,8 @@ from tests.support import board_from, config_page, fixture_state, image_colors, 
 
 #: A common 7.5" panel.
 PANEL_800 = Target("eink", 800, 480)
+#: The panels with a palette of their own (e-paper).
+PALETTES = [p for p in PANELS.values() if p.colors]
 
 
 def _electrical(target: Target = PANEL_800, theme: Theme = EINK_MONO) -> str:
@@ -51,7 +53,7 @@ def test_color_png_snapshot(png_snapshot: SnapshotAssertion) -> None:
     assert image_colors(_image(png)) <= set(SPECTRA6.colors)
 
 
-@pytest.mark.parametrize("panel", PANELS.values(), ids=lambda p: p.name)
+@pytest.mark.parametrize("panel", PALETTES, ids=lambda p: p.name)
 def test_rasterized_page_uses_only_panel_colors(panel: PanelProfile) -> None:
     image = _image(rasterize(_electrical(), panel, EINK_MONO.background))
     assert image.size == (800, 480)
@@ -90,7 +92,7 @@ def test_margins_take_the_background_color() -> None:
     assert image_colors(rgb.crop((70, 0, 100, 40))) == {"#ffffff"}  # the page's own paper
 
 
-@pytest.mark.parametrize("panel", PANELS.values(), ids=lambda p: p.name)
+@pytest.mark.parametrize("panel", PALETTES, ids=lambda p: p.name)
 def test_quantizing_by_band_matches_pixel_by_pixel(panel: PanelProfile) -> None:
     # A rendered gray page: one band tells its colors apart, so the fast path runs.
     rgb = _image(rasterize(_electrical(), GRAY16, "#ffffff")).convert("RGB")

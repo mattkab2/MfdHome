@@ -294,7 +294,7 @@ def cmd_record(args: argparse.Namespace) -> int:
 
 
 def cmd_render(args: argparse.Namespace) -> int:
-    """``mfdhome render``: render one display once, as PNG (e-paper) or SVG."""
+    """``mfdhome render``: render one display once, as PNG (with a panel) or SVG."""
     try:
         config = load_config(args.config)
     except ConfigError as exc:
@@ -452,7 +452,7 @@ def parser() -> argparse.ArgumentParser:
     dump.set_defaults(run=cmd_dump_states)
 
     render = sub.add_parser(
-        "render", help="render a display once: PNG for e-paper panels, SVG otherwise"
+        "render", help="render a display once: PNG for one with a panel, SVG otherwise"
     )
     render.add_argument("config", help="config directory")
     render.add_argument("display", help="display id from displays.yaml")

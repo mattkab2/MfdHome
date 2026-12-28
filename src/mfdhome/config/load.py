@@ -38,7 +38,7 @@ from mfdhome.model.state import EntityState
 from mfdhome.sources.fixture import load_fixture
 from mfdhome.sources.scenario import Button, Expectation, Scenario, Step
 from mfdhome.themes.builtin import CUES, THEMES
-from mfdhome.themes.theme import Theme
+from mfdhome.themes.theme import Attention, AttentionKind, Theme
 
 logger = logging.getLogger(__name__)
 
@@ -70,9 +70,12 @@ class Config:
 
     def theme(self, display_id: str) -> Theme:
         """A display's theme, in the house's colors (``style: themes``) and with the
-        display's own ``attention``, if set."""
+        display's own ``attention``, if set. A panel shows still images, so an
+        animated cue becomes the ring."""
         display = self.displays[display_id]
         theme = self.defs.style.themes[display.theme]
+        if display.panel is not None and theme.attention.animated:
+            return replace(theme, attention=Attention(AttentionKind.RING))
         if display.attention is None:
             return theme
         return replace(theme, attention=CUES[display.attention])

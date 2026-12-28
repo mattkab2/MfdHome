@@ -1,5 +1,5 @@
 """The display server: an HTML shell per display and a WebSocket of live frames,
-plus PNG and QOI snapshots, key presses and touches for e-paper displays.
+plus PNG and QOI snapshots, key presses and touches for displays with a panel.
 
 The config is reloaded when its files change (``watch_config``); browsers then
 reload their page. A config that doesn't load at startup doesn't stop the

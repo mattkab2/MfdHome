@@ -1,25 +1,27 @@
-"""PNG and QOI snapshots for e-paper displays.
+"""PNG and QOI snapshots for displays with a panel: e-paper, or a color LCD.
 
-The server paces an e-paper display's redraws: the device may poll as often as
+The server paces such a display's redraws: the device may poll as often as
 it likes (every 30 s, say), and keeps getting the same image (a 304 with its
 ETag) until the display's ``refresh`` has passed or something besides
 measurements changes (an alert, an acknowledgement, a key press, the page; see
 ``Runtime.signature``). So new alerts appear within a poll while the panel
 still redraws rarely. An image is rendered from values averaged over the
-display's window and carries an "as of" stamp showing when its content last
+display's window, if it has one, and carries an "as of" stamp showing when its content last
 changed as seen at a render, so an unchanged page yields the same image. A
-device that cannot reach the server marks that itself (see docs/e-paper.md).
+device that cannot reach the server marks that itself (see docs/e-paper.md and docs/lcd.md).
 Each image is served as PNG or as QOI, which an ESP32 decodes about twice
 as fast. It is encoded in the format its device last asked for, and in the
 other only when asked.
 
-Whenever a display gets a new image, the pages its keys would open (PREV,
+Whenever an e-paper display gets a new image, the pages its keys would open (PREV,
 NEXT, ALERTS) are rendered ahead in the background, so the fetch after a key
 press finds its image ready. A page rendered ahead is used only while nothing
 but measurements has changed since and its ``refresh`` hasn't passed; its
 stamp shows when it was rendered. The current page is also rendered ahead as the
 LOCK key would leave it, from the readings and stamp it shows, so locking changes
 nothing on the panel but that key (which the device then redraws alone).
+That hides how slowly e-paper redraws. A ``live`` panel (a color LCD) redraws at
+once and may do so every second, so its pages are rendered only when shown.
 
 Each image keeps its touch zones (:func:`mfdhome.render.zones.touch_map`), so a
 touch reported by the panel is placed on the image it was showing.
@@ -110,7 +112,7 @@ def stamp_text(when: datetime, average: timedelta | None = None) -> str:
 
 
 class PanelImages:
-    """Tracks content changes and caches the current image for each e-paper display."""
+    """Tracks content changes and caches the current image for each display with a panel."""
 
     def __init__(self, runtime: Runtime) -> None:
         self.runtime = runtime
@@ -142,8 +144,8 @@ class PanelImages:
         display's ``refresh`` and nothing but measurements changed), otherwise
         the page as rendered ahead if that still fits, or rendered anew, and
         rasterized only when its SVG changed. A new image starts rendering the
-        pages the display's keys would open next. New images are encoded as
-        ``format``, the one the device asks for."""
+        pages the display's keys would open next, unless its panel is ``live``.
+        New images are encoded as ``format``, the one the device asks for."""
         self._format[display_id] = format
         self._fetched(display_id, now)
         display = self.runtime.config.displays[display_id]
@@ -169,7 +171,8 @@ class PanelImages:
             image = ahead.image
         else:
             image = await self._render(display_id, signature, now)
-        self._render_ahead(display_id, now)
+        if not PANELS[display.panel].live:
+            self._render_ahead(display_id, now)
         return image
 
     async def _render(self, display_id: str, signature: tuple[object, ...], now: datetime) -> Image:
@@ -309,7 +312,7 @@ class PanelImages:
             self._drifting.add(display_id)
             logger.warning(
                 "display %s fetches about every %.0fs, but its refresh is %.0fs;"
-                " poll at least that often (every 30s is fine: the server paces redraws)",
+                " poll at least that often (more often is fine: the server paces redraws)",
                 display_id,
                 typical,
                 expected,
