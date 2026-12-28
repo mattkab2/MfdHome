@@ -36,10 +36,6 @@ An ESPHome configuration for such a device is still to come.
 - **Example:** the page as an LVGL image, beside controls of the device's own. A failed fetch marks only the image OFFLINE, and touches on it go to the touch route.
 - **To measure first:** the server's load on a Raspberry Pi when it renders a page every second, the time from a change or a key press to the screen, and how long a fetch and a decode hold up the device's main loop. Controls on the same device would stall for that long.
 
-**Redraw when a state changes.** A door that opens reaches an e-paper panel only when its `refresh` has passed, which is up to 5 minutes by default.
-A change in a state on the current page, such as `on` or `open`, should redraw the panel at its next poll, as an alert does now. Measurements still wait for `refresh`.
-Still to be decided is how to keep a state that changes often from redrawing the panel at every poll, such as with a shortest time between these redraws.
-
 ### Ideas
 
 None of these is scheduled.

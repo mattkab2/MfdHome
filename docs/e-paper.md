@@ -38,8 +38,13 @@ The server sends the same image until one of these happens:
 
 - The display's `refresh` has passed.
 - An alert, the page or the connection to Home Assistant has changed, or a key was pressed.
+- The state of something on the page has changed, such as a door that opened, a furnace that started, or a symbol that turned to caution.
+- A line on the page has changed its status, or its flow has started, stopped or reversed, and the image is at least a minute old.
 
-A new alert therefore reaches the panel within one poll, while ordinary readings redraw it only every few minutes.
+A new alert or an open door therefore reaches the panel within one poll, while ordinary readings redraw it only every few minutes.
+Whatever follows a number counts as a reading, such as the fill of a battery or the needle of a gauge.
+A door that opens and closes again between two polls isn't shown.
+Lines wait for a minute because a rate can hover around the threshold where its arrow appears.
 If the device polls less often than about twice the `refresh`, the server logs a warning.
 
 The bottom strip shows the time of the last change.

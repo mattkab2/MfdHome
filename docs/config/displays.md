@@ -99,7 +99,7 @@ For e-paper, `panel` names the colors the device can show, and the theme must us
 `eink_gray` differs from `eink_mono` in drawing walls, cabinets and unlit tiles in gray, so that they recede.
 
 `refresh` is how often the image is redrawn when only measurements have changed (default `5m`, at least `10s`).
-A change to an alert, or a key press, is redrawn at the device's next poll.
+A change to an alert, a key press, or a new state such as an open door is redrawn at the device's next poll. [e-paper.md](../e-paper.md#when-the-image-changes) has the full list.
 Choose a longer `refresh` for a color panel, which takes 15 to 30 s to redraw.
 
 The key labels are drawn along the bottom edge, so hardware buttons can be mounted beneath them.

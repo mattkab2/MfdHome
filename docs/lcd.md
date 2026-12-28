@@ -17,7 +17,7 @@ The [routes](e-paper.md#routes) are the same as for an e-paper panel, and so is 
 The device sends the ETag of its last image, and the server answers `304 Not Modified` while nothing has changed.
 
 Poll at least as often as the display's `refresh`.
-A changed reading can be as old as the `refresh` and one poll together, while an alert or a key press is in the answer to the next poll.
+A changed reading can be as old as the `refresh` and one poll together, while an alert, a key press or a new state such as an open door is in the answer to the next poll.
 
 The server renders a page when the device asks for it, and doesn't render the pages behind the keys in advance as it does for e-paper.
 The device should therefore mark a pressed key itself, and then fetch the page.
