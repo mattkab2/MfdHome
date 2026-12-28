@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from mfdhome.conditions.evaluate import holds
@@ -50,7 +50,7 @@ from mfdhome.symbols.floorplan import room, wall
 from mfdhome.symbols.format import format_value
 from mfdhome.symbols.geometry import element_box
 from mfdhome.symbols.line import Flow, arrow_center, arrow_reach, line, tag_plate
-from mfdhome.symbols.registry import LINE_BACK, SymbolInput, symbol_spec
+from mfdhome.symbols.registry import LINE_BACK, LINE_NUMERIC, SymbolInput, symbol_spec
 from mfdhome.symbols.style import dotted, font
 from mfdhome.symbols.tile import (
     ATTENTION_CLASS,
@@ -178,7 +178,7 @@ def _render_symbol(element: SymbolElement, c: _Ctx) -> str:
 
 
 def _flow(
-    element: LineElement, values: Mapping[str, Value], c: _Ctx
+    element: LineElement, values: Mapping[str, Value], resolver: Resolver
 ) -> tuple[Flow | None, Flow | None]:
     """Which way the line flows now, and a two-way line's flow the other way: from
     its condition, from its rate's sign, or from each direction's rate (none at
@@ -195,8 +195,8 @@ def _flow(
         return None if rate is None or abs(rate) <= spec.threshold else rate
 
     if spec.when is not None:
-        return (forward if holds(spec.when, c.resolver.context(element.bind)) else None), None
-    if spec.gate is not None and not holds(spec.gate, c.resolver.context(element.bind)):
+        return (forward if holds(spec.when, resolver.context(element.bind)) else None), None
+    if spec.gate is not None and not holds(spec.gate, resolver.context(element.bind)):
         return None, None
     rate = flowing(spec.channel)
     if spec.back is not None:
@@ -213,7 +213,7 @@ def _render_line(element: LineElement, c: _Ctx) -> tuple[str, str, str]:
     resolved = c.resolver.element(element)
     assert resolved is not None
     status, values = resolved.status, resolved.values
-    flow, back = _flow(element, values, c)
+    flow, back = _flow(element, values, c.resolver)
     if (flow is not None or back is not None) and status is Status.NORMAL:
         status = Status.ACTIVE
     two_way = element.flow is not None and element.flow.back is not None
@@ -577,6 +577,52 @@ def _resolver(page: Page, state: StateSnapshot, alerts: AlertView) -> Resolver:
         if resolved is not None:
             values[element.id] = resolved.values
     return Resolver(state, alerts, values, by_id)
+
+
+@dataclass(frozen=True)
+class PageStates:
+    """What a page shows besides measurements: its symbols' (and containers') states
+    in ``glyphs`` and its lines' in ``lines``, each as (id, state) pairs."""
+
+    glyphs: tuple[tuple[str, object], ...]
+    lines: tuple[tuple[str, object], ...]
+
+
+def page_states(page: Page, state: StateSnapshot, alerts: AlertView = NO_ALERTS) -> PageStates:
+    """The discrete states of ``page``'s elements: each one's status, its symbol's
+    channels that aren't numbers (``open``, ``heating``), and which way a line flows.
+    What follows a number, such as a battery's fill or a readout, isn't included."""
+    resolver = _resolver(page, state, alerts)
+    glyphs: list[tuple[str, object]] = []
+    lines: list[tuple[str, object]] = []
+
+    def words(values: Mapping[str, Value], numeric: Collection[str]) -> tuple[object, ...]:
+        return tuple(
+            None if value.number is not None else value.raw
+            for channel, value in values.items()
+            if channel not in numeric
+        )
+
+    def visit(element: Element) -> None:
+        resolved = resolver.element(element)
+        if resolved is None or isinstance(element, EnclosureElement):
+            return  # an enclosure's status is its members', which are counted themselves
+        status, values = resolved.status, resolved.values
+        if isinstance(element, LineElement):
+            flow = _flow(element, values, resolver)
+            lines.append((element.id, (status, flow, words(values, LINE_NUMERIC))))
+            return
+        found: tuple[object, ...] = ()
+        if isinstance(element, SymbolElement):
+            found = words(values, symbol_spec(element.type, element.params).numeric)
+        glyphs.append((element.id, (status, found)))
+        if isinstance(element, GroupElement):
+            for item in element.items:
+                visit(item)
+
+    for element in page.elements:
+        visit(element)
+    return PageStates(tuple(glyphs), tuple(lines))
 
 
 def attention_css(theme: Theme) -> str:
