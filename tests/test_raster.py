@@ -17,8 +17,9 @@ from mfdhome.render.raster import (
     panel_image,
     quantize,
     rasterize,
+    rgb_image,
 )
-from mfdhome.themes import EINK_COLOR, EINK_MONO, Target, Theme
+from mfdhome.themes import EINK_COLOR, EINK_MONO, LCD, Target, Theme
 from tests.support import board_from, config_page, fixture_state, image_colors, view
 
 #: A common 7.5" panel.
@@ -129,4 +130,12 @@ def test_qoi_runs_longer_than_one_op_and_every_op_kind() -> None:
     image.frombytes(bytes([0] * 100 + [1, 2, 3, 0, 3, 1, 1, 2, 0, 0]))
     reference = io.BytesIO()
     image.convert("RGB").save(reference, format="QOI", colorspace="sRGB")
+    assert encode_qoi(image) == reference.getvalue()
+    assert encode_qoi(image.convert("RGB")) == reference.getvalue()
+
+
+def test_qoi_of_a_full_color_page_matches_a_reference_encoder() -> None:
+    image = rgb_image(_electrical(theme=LCD), LCD.background)
+    reference = io.BytesIO()
+    image.save(reference, format="QOI", colorspace="sRGB")
     assert encode_qoi(image) == reference.getvalue()

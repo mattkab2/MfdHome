@@ -194,6 +194,12 @@ async def test_panel_qoi_is_the_same_image(aiohttp_client: ClientFactory) -> Non
     assert qoi.headers["ETag"] == png.headers["ETag"]
     pixels = Image.open(io.BytesIO(await qoi.read())).convert("RGB").tobytes()
     assert pixels == Image.open(io.BytesIO(await png.read())).convert("RGB").tobytes()
+    # New images, those rendered ahead too, are encoded only as the device last asked.
+    await client.post("/display/main_floor/key/4")
+    qoi = await client.get("/display/main_floor.qoi")
+    images = client.app["hub"].images
+    assert await images.ready("main_floor")
+    assert all(set(a.image._encoded) == {"qoi"} for a in images._ahead["main_floor"].values())
     etag = qoi.headers["ETag"]
     again = await client.get("/display/main_floor.qoi", headers={"If-None-Match": etag})
     assert again.status == 304

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import io
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import cast
 
@@ -123,29 +123,27 @@ def _nearest(pixel: bytes, palette: tuple[RGB, ...]) -> int:
 
 
 def encode_png(image: Image.Image) -> bytes:
-    """Encode ``image`` as PNG, with no timestamps or other varying metadata."""
+    """Encode ``image`` as PNG, with no timestamps or other varying metadata. A
+    palette image is packed as small as it goes; a full-color one, which may be
+    redrawn every second, is a few percent larger in a fraction of the time."""
     out = io.BytesIO()
-    image.save(out, format="PNG", optimize=True)
+    image.save(out, format="PNG", optimize=image.mode == "P")
     return out.getvalue()
 
 
 def encode_qoi(image: Image.Image) -> bytes:
-    """Encode a palette image (from :func:`quantize`) as an RGB QOI image.
+    """Encode a palette (from :func:`quantize`) or RGB image as an RGB QOI image.
 
     Byte for byte what a reference QOI encoder writes, but a run of one color
     is handled in one step rather than pixel by pixel: pages are a few colors
     in long runs. QOI decodes several times faster than PNG on an ESP32.
     """
-    palette = image.getpalette() or []
-    colors = [tuple(palette[i : i + 3]) for i in range(0, len(palette), 3)]
     width, height = image.size
     out = bytearray(b"qoif")
     out += width.to_bytes(4, "big") + height.to_bytes(4, "big") + bytes((3, 0))  # RGB, sRGB
     seen: list[tuple[int, ...] | None] = [None] * 64  # recent colors by hash
     previous: tuple[int, ...] = (0, 0, 0)
-    for match in _RUNS.finditer(image.tobytes()):
-        pixel = colors[match.group()[0]]
-        count = match.end() - match.start()
+    for pixel, count in _runs(image):
         if pixel != previous:
             r, g, b = pixel
             slot = (r * 3 + g * 5 + b * 7 + 255 * 11) % 64
@@ -163,8 +161,22 @@ def encode_qoi(image: Image.Image) -> bytes:
     return bytes(out + bytes(7) + b"\x01")
 
 
-#: Runs of one byte value (one palette index) in an image's bytes.
-_RUNS = re.compile(rb"(.)\1*", re.DOTALL)
+#: Runs of one pixel in an image's bytes: a palette index, or an RGB triple.
+_INDEX_RUNS = re.compile(rb"(.)\1*", re.DOTALL)
+_RGB_RUNS = re.compile(rb"(...)\1*", re.DOTALL)
+
+
+def _runs(image: Image.Image) -> Iterator[tuple[tuple[int, ...], int]]:
+    """Each run of one color in a palette or RGB image, as the color and its length."""
+    data = image.tobytes()
+    if image.mode == "P":
+        palette = image.getpalette() or []
+        colors = [tuple(palette[i : i + 3]) for i in range(0, len(palette), 3)]
+        for match in _INDEX_RUNS.finditer(data):
+            yield colors[match[1][0]], match.end() - match.start()
+    else:
+        for match in _RGB_RUNS.finditer(data):
+            yield tuple(match[1]), (match.end() - match.start()) // 3
 
 
 def _qoi_change(pixel: tuple[int, ...], previous: tuple[int, ...]) -> bytes:
