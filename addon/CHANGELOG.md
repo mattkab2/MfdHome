@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## 1.1.0
 
 - **Color LCDs without a browser:** `panel: rgb` in `displays.yaml` serves
   full-color images to a device such as an ESP32 with a touch LCD, for use
