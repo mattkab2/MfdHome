@@ -34,7 +34,7 @@ Still to be decided are how it looks and which input opens it. It doesn't necess
 An ESPHome configuration for such a device is still to come.
 
 - **Example:** the page as an LVGL image, beside controls of the device's own. A failed fetch marks only the image OFFLINE, and touches on it go to the touch route.
-- **To measure first:** the server's load on a Raspberry Pi when it renders a page every second, the time from a change or a key press to the screen, and how long a fetch and a decode hold up the device's main loop. Controls on the same device would stall for that long.
+- **To measure first:** the time from a change or a key press to the screen, and how long a fetch and a decode hold up the device's main loop. Controls on the same device would stall for that long.
 
 ### Ideas
 
