@@ -67,7 +67,7 @@ Entity ids and states are kept, so look through the file before you share it.
 
 ### render
 
-`render` writes a PNG for an e-paper display and an SVG for any other.
+`render` writes a PNG for a display with a `panel` and an SVG for any other.
 `--page` picks a page, and `-o` names the file.
 
 Without `--states FILE`, every value is drawn as missing.

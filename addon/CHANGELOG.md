@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0 (unreleased)
+
+- **Color LCDs without a browser:** `panel: rgb` in `displays.yaml` serves
+  full-color images to a device such as an ESP32 with a touch LCD, for use
+  with the `lcd` theme. Readings are live, and `refresh` goes down to `1s`
+  (default `5s`). An unacknowledged alert has a ring, because an image
+  can't flash. See `docs/lcd.md`.
+- **Panel images are encoded only in the format the device asks for,** PNG
+  or QOI. ETags are computed differently, so each panel fetches its image
+  once more after the update.
+
 ## 1.0.1
 
 - **PG UP and PG DN on the alert log were swapped:** PG DN now shows older
