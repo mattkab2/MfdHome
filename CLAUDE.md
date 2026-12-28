@@ -161,7 +161,8 @@ The behavior itself is described in `docs/`.
 ### E-paper
 
 - **Images use the panel's exact colors, without dithering.** resvg draws with the bundled font, and Pillow maps each pixel to the nearest color. Panels without grays render without antialiasing.
-- **The server paces redraws.** The device polls often, and `Runtime.signature` decides whether anything besides measurements has changed. Alerts then arrive within a poll, while the panel redraws rarely.
+- **The server paces redraws.** The device polls often, and `Runtime.signature` and `page_states` decide whether anything besides measurements has changed. Alerts and open doors then arrive within a poll, while the panel redraws rarely.
+- **States redraw, drawings don't.** A battery's fill alone would redraw the panel about 2000 times a day, so `page_states` leaves out what follows a number. Symbols have no limit, so that a door is shown whenever a poll finds it open. Lines wait until the image is a minute old (`LINE_GAP`), because a rate can hover at its threshold.
 - **Pages that the keys lead to are rendered ahead,** so that a key press is answered at once. The current page is also rendered with its lock toggled, from the same readings, so that LOCK changes only its own key.
 - **Touches are matched against the image last served,** using the zones from `render.zones.touch_map`.
 - **Averages come from a short buffer in memory,** not from extra HA sensors. Status uses the averaged value, so that a color matches its number, while alerts always use live readings.

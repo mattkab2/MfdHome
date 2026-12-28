@@ -10,6 +10,10 @@
 - **Panel images are encoded only in the format the device asks for,** PNG
   or QOI. ETags are computed differently, so each panel fetches its image
   once more after the update.
+- **A panel redraws when a state changes:** an open door, a running furnace
+  or a new status on the page shows at the device's next poll, not at the
+  next `refresh`. Readings still wait for `refresh`, and a line's state
+  waits until the image is a minute old. The device needs no change.
 
 ## 1.0.1
 

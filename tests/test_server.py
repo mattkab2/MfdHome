@@ -5,6 +5,7 @@ import io
 import json
 import shutil
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from PIL import Image, ImageChops
 from mfdhome.config import load_config
 from mfdhome.mfd import Phase
 from mfdhome.model import StateSnapshot, snapshot_from_ha_states
+from mfdhome.model.state import EntityState
 from mfdhome.render.panels import PANELS
 from mfdhome.render.raster import rasterize
 from mfdhome.server.app import create_app, refresh_loop
@@ -302,8 +304,9 @@ async def test_locking_a_panel_changes_only_its_key(aiohttp_client: ClientFactor
 
     # New readings and two minutes on: neither shows until the page's own refresh.
     clock.now = T0 + timedelta(minutes=2)
-    items = json.loads((FIXTURES / "electrical_normal.json").read_text())
-    runtime.state = {**snapshot_from_ha_states(items)}
+    load = runtime.state["sensor.load_power"]
+    more = replace(load, state=str(float(load.state) + 900))
+    runtime.state = {**runtime.state, "sensor.load_power": more}
     await client.post("/display/main_floor/key/3")
     locked = await shown()
     changed = ImageChops.difference(unlocked, locked).getbbox()
@@ -521,3 +524,78 @@ async def test_color_lcd_answers_keys_and_touches_without_rendering_ahead(
     assert lcd_panel.board["grid_lost"].phase is Phase.ACTIVE_ACKED
     acked = await client.get("/display/door.png", headers={"If-None-Match": etag})
     assert acked.status == 200
+
+
+class Poll:
+    """A mono panel showing the islanded house, polled for a new image."""
+
+    def __init__(self, client: TestClient[Any, Any], runtime: Runtime, clock: Clock) -> None:
+        self.client, self.runtime, self.clock = client, runtime, clock
+        self.etag = ""
+
+    async def after(self, seconds: float, **changes: str) -> bool:
+        """Whether a poll ``seconds`` after T0 gets a new image; ``changes`` (entity
+        ids with ``__`` for the dot) reach the server just before it."""
+        self.clock.now = T0 + timedelta(seconds=seconds)
+        state = dict(self.runtime.state)
+        for name, value in changes.items():
+            entity_id = name.replace("__", ".")
+            old = state.get(entity_id, EntityState(""))
+            state[entity_id] = replace(old, state=value)
+        self.runtime.update(state, self.clock.now)
+        response = await self.client.get("/display/panel.png", headers={"If-None-Match": self.etag})
+        self.etag = response.headers["ETag"]
+        return response.status == 200
+
+
+@pytest.fixture
+async def poll(aiohttp_client: ClientFactory, tmp_path: Path) -> Poll:
+    config_dir = Path(shutil.copytree(CONFIG, tmp_path / "config"))
+    (config_dir / "displays.yaml").write_text(
+        "displays:\n  panel: {theme: eink_mono, size: [800, 480], panel: mono, average: 0,"
+        " pages: [security, electrical]}\n"
+    )
+    runtime = Runtime(load_config(config_dir))
+    items = json.loads((FIXTURES / "electrical_islanded.json").read_text())
+    runtime.update(snapshot_from_ha_states(items), T0)
+    clock = Clock(T0)
+    client = await aiohttp_client(create_app(runtime, clock=clock))
+    return Poll(client, runtime, clock)
+
+
+async def test_a_door_redraws_a_panel_at_every_poll_that_finds_it_changed(poll: Poll) -> None:
+    assert await poll.after(0, binary_sensor__back_door="off")
+    board = poll.runtime.board
+    for step in range(1, 6):  # no limit, however often it flaps
+        door = "on" if step % 2 else "off"
+        assert await poll.after(30 * step, binary_sensor__back_door=door)
+    assert not await poll.after(180)
+    assert poll.runtime.board == board  # no alert redrew it
+
+
+async def test_a_line_redraws_a_panel_at_most_once_a_minute(poll: Poll) -> None:
+    poll.runtime.select("panel", "electrical")
+    assert await poll.after(0)
+    board = poll.runtime.board
+    assert not await poll.after(30, sensor__battery_power="1500")  # reversed: too soon
+    assert await poll.after(60)
+    assert not await poll.after(120, sensor__battery_power="1600")  # only a reading
+    assert await poll.after(150, sensor__battery_power="-1500")  # long since the image
+    assert not await poll.after(180, sensor__battery_power="1500")
+    assert not await poll.after(209, sensor__battery_power="-1500")  # back as drawn
+    assert not await poll.after(240)
+    assert poll.runtime.board == board
+
+
+async def test_a_page_rendered_ahead_with_an_old_door_is_rendered_anew(poll: Poll) -> None:
+    poll.runtime.select("panel", "electrical")
+    assert await poll.after(0, binary_sensor__back_door="off")
+    images = poll.client.app["hub"].images
+    assert "security" in await images.ready("panel")
+    stale = images._ahead["panel"]["security"].image
+    assert not await poll.after(30, binary_sensor__back_door="on")  # not on this page
+    await poll.client.post("/display/panel/key/4")  # NEXT
+    assert poll.runtime.selected["panel"] == "security"
+    assert await poll.after(31)
+    assert images._image["panel"][1].etag != stale.etag
+    assert images._rendered["panel"].at == poll.clock.now

@@ -3,9 +3,11 @@
 The server paces such a display's redraws: the device may poll as often as
 it likes (every 30 s, say), and keeps getting the same image (a 304 with its
 ETag) until the display's ``refresh`` has passed or something besides
-measurements changes (an alert, an acknowledgement, a key press, the page; see
-``Runtime.signature``). So new alerts appear within a poll while the panel
-still redraws rarely. An image is rendered from values averaged over the
+measurements changes: an alert, an acknowledgement, a key press, the page (see
+``Runtime.signature``), or the state of something on the page, such as a door
+(see ``render.page.page_states``). So these appear within a poll while the panel
+still redraws rarely. Lines may flicker around a threshold, so a change to one
+waits until the image is ``LINE_GAP`` old. An image is rendered from values averaged over the
 display's window, if it has one, and carries an "as of" stamp showing when its content last
 changed as seen at a render, so an unchanged page yields the same image. A
 device that cannot reach the server marks that itself (see docs/e-paper.md and docs/lcd.md).
@@ -34,7 +36,7 @@ import hashlib
 import logging
 import statistics
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from itertools import pairwise
 from typing import Literal
@@ -44,6 +46,7 @@ from PIL import Image as PillowImage
 from mfdhome.mfd.display import Display
 from mfdhome.mfd.keys import Action
 from mfdhome.model.state import StateSnapshot
+from mfdhome.render.page import PageStates
 from mfdhome.render.panels import PANELS
 from mfdhome.render.raster import encode_png, encode_qoi, panel_image
 from mfdhome.render.zones import TouchMap
@@ -58,6 +61,8 @@ FETCH_HISTORY = 5
 #: A device's typical fetch interval may be this many times its ``refresh`` before
 #: the server warns (polling more often is fine: the server paces redraws).
 DRIFT = 2.0
+#: Shortest time from an image to one redrawn only because a line's state changed.
+LINE_GAP = timedelta(seconds=60)
 
 
 @dataclass(frozen=True)
@@ -79,16 +84,34 @@ class Image:
 
 
 @dataclass(frozen=True)
-class _Ahead:
-    """A page rendered ahead at ``at`` for a display whose signature will be
-    ``signature`` once it shows the page: the time its stamp shows, the ``state``
-    it's drawn from, its SVG without the stamp (``content``), with it, the image and
-    its touch zones."""
+class _Basis:
+    """What an image was rendered from: when, the display's signature and the page's
+    states."""
 
     at: datetime
+    signature: tuple[object, ...]
+    states: PageStates
+
+    def outdated(self, now: _Basis, refresh: timedelta | None) -> bool:
+        """Whether the image should be redrawn, were it rendered from ``now``."""
+        age = now.at - self.at
+        return (
+            self.signature != now.signature
+            or self.states.glyphs != now.states.glyphs
+            or (self.states.lines != now.states.lines and age >= LINE_GAP)
+            or (refresh is not None and age >= refresh)
+        )
+
+
+@dataclass(frozen=True)
+class _Ahead:
+    """A page rendered ahead from ``basis``, with the signature its display will have
+    once it shows the page: the time its stamp shows, the ``state`` it's drawn from,
+    its SVG without the stamp (``content``), with it, the image and its touch zones."""
+
+    basis: _Basis
     changed_at: datetime
     state: StateSnapshot
-    signature: tuple[object, ...]
     content: str
     svg: str
     image: Image
@@ -122,7 +145,7 @@ class PanelImages:
         self._format: dict[str, Format] = {}
         self._touch: dict[str, TouchMap] = {}
         self._state: dict[str, StateSnapshot] = {}
-        self._rendered: dict[str, tuple[datetime, tuple[object, ...]]] = {}
+        self._rendered: dict[str, _Basis] = {}
         self._fetches: dict[str, deque[datetime]] = {}
         self._drifting: set[str] = set()
         self._ahead: dict[str, dict[str, _Ahead]] = {}
@@ -141,7 +164,7 @@ class PanelImages:
 
     async def image(self, display_id: str, now: datetime, format: Format) -> Image:
         """The display's current image: the last one while it's fresh (within the
-        display's ``refresh`` and nothing but measurements changed), otherwise
+        display's ``refresh`` and only measurements changed), otherwise
         the page as rendered ahead if that still fits, or rendered anew, and
         rasterized only when its SVG changed. A new image starts rendering the
         pages the display's keys would open next, unless its panel is ``live``.
@@ -150,19 +173,14 @@ class PanelImages:
         self._fetched(display_id, now)
         display = self.runtime.config.displays[display_id]
         assert display.panel is not None
-        signature = self.runtime.signature(display_id)
+        basis = self._basis(display_id, now)
         cached = self._image.get(display_id)
         rendered = self._rendered.get(display_id)
-        stale = (
-            rendered is None
-            or rendered[1] != signature
-            or (display.refresh is not None and now - rendered[0] >= display.refresh)
-        )
-        if cached is not None and not stale:
+        if cached and rendered and not rendered.outdated(basis, display.refresh):
             return cached[1]
-        ahead = await self._rendered_ahead(display_id, signature, now)
+        ahead = await self._rendered_ahead(display_id, basis)
         if ahead is not None:
-            self._rendered[display_id] = (ahead.at, signature)
+            self._rendered[display_id] = ahead.basis
             self._content[display_id] = ahead.content
             self._changed_at[display_id] = ahead.changed_at
             self._state[display_id] = ahead.state
@@ -170,16 +188,24 @@ class PanelImages:
             self._touch[display_id] = ahead.touch
             image = ahead.image
         else:
-            image = await self._render(display_id, signature, now)
+            image = await self._render(display_id, basis)
         if not PANELS[display.panel].live:
             self._render_ahead(display_id, now)
         return image
 
-    async def _render(self, display_id: str, signature: tuple[object, ...], now: datetime) -> Image:
+    def _basis(self, display_id: str, now: datetime, page: str | None = None) -> _Basis:
+        """What the display's image would be rendered from at ``now``, on its current
+        page or on ``page`` once a key opens it."""
+        runtime = self.runtime
+        signature = runtime.signature(display_id, page)
+        return _Basis(now, signature, runtime.states(display_id, now, page))
+
+    async def _render(self, display_id: str, basis: _Basis) -> Image:
         """Render the display's current page, rasterizing only when its SVG changed."""
+        now = basis.at
         display = self.runtime.config.displays[display_id]
         cached = self._image.get(display_id)
-        self._rendered[display_id] = (now, signature)
+        self._rendered[display_id] = basis
         self._state[display_id] = self.runtime.view(display_id, now)
         self.observe(display_id, now)
         stamp = stamp_text(self._changed_at[display_id], display.average)
@@ -191,21 +217,16 @@ class PanelImages:
         self._image[display_id] = (svg, image)
         return image
 
-    async def _rendered_ahead(
-        self, display_id: str, signature: tuple[object, ...], now: datetime
-    ) -> _Ahead | None:
-        """The display's current page as rendered ahead, if it still fits: rendered
-        for this signature, within the display's ``refresh``. Waits for it if it's
-        still being rendered."""
+    async def _rendered_ahead(self, display_id: str, basis: _Basis) -> _Ahead | None:
+        """The display's current page as rendered ahead, unless it's outdated by
+        ``basis``. Waits for it if it's still being rendered."""
         page = self.runtime.selected[display_id]
         job = self._jobs.get(display_id, {}).get(page)
         if job is not None and not job.done():
             await asyncio.wait({job})
         ahead = self._ahead.get(display_id, {}).get(page)
         refresh = self.runtime.config.displays[display_id].refresh
-        if ahead is None or ahead.signature != signature or refresh is None:
-            return None
-        return ahead if now - ahead.at < refresh else None
+        return None if ahead is None or ahead.basis.outdated(basis, refresh) else ahead
 
     def _render_ahead(self, display_id: str, now: datetime) -> None:
         """Start rendering the pages the display's keys would open, and the current
@@ -227,8 +248,9 @@ class PanelImages:
     async def _render_lock_ahead(self, display_id: str) -> None:
         """Render the current page with its lock toggled and all else as shown."""
         runtime, page = self.runtime, self.runtime.selected[display_id]
-        at, shown = self._rendered[display_id]
-        if runtime.signature(display_id) != shown:
+        shown = self._rendered[display_id]
+        at = shown.at
+        if runtime.signature(display_id) != shown.signature:
             return  # changed since: the next fetch renders anew
         locked = not runtime.locked[display_id]
         changed_at, state = self._changed_at[display_id], self._state[display_id]
@@ -236,6 +258,7 @@ class PanelImages:
         display = runtime.config.displays[display_id]
         try:
             signature = runtime.signature(display_id, locked=locked)
+            basis = replace(shown, signature=signature)
             stamp = stamp_text(changed_at, display.average)
             content = runtime.render(display_id, now=at, locked=locked, state=state)
             svg = runtime.render(display_id, stamp, now=at, locked=locked, state=state)
@@ -243,14 +266,12 @@ class PanelImages:
         except Exception:
             logger.exception("could not render the lock ahead for display %s", display_id)
             return
-        self._ahead[display_id][page] = _Ahead(
-            at, changed_at, state, signature, content, svg, image, touch
-        )
+        self._ahead[display_id][page] = _Ahead(basis, changed_at, state, content, svg, image, touch)
 
     async def _render_page_ahead(self, display_id: str, page: str, now: datetime) -> None:
         display = self.runtime.config.displays[display_id]
         try:
-            signature = self.runtime.signature(display_id, page)
+            basis = self._basis(display_id, now, page)
             state = self.runtime.view(display_id, now)
             content = self.runtime.render(display_id, now=now, page=page)
             stamp = stamp_text(now, display.average)
@@ -260,9 +281,7 @@ class PanelImages:
         except Exception:
             logger.exception("could not render page %s ahead for display %s", page, display_id)
             return
-        self._ahead[display_id][page] = _Ahead(
-            now, now, state, signature, content, svg, image, touch
-        )
+        self._ahead[display_id][page] = _Ahead(basis, now, state, content, svg, image, touch)
 
     async def _rasterize(self, svg: str, display: Display) -> Image:
         """``svg`` as the display's panel image, rasterized and encoded in the format

@@ -41,7 +41,7 @@ from mfdhome.model.state import StateSnapshot
 from mfdhome.render.alerts import SEVERITY_STATUS, AlertView
 from mfdhome.render.controls import Controls
 from mfdhome.render.log import log_rows, page_count
-from mfdhome.render.page import render_page
+from mfdhome.render.page import PageStates, page_states, render_page
 from mfdhome.render.zones import TouchMap, touch_map
 from mfdhome.server.history import HistoryStore
 from mfdhome.server.store import BoardStore
@@ -389,6 +389,11 @@ class Runtime:
         keys, stamped = controls is not None, as_of is not None
         return touch_map(page_def, state, view, target, keys, stamped, self.config.defs.style)
 
+    def states(self, display_id: str, now: datetime, page: str | None = None) -> PageStates:
+        """The states on what :meth:`render` draws with the same arguments."""
+        page_id, state, _theme, _target, view, _keys = self._inputs(display_id, now, page)
+        return page_states(self.config.pages[page_id], state, view)
+
     def _inputs(
         self, display_id: str, now: datetime | None, page: str | None
     ) -> tuple[str, StateSnapshot, Theme, Target, AlertView, Controls | None]:
@@ -419,7 +424,7 @@ class Runtime:
     def signature(
         self, display_id: str, page: str | None = None, locked: bool | None = None
     ) -> tuple[object, ...]:
-        """What a display's image depends on besides measurements: the config, the
+        """What a display's image depends on besides Home Assistant's states: the config, the
         page, its lock and log page, the alert board and the history (alerts,
         acknowledgements, connection events). Panel images are redrawn as soon as
         it changes.
