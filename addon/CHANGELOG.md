@@ -14,6 +14,10 @@
   or a new status on the page shows at the device's next poll, not at the
   next `refresh`. Readings still wait for `refresh`, and a line's state
   waits until the image is a minute old. The device needs no change.
+- **The touch route presses soft keys:** a device with a touch screen can send
+  every touch to `/display/<id>/touch/<x>/<y>`, without knowing where the
+  keys are. Firmware that handles touches on the keys itself, as the E1003
+  example does, works as before.
 
 ## 1.0.1
 

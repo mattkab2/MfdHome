@@ -20,7 +20,7 @@ Poll at least as often as the display's `refresh`.
 A changed reading can be as old as the `refresh` and one poll together, while an alert, a key press or a new state such as an open door is in the answer to the next poll.
 
 The server renders a page when the device asks for it, and doesn't render the pages behind the keys in advance as it does for e-paper.
-The device should therefore mark a pressed key itself, and then fetch the page.
+The device should therefore show at once that it felt a touch, such as with a mark where the finger is, and then fetch the page.
 
 ## Load on the server
 
@@ -45,6 +45,7 @@ The banner is part of every image and can't be turned off.
 ## Touch
 
 Send a touch on the image to the touch route, in pixels from the top left corner of the image.
+A touch on a soft key presses it, and one on an alert tile or the banner acknowledges it, so the device doesn't need to know where they are.
 If the image doesn't start at the corner of the screen, subtract its position first.
 
 The keys and the banner are 40 units tall by default, which is 32 pixels on an 800 x 480 display.
