@@ -8,7 +8,7 @@ from PIL import Image
 
 from mfdhome.render.panels import GRAY4, MONO, PANELS, SPECTRA6, PanelProfile, hex_rgb
 from mfdhome.render.raster import encode_png, quantize
-from mfdhome.themes.builtin import EINK_COLOR, EINK_MONO, LCD
+from mfdhome.themes.builtin import EINK_COLOR, EINK_MONO, LCD, THEMES
 from tests.support import image_colors
 
 #: The panels with a palette of their own (e-paper).
@@ -72,6 +72,7 @@ def test_theme_support() -> None:
     assert LCD.palette() & MONO.unsupported(LCD) == MONO.unsupported(LCD)
     assert MONO.unsupported(LCD)
     assert SPECTRA6.unsupported(EINK_COLOR) == frozenset()
+    assert all(PANELS["rgb"].unsupported(theme) == frozenset() for theme in THEMES.values())
     assert MONO.unsupported(EINK_COLOR) == {"#ff0000", "#ffff00", "#0000ff", "#00ff00"}
 
 

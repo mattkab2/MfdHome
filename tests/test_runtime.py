@@ -17,6 +17,7 @@ from mfdhome.model import StateSnapshot, snapshot_from_ha_states
 from mfdhome.server.runtime import Runtime
 from mfdhome.server.store import BoardStore, board_from_json, board_to_json
 from mfdhome.themes import LCD, MIRROR
+from mfdhome.themes.theme import Attention, AttentionKind
 from tests.support import CONFIG, FIXTURES
 
 T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
@@ -91,6 +92,17 @@ class TestDisplays:
             "displays.a.attention: attention is for browser displays (lcd, mirror)"
         ]
 
+    def test_a_panel_shows_attention_as_a_ring(self, tmp_path: Path) -> None:
+        config_dir = Path(shutil.copytree(CONFIG, tmp_path / "config"))
+        path = config_dir / "displays.yaml"
+        line = "displays:\n  a: {{theme: lcd, size: [800, 480], home: status, panel: rgb{}}}\n"
+        path.write_text(line.format(""))
+        ring = Attention(AttentionKind.RING)
+        assert load_config(config_dir).theme("a") == replace(LCD, attention=ring)
+        path.write_text(line.format(", attention: flash"))
+        with pytest.raises(ConfigError, match="attention is for browser displays"):
+            load_config(config_dir)
+
     def test_panel(self, tmp_path: Path) -> None:
         path = tmp_path / "displays.yaml"
         path.write_text(
@@ -130,6 +142,19 @@ class TestTiming:
         assert (displays["b"].refresh, displays["b"].average) == (2 * minutes, 2 * minutes)
         assert displays["c"].average == minutes
         assert displays["d"].refresh == 5 * minutes and displays["d"].average is None  # live
+
+    def test_a_color_lcd_is_live_unless_asked(self, tmp_path: Path) -> None:
+        panel = "{theme: lcd, size: [800, 480], home: status, panel: rgb"
+        displays = self.load(
+            tmp_path,
+            f"a: {panel}}}",
+            f"b: {panel}, refresh: 1s}}",
+            f"c: {panel}, average: 30s}}",
+        )
+        second = timedelta(seconds=1)
+        assert (displays["a"].refresh, displays["a"].average) == (5 * second, None)
+        assert (displays["b"].refresh, displays["b"].average) == (second, None)
+        assert (displays["c"].refresh, displays["c"].average) == (5 * second, 30 * second)
 
     def test_browser_displays_are_live_unless_asked(self, tmp_path: Path) -> None:
         displays = self.load(

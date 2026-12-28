@@ -1,6 +1,7 @@
-"""Rasterization to e-paper PNGs: palette compliance, fonts, margins, snapshots."""
+"""Rasterization to panel images: palette compliance, fonts, margins, snapshots."""
 
 import io
+from dataclasses import replace
 
 import pytest
 from PIL import Image
@@ -20,6 +21,7 @@ from mfdhome.render.raster import (
     rgb_image,
 )
 from mfdhome.themes import EINK_COLOR, EINK_MONO, LCD, Target, Theme
+from mfdhome.themes.theme import Attention, AttentionKind
 from tests.support import board_from, config_page, fixture_state, image_colors, view
 
 #: A common 7.5" panel.
@@ -51,6 +53,19 @@ def test_color_png_snapshot(png_snapshot: SnapshotAssertion) -> None:
     png = rasterize(_electrical(theme=EINK_COLOR), SPECTRA6, EINK_COLOR.background)
     assert png == png_snapshot
     assert image_colors(_image(png)) <= set(SPECTRA6.colors)
+
+
+def test_full_color_png_snapshot(png_snapshot: SnapshotAssertion) -> None:
+    ring = replace(LCD, attention=Attention(AttentionKind.RING))  # as on any panel
+    svg = _electrical(theme=ring)
+    png = rasterize(svg, PANELS["rgb"], LCD.background)
+    assert png == png_snapshot
+    image = _image(png)
+    assert image.mode == "RGB" and image.size == (800, 480)
+    colors = image_colors(image)
+    assert {LCD.background, LCD.colors[Status.WARNING]} <= colors
+    assert colors - LCD.palette()  # smoothed edges
+    assert "animation" not in svg
 
 
 @pytest.mark.parametrize("panel", PALETTES, ids=lambda p: p.name)
