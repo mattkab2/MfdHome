@@ -19,8 +19,12 @@ elements:
     at: [260, 260]
     bind: {power: sensor.grid_power}
 
-  - {id: to_bus, type: line, from: meter.out, to: bus, bind: {rate: sensor.grid_power},
-     flow: {threshold: 10}}
+  - id: to_bus
+    type: line
+    from: meter.out
+    to: bus
+    bind: {rate: sensor.grid_power}
+    flow: {threshold: 10}
 
   - {id: bus, type: node, at: [520, 260]}
 

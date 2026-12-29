@@ -1,0 +1,168 @@
+"""The config builder: drawing a page's text, its errors, and saving it."""
+
+import shutil
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestClient
+
+import mfdhome.cli as cli
+from mfdhome.config.edit import add, element_types, move, template
+from mfdhome.config.load import load_page, load_shared
+from mfdhome.server.editor import create_editor
+from mfdhome.sources.fixture import load_fixture
+from tests.support import CONFIG, FIXTURES
+
+T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+type ClientFactory = Callable[[web.Application], Awaitable[TestClient[Any, Any]]]
+
+
+@pytest.fixture
+async def client(tmp_path: Path, aiohttp_client: ClientFactory) -> TestClient[Any, Any]:
+    shutil.copytree(CONFIG, tmp_path / "config")
+    states = load_fixture(FIXTURES / "electrical_normal.json")
+    return await aiohttp_client(create_editor(tmp_path / "config", states, T0))
+
+
+async def test_every_page_draws(client: TestClient[Any, Any]) -> None:
+    assert "mfdhome edit" in await (await client.get("/")).text()
+    pages = await (await client.get("/pages")).json()
+    assert set(pages) == {path.stem for path in (CONFIG / "pages").glob("*.yaml")}
+    for page, text in pages.items():
+        answer = await (await client.post("/render", json={"page": page, "text": text})).json()
+        assert answer["issues"] == []
+        assert f'data-page="{page}"' in answer["svg"]
+
+
+async def test_errors_have_their_line(client: TestClient[Any, Any]) -> None:
+    text = "title: P\nelements:\n  - {id: b, type: battery, at: [100, 100]}\n"
+    answer = await (await client.post("/render", json={"page": "p", "text": text})).json()
+    [issue] = answer["issues"]
+    assert issue["line"] == 3 and "'level' is not bound" in issue["text"]
+    answer = await (await client.post("/render", json={"page": "p", "text": "title: ["})).json()
+    assert answer["issues"] and "svg" not in answer
+
+
+async def test_shared_files_are_read_again(client: TestClient[Any, Any], tmp_path: Path) -> None:
+    (tmp_path / "config" / "defs.yaml").write_text("nope: 1\n")
+    message = {"page": "p", "text": "title: P\n"}
+    [issue] = (await (await client.post("/render", json=message)).json())["issues"]
+    assert issue["line"] is None and "defs.yaml:1" in issue["text"]  # not a line of the page
+
+
+async def test_save(client: TestClient[Any, Any], tmp_path: Path) -> None:
+    path = tmp_path / "config" / "pages" / "new.yaml"
+    first, second = "title: A  # kept as typed\n", "title: B\n"
+
+    async def save(text: str, base: str | None, page: str = "new") -> int:
+        message = {"page": page, "text": text, "base": base}
+        return (await client.post("/save", json=message)).status
+
+    assert await save("title: [\n", None) == 409  # errors
+    assert not path.exists()
+    assert await save(first, None) == 204
+    assert path.read_text() == first
+    assert await save(second, None) == 409  # exists now
+    assert await save(second, first) == 204
+    assert await save(first, first) == 409  # changed on disk since
+    assert path.read_text() == second
+    assert await save(first, None, "../defs") == 400
+
+
+async def test_only_json_is_accepted(client: TestClient[Any, Any]) -> None:
+    """A form or script on another site can't write pages."""
+    message = '{"page": "p", "text": "title: P", "base": null}'
+    response = await client.post("/save", data=message, headers={"Content-Type": "text/plain"})
+    assert response.status == 415
+
+
+def test_edit_without_home_assistant(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    ran: list[dict[str, Any]] = []
+    monkeypatch.chdir(tmp_path)  # no .env
+    for name in ("HA_URL", "HA_TOKEN", "SUPERVISOR_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(cli.web, "run_app", lambda _app, **options: ran.append(options))
+    assert cli.main(["edit", str(CONFIG)]) == 0
+    assert ran[0]["host"] == "127.0.0.1"
+
+
+PAGE = """\
+title: P
+elements:
+  # a comment
+  - id: bus
+    type: node
+    at: [100, 100]       # beside it
+  - {id: feed, type: line, from: [40, 100], to: bus, via: [[60, 50.5]]}
+"""
+
+
+async def test_a_drawing_names_what_can_be_dragged(client: TestClient[Any, Any]) -> None:
+    answer = await (await client.post("/render", json={"page": "p", "text": PAGE})).json()
+    bus, feed = answer["elements"]
+    assert bus == {"id": "bus", "line": 4, "route": None}
+    assert feed["line"] == 7 and feed["route"] == [[40, 100], [60, 50.5], [100, 100]]
+    assert {(h["element"], *h["path"][2:]): h["at"] for h in answer["handles"]} == {
+        ("bus", "at"): [100, 100],
+        ("feed", "from"): [40, 100],
+        ("feed", "via", 0): [60, 50.5],
+    }
+
+
+async def test_move(client: TestClient[Any, Any]) -> None:
+    async def moved(path: list[str | int], to: list[float]) -> str:
+        message = {"page": "p", "text": PAGE, "path": path, "to": to}
+        text: str = (await (await client.post("/move", json=message)).json())["text"]
+        return text
+
+    assert await moved(["elements", 0, "at"], [90, 110]) == PAGE.replace(
+        "[100, 100]       #", "[90, 110]        #"
+    )
+    assert await moved(["elements", 1, "via", 0], [60, 40]) == PAGE.replace("50.5", "40")
+
+
+def test_move_keeps_the_indentation_of_lists() -> None:
+    flush = "title: P\nelements:\n- id: bus\n  type: node\n  at: [1, 2]\n"
+    assert move(flush, ["elements", 0, "at"], (3, 4)) == flush.replace("[1, 2]", "[3, 4]")
+
+
+def test_every_type_can_be_added() -> None:
+    """Each loads as it is added."""
+    defs, alerts = load_shared(CONFIG)
+    types = element_types(defs)
+    assert {"battery", "group", "tile", "wall", *defs.glyphs} <= set(types)
+    for kind in types:
+        text = add("title: P\nelements: []\n", kind, template(kind, defs, alerts))
+        page = load_page("p.yaml", defs, alerts, text)
+        assert [e.id for e in page.elements] == [f"{kind}_1"]
+
+
+async def test_add(client: TestClient[Any, Any]) -> None:
+    """At the end of the page, one key per line, with an unused id."""
+    text = PAGE + "  - {id: battery_1, type: node, at: [1, 2]}\n"
+    message = {"page": "p", "text": text, "type": "battery"}
+    added = (await (await client.post("/add", json=message)).json())["text"]
+    assert added == text + (
+        "  - id: battery_2\n    type: battery\n    at: [500, 300]\n    bind: {level: sensor.todo}\n"
+    )
+
+
+async def test_connect(client: TestClient[Any, Any]) -> None:
+    text = PAGE + "  - {id: main, type: breaker, at: [300, 100], bind: {state: switch.a}}\n"
+    answer = await (await client.post("/render", json={"page": "p", "text": text})).json()
+    ports = answer["ports"]
+    assert ports["bus"] == [100, 100] and ports["main.in"] == [280, 100]
+    assert "main.left" not in ports and "main.top" in ports  # 'in' is the left edge
+    message = {"page": "p", "text": text, "ends": ["bus", "main.in"]}
+    joined = (await (await client.post("/add", json=message)).json())["text"]
+    assert joined == text + "  - id: line_1\n    type: line\n    from: bus\n    to: main.in\n"
+
+
+async def test_words(client: TestClient[Any, Any]) -> None:
+    words = set((await (await client.get("/words")).json())["words"])
+    assert {"sensor.grid_power", "readouts", "cased", "level", "treads", "bottom-left"} <= words
+    assert "cabinet" not in words  # worked out by the symbol, not a param

@@ -98,12 +98,12 @@ def _plain(node: Any) -> Any:
     return node
 
 
-def _read(path: Path) -> Any:
-    """Parse YAML 1.2 with line info. Syntax errors become a ``ConfigError``."""
+def _read(path: Path, text: str | None = None) -> Any:
+    """Parse YAML 1.2 with line info, from ``text`` if given instead of the file.
+    Syntax errors become a ``ConfigError``."""
     yaml = YAML(typ="rt")
     try:
-        with path.open(encoding="utf-8") as fh:
-            return yaml.load(fh)
+        return yaml.load(path.read_text(encoding="utf-8") if text is None else text)
     except MarkedYAMLError as exc:
         mark = exc.problem_mark or exc.context_mark
         line = None if mark is None else mark.line + 1
@@ -137,10 +137,16 @@ def load_alerts(path: str | Path, defs: Defs | None = None) -> Alerts:
     return alerts
 
 
-def load_page(path: str | Path, defs: Defs | None = None, alerts: Alerts | None = None) -> Page:
-    """Load and validate one page file against shared ``defs`` and ``alerts``."""
+def load_page(
+    path: str | Path,
+    defs: Defs | None = None,
+    alerts: Alerts | None = None,
+    text: str | None = None,
+) -> Page:
+    """Load and validate one page file against shared ``defs`` and ``alerts``, or
+    ``text`` as if the file held it."""
     path = Path(path)
-    tree = _read(path)
+    tree = _read(path, text)
     issues = Issues(path, tree)
     if not PAGE_ID.fullmatch(path.stem):
         issues.add(
@@ -157,6 +163,13 @@ def load_page(path: str | Path, defs: Defs | None = None, alerts: Alerts | None 
     return page
 
 
+def load_shared(directory: Path) -> tuple[Defs, Alerts]:
+    """Load a config directory's ``defs.yaml`` and ``alerts.yaml`` (both optional)."""
+    defs_path, alerts_path = directory / DEFS_FILE, directory / ALERTS_FILE
+    defs = load_defs(defs_path) if defs_path.exists() else Defs()
+    return defs, load_alerts(alerts_path, defs) if alerts_path.exists() else Alerts()
+
+
 def load_config(directory: str | Path) -> Config:
     """Load ``defs.yaml``, ``alerts.yaml`` and ``displays.yaml`` (all optional) and
     ``pages/*.yaml``.
@@ -166,10 +179,7 @@ def load_config(directory: str | Path) -> Config:
     directory = Path(directory)
     if not directory.is_dir():
         raise ConfigError([Issue(directory, None, "", "no such config directory")])
-    defs_path = directory / DEFS_FILE
-    defs = load_defs(defs_path) if defs_path.exists() else Defs()
-    alerts_path = directory / ALERTS_FILE
-    alerts = load_alerts(alerts_path, defs) if alerts_path.exists() else Alerts()
+    defs, alerts = load_shared(directory)
     pages: dict[str, Page] = {}
     problems: list[Issue] = []
     for path in sorted((directory / PAGES_DIR).glob("*.yaml")):

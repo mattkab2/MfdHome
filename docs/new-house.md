@@ -80,6 +80,8 @@ Without `--states`, the same command shows live values from Home Assistant.
 
 ## 5. Add to it
 
+`mfdhome edit config` opens a [config builder](running.md#edit), which draws a page while you edit its YAML.
+
 [The configuration reference](config/README.md) covers every option, and starts with how the parts fit together.
 The complete example house in [`examples/config/`](../examples/config/) has electrical, water, HVAC, security and network pages to copy from.
 

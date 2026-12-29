@@ -34,6 +34,7 @@ The token is only sent to Home Assistant, and is never logged or passed to a dis
 | Command | What it does |
 |---|---|
 | [`check CONFIG`](#check) | Reports every problem in a config, with its file and line |
+| [`edit CONFIG`](#edit) | Edits the pages in a browser, beside a drawing of them |
 | [`render CONFIG DISPLAY`](#render) | Draws one display to an image file |
 | [`serve CONFIG`](#serving-displays) | Runs the live display server |
 | [`dump-states`](#dump-states) | Saves Home Assistant's current states to a file |
@@ -57,9 +58,46 @@ It also prints warnings, such as a flow arrow hidden under a group's frame, whic
 | `--states FILE` | The same, against a saved states file |
 | `--placeholders` | The entities listed as [placeholders](config/defs.md#placeholders), and where each is used |
 
+### edit
+
+`edit` opens a config builder at `http://localhost:8098/`, with a page's YAML on the left and a drawing of it on the right.
+The drawing follows the text as you type.
+When the page has errors, they are listed below, and the last good drawing stays up, dimmed. Click an error to go to its line.
+
+Drag an element in the drawing to move it, and click it to find its YAML.
+Dots mark the points that can be dragged on their own: nodes, the bends and free ends of lines, and the corners of rooms and walls.
+Items in a group move with it, because its grid places them.
+A drag snaps to multiples of 10, or to whole units while Shift is held, and Ctrl+Z in the text undoes it.
+A direction you barely move in keeps its value, so that aligned elements stay aligned.
+The shaded strip at the bottom is reserved for the banner and the soft keys.
+
+**Add...** puts a new element of the chosen type in the middle of the page and at the end of the YAML.
+Its main channels are bound to `sensor.todo`, to be replaced by an entity of yours.
+An enclosure has to be written in the text, because it needs the elements it contains.
+To draw a line, press **Connect** and click the two ports or nodes it joins.
+To give a line bends, write its `via` in the text, and then drag them.
+
+Tab completes the word before the cursor, and pressing it again tries the next match shown below the text.
+A match can also contain the word, so `grid` finds `sensor.house_grid_power`.
+The builder suggests entities, the page's elements and ports, types, channels, keys and your own definitions.
+It doesn't check that a word fits where you type it, but an error appears if it doesn't.
+
+A drag or an added element writes the page's YAML again.
+Comments and the order of keys stay, but an element in `{...}` that spans several lines is joined into one, so write a long element with one key per line.
+
+The builder reads Home Assistant's states once, when it starts, so that pages show real values.
+`--states FILE` uses a saved states file instead, and without either, every value is drawn as missing.
+
+**Save** writes the page's file in `CONFIG/pages/`.
+It refuses a page with errors, and one whose file has changed since the builder read it. Reload the browser page to read the files again.
+A new page appears on a display once you add it to `pages` in [`displays.yaml`](config/displays.md).
+
+The builder only edits pages. It reads `defs.yaml` and `alerts.yaml` again for each drawing, so you can edit those beside it.
+It only accepts connections from the same computer. `--port` changes its port.
+
 ### dump-states
 
-`mfdhome dump-states -o house.json --scrub` saves the states that `check`, `render` and `serve` can later use in place of Home Assistant.
+`mfdhome dump-states -o house.json --scrub` saves the states that `check`, `edit`, `render` and `serve` can later use in place of Home Assistant.
 
 `--scrub` drops people, locations and cameras, and keeps only the attributes that pages read, such as units and setpoints.
 Entity ids and states are kept, so look through the file before you share it.
