@@ -22,9 +22,9 @@ The YAML text is the only copy of the page, and the drawing comes from the same 
 
 1. **Preview and save (done):** open or start a page, see the drawing and the errors while typing, and save.
 2. **Drag (done):** move symbols, groups, text, nodes, line bends and room corners, on a 10-unit grid that Shift turns off. Clicking an element finds its YAML. The bottom 40 units are marked as reserved.
-3. **Add:** insert an element from a list of types, with its required channels filled in, and draw a line by clicking two ports. Tab completes the word at the cursor from the entities read at launch, the page's element ids and ports, the symbol types and channels, and the config's keys and fixed values.
+3. **Add (done):** insert an element from a list of types, with its required channels filled in, and draw a line by clicking two ports. Tab completes the word at the cursor from the entities read at launch, the page's element ids and ports, the symbol types and channels, and the config's keys and fixed values.
 
-A drag changes the page through the YAML parser and writes the whole text again.
+A drag or an added element changes the page through the YAML parser and writes the whole text again.
 This keeps comments, but it joins an element in `{...}` that spans several lines into one line, so a long element should have one key per line instead.
 
 It has no forms for bindings, status or flow, because they would repeat the schema.

@@ -2,7 +2,7 @@
 <html><head><meta charset="utf-8">
 <title>mfdhome edit</title>
 <style>
-body { margin: 0; height: 100vh; display: grid; grid-template: auto 1fr auto / 2fr 3fr;
+body { margin: 0; height: 100vh; display: grid; grid-template: auto 1fr auto auto / 2fr 3fr;
   background: #1d2021; color: #ebdbb2; font: 14px monospace; }
 header { grid-column: 1 / 3; display: flex; gap: 8px; align-items: center; padding: 8px; }
 select, button { font: inherit; padding: 4px 10px; background: #3c3836; color: inherit;
@@ -18,14 +18,20 @@ textarea { font: 13px/18px monospace; padding: 8px; background: #282828; color: 
 #overlay polyline { fill: none; stroke: transparent; stroke-width: 8; }
 #overlay circle { fill: #ebdbb2; fill-opacity: 0.35; }
 #overlay .reserved { fill: #ebdbb2; fill-opacity: 0.06; pointer-events: none; }
+#overlay .port { fill: #83a598; fill-opacity: 0.8; }
+#connect.on { background: #83a598; color: #1d2021; }
+#matches { grid-column: 1 / 3; padding: 4px 8px; min-height: 18px; color: #a89984; }
+#matches span { margin-right: 2ch; display: inline-block; cursor: pointer; }
+#matches .on { color: #fabd2f; }
 #issues { grid-column: 1 / 3; margin: 0; padding: 0 8px; max-height: 25vh; overflow: auto;
   color: #fb4934; white-space: pre-wrap; list-style: none; }
 #issues li { padding: 4px 0; cursor: pointer; }
 </style></head>
 <body>
 <header><select id="page"></select><button id="new">New page</button>
-<button id="save">Save</button><span id="message"></span></header>
-<textarea id="text" spellcheck="false"></textarea><div id="drawing"></div><ul id="issues"></ul>
+<button id="save">Save</button>
+<select id="add"><option value="">Add...</option></select><button id="connect">Connect</button><span id="message"></span></header>
+<textarea id="text" spellcheck="false"></textarea><div id="drawing"></div><div id="matches"></div><ul id="issues"></ul>
 <script>
 "use strict";
 
@@ -39,6 +45,10 @@ let pages = {}; // each page's text as last read or saved; null for one not save
 let page = null;
 let latest = 0; // the last drawing asked for: answers to earlier ones are dropped
 let timer = null;
+let shown = null; // the last drawing, with what is on it
+let connecting = null; // while connecting ports: [], or [the first port]
+let vocabulary = [];
+let cycle = null; // the completion Tab last put in, and the others
 let drawn = null; // the text the drawing shows: only that can be dragged
 
 const changed = () => page !== null && text.value !== pages[page];
@@ -75,6 +85,17 @@ function rewrite(value) {
   goTo(value.slice(0, start).split("\n").length);
 }
 
+// Have the server change the page's YAML, then draw the result.
+async function change(path, message) {
+  const sent = text.value;
+  if (sent !== drawn) return void ($("message").textContent = "fix the page's errors first");
+  const response = await post(path, { page, text: sent, ...message }).catch(() => null);
+  if (response?.ok && text.value === sent) rewrite((await response.json()).text);
+  mark();
+  clearTimeout(timer);
+  draw();
+}
+
 // Follow a press on something drawn: a click finds its YAML, and a drag moves its
 // coordinate (handle, if it has one), showing groups moved meanwhile.
 function press(event, element, handle, groups) {
@@ -100,19 +121,16 @@ function press(event, element, handle, groups) {
   shape.onpointerup = async () => {
     shape.onpointermove = shape.onpointerup = null;
     if (!to) return goTo(element.line);
-    const sent = text.value;
-    const response = await post("/move", { page, text: sent, path: handle.path, to }).catch(() => null);
-    if (response?.ok && text.value === sent) rewrite((await response.json()).text);
-    mark();
-    clearTimeout(timer);
-    draw();
+    change("/move", { path: handle.path, to });
   };
 }
 
 // Invisible shapes over the drawing to click and drag: the smallest on top, and lines
 // between what stays put (rooms, enclosures) and what moves.
-function overlay({ elements, handles }) {
+function overlay() {
+  const { elements, handles, ports } = shown;
   const svg = $("drawing").querySelector("svg");
+  svg.querySelector("#overlay")?.remove();
   const { width, height } = svg.viewBox.baseVal;
   const make = (name, attributes) => {
     const shape = document.createElementNS(svg.namespaceURI, name);
@@ -121,6 +139,17 @@ function overlay({ elements, handles }) {
   };
   const layer = make("g", { id: "overlay" });
   layer.append(make("rect", { class: "reserved", y: height - RESERVED, width, height: RESERVED }));
+  svg.append(layer);
+  if (connecting) {
+    for (const [end, [cx, cy]] of Object.entries(ports)) {
+      const dot = make("circle", { cx, cy, r: 5, class: "port" });
+      dot.append(make("title", {}));
+      dot.firstChild.textContent = end;
+      dot.onclick = () => connect(end);
+      layer.append(dot);
+    }
+    return;
+  }
   const groups = new Map([...svg.children].map((group) => [group.id, group]));
   const [still, lines, movable, dots] = [[], [], [], []];
   const free = new Set(handles); // those with no box to drag them by
@@ -147,8 +176,60 @@ function overlay({ elements, handles }) {
   }
   const bySize = (boxes) => boxes.sort((a, b) => b.area - a.area).map((box) => box.shape);
   layer.append(...bySize(still), ...lines, ...bySize(movable), ...dots);
-  svg.append(layer);
 }
+
+function setConnecting(ends) {
+  connecting = ends;
+  $("connect").classList.toggle("on", ends !== null);
+  if (ends) $("message").textContent = ends[0] ? `from ${ends[0]} to...` : "click the two ports to join";
+  else mark();
+  if (shown) overlay();
+}
+
+function connect(end) {
+  if (!connecting.length) return setConnecting([end]);
+  const ends = [connecting[0], end];
+  setConnecting(null);
+  if (ends[0] !== end) change("/add", { ends });
+}
+
+// What the word before the cursor could be: first what starts with it, then what
+// has it anywhere, such as an entity by the end of its name.
+function matches() {
+  const caret = text.selectionStart;
+  const word = text.value.slice(0, caret).match(/[\w.&-]+$/)?.[0].toLowerCase() ?? "";
+  if (word.length < 2 || caret !== text.selectionEnd) return null;
+  const ids = shown ? [...shown.elements.map((e) => e.id), ...Object.keys(shown.ports)] : [];
+  const found = [...new Set([...ids, ...vocabulary])].filter((w) => w.toLowerCase().includes(word));
+  const starts = (w) => w.toLowerCase().startsWith(word);
+  const options = [...found.filter(starts), ...found.filter((w) => !starts(w))].slice(0, 12);
+  return options.length ? { start: caret - word.length, end: caret, options, index: -1 } : null;
+}
+
+function suggest(found) {
+  cycle = found;
+  $("matches").replaceChildren(...(found?.options ?? []).map((option, i) => {
+    const item = document.createElement("span");
+    item.textContent = option;
+    item.className = i === found.index ? "on" : "";
+    item.onmousedown = (event) => { event.preventDefault(); complete(found, i); };
+    return item;
+  }));
+}
+
+function complete(found, index) {
+  text.setSelectionRange(found.start, found.end);
+  document.execCommand("insertText", false, found.options[index]);
+  suggest({ ...found, index, end: text.selectionStart });
+}
+
+text.onkeydown = (event) => {
+  if (event.key !== "Tab" || event.shiftKey) return;
+  event.preventDefault();
+  const found = cycle && cycle.end === text.selectionStart ? cycle : matches();
+  if (found) complete(found, (found.index + 1) % found.options.length);
+  else document.execCommand("insertText", false, "  ");
+};
 
 async function draw() {
   const asked = ++latest;
@@ -164,7 +245,8 @@ async function draw() {
   if (answer.svg) {
     $("drawing").innerHTML = answer.svg;
     drawn = sent;
-    overlay(answer);
+    shown = answer;
+    overlay();
   }
   $("drawing").classList.toggle("old", !answer.svg);
   $("issues").replaceChildren(...answer.issues.map((issue) => {
@@ -177,7 +259,9 @@ async function draw() {
 
 function open(id) {
   page = id;
-  drawn = null;
+  drawn = shown = null;
+  setConnecting(null);
+  suggest(null);
   $("page").replaceChildren(...Object.keys(pages).map((p) => new Option(p, p, false, p === id)));
   text.value = pages[id] ?? NEW_PAGE;
   text.scrollTop = 0;
@@ -218,9 +302,22 @@ $("save").onclick = async () => {
 
 text.oninput = () => {
   mark();
+  suggest(matches());
   clearTimeout(timer);
   timer = setTimeout(draw, 200);
 };
+
+$("add").onchange = (event) => {
+  change("/add", { type: event.target.value });
+  event.target.value = "";
+};
+
+$("connect").onclick = () => setConnecting(connecting ? null : []);
+
+fetch("/words").then((response) => response.json()).then(({ types, words }) => {
+  vocabulary = words;
+  $("add").append(...types.map((type) => new Option(type)));
+});
 
 window.onbeforeunload = (event) => { if (changed()) event.preventDefault(); };
 

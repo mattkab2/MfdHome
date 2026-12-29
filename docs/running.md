@@ -71,7 +71,18 @@ A drag snaps to multiples of 10, or to whole units while Shift is held, and Ctrl
 A direction you barely move in keeps its value, so that aligned elements stay aligned.
 The shaded strip at the bottom is reserved for the banner and the soft keys.
 
-A drag writes the page's YAML again.
+**Add...** puts a new element of the chosen type in the middle of the page and at the end of the YAML.
+Its main channels are bound to `sensor.todo`, to be replaced by an entity of yours.
+An enclosure has to be written in the text, because it needs the elements it contains.
+To draw a line, press **Connect** and click the two ports or nodes it joins.
+To give a line bends, write its `via` in the text, and then drag them.
+
+Tab completes the word before the cursor, and pressing it again tries the next match shown below the text.
+A match can also contain the word, so `grid` finds `sensor.house_grid_power`.
+The builder suggests entities, the page's elements and ports, types, channels, keys and your own definitions.
+It doesn't check that a word fits where you type it, but an error appears if it doesn't.
+
+A drag or an added element writes the page's YAML again.
 Comments and the order of keys stay, but an element in `{...}` that spans several lines is joined into one, so write a long element with one key per line.
 
 The builder reads Home Assistant's states once, when it starts, so that pages show real values.

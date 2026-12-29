@@ -8,6 +8,7 @@ Pages are written only by a save. Serve it on this machine only.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import asdict
 from datetime import datetime
 from importlib.resources import files
@@ -16,13 +17,23 @@ from typing import Any
 
 from aiohttp import web
 
-from mfdhome.config import Config, ConfigError
-from mfdhome.config.edit import move, outline
+from mfdhome.config import Alerts, Config, ConfigError, Defs
+from mfdhome.config.edit import add, element_types, move, outline, template, words
 from mfdhome.config.load import PAGE_ID, PAGES_DIR, load_page, load_shared
+from mfdhome.layout.path import Point
 from mfdhome.mfd.display import Display
-from mfdhome.model.page import LineElement, Page
+from mfdhome.model.page import (
+    Element,
+    GroupElement,
+    LineElement,
+    NodeElement,
+    Page,
+    SymbolElement,
+    TileElement,
+)
 from mfdhome.model.state import StateSnapshot
 from mfdhome.server.runtime import Runtime
+from mfdhome.symbols.geometry import find_port, port_names
 
 EDITOR_HTML = files("mfdhome.server").joinpath("static/editor.html").read_text(encoding="utf-8")
 
@@ -40,15 +51,30 @@ def draw(
     return page, runtime.render(display.id)
 
 
+def _ends(element: Element) -> Iterator[tuple[str, Point]]:
+    """Where a line can end on ``element``, as a line names it, without the corners."""
+    if isinstance(element, NodeElement):
+        yield element.id, element.at
+    elif isinstance(element, SymbolElement | GroupElement | TileElement):
+        seen = set()
+        for port in port_names(element):  # its own first: 'in' rather than 'left'
+            at = find_port(element, port).point
+            if "-" not in port and at not in seen:
+                seen.add(at)
+                yield f"{element.id}.{port}", at
+
+
 def drawing(page: Page, svg: str, text: str) -> dict[str, Any]:
     """What the browser needs to show ``page`` and drag what is on it: its elements'
-    places in ``text`` (a line's with its route) and every coordinate."""
+    places in ``text`` (a line's with its route), every coordinate and every port."""
     lines, handles = outline(text)
     routes = {e.id: e.points for e in page.elements if isinstance(e, LineElement)}
+    ports = {end: at for element in page.elements for end, at in _ends(element)}
     return {
         "svg": svg,
         "elements": [{"id": e, "line": n, "route": routes.get(e)} for e, n in lines.items()],
         "handles": [asdict(handle) for handle in handles],
+        "ports": ports,
         "issues": [],
     }
 
@@ -91,6 +117,17 @@ def create_editor(directory: Path, state: StateSnapshot, now: datetime) -> web.A
             {path.stem: path.read_text(encoding="utf-8") for path in sorted(pages.glob("*.yaml"))}
         )
 
+    async def vocabulary(_request: web.Request) -> web.Response:
+        """The types of element to add, and the words to complete."""
+        try:
+            defs, alerts = load_shared(directory)
+        except ConfigError:  # shown with the drawing
+            defs, alerts = Defs(), Alerts()
+        entities = {entity for entity in state if "#" not in entity}  # no statistics
+        return web.json_response(
+            {"types": element_types(defs), "words": sorted(words(defs, alerts) | entities)}
+        )
+
     async def render(request: web.Request) -> web.Response:
         path, message = await body(request)
         return web.json_response(drawn(path, message["text"]))
@@ -100,6 +137,17 @@ def create_editor(directory: Path, state: StateSnapshot, now: datetime) -> web.A
         _path, message = await body(request)
         x, y = message["to"]
         return web.json_response({"text": move(message["text"], message["path"], (x, y))})
+
+    async def insert(request: web.Request) -> web.Response:
+        """The page's text with a new element: one of ``type``, or a line between the
+        two ports in ``ends``."""
+        _path, message = await body(request)
+        if ends := message.get("ends"):
+            kind, keys = "line", {"from": ends[0], "to": ends[1]}
+        else:
+            kind = message["type"]
+            keys = template(kind, *load_shared(directory))
+        return web.json_response({"text": add(message["text"], kind, keys)})
 
     async def save(request: web.Request) -> web.Response:
         """Write a page, unless it has errors or its file no longer holds ``base``,
@@ -118,6 +166,8 @@ def create_editor(directory: Path, state: StateSnapshot, now: datetime) -> web.A
     app.router.add_get("/", index)
     app.router.add_get("/pages", saved)
     app.router.add_post("/render", render)
+    app.router.add_get("/words", vocabulary)
     app.router.add_post("/move", drag)
+    app.router.add_post("/add", insert)
     app.router.add_post("/save", save)
     return app

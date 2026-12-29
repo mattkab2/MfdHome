@@ -11,7 +11,8 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient
 
 import mfdhome.cli as cli
-from mfdhome.config.edit import move
+from mfdhome.config.edit import add, element_types, move, template
+from mfdhome.config.load import load_page, load_shared
 from mfdhome.server.editor import create_editor
 from mfdhome.sources.fixture import load_fixture
 from tests.support import CONFIG, FIXTURES
@@ -127,3 +128,41 @@ async def test_move(client: TestClient[Any, Any]) -> None:
 def test_move_keeps_the_indentation_of_lists() -> None:
     flush = "title: P\nelements:\n- id: bus\n  type: node\n  at: [1, 2]\n"
     assert move(flush, ["elements", 0, "at"], (3, 4)) == flush.replace("[1, 2]", "[3, 4]")
+
+
+def test_every_type_can_be_added() -> None:
+    """Each loads as it is added."""
+    defs, alerts = load_shared(CONFIG)
+    types = element_types(defs)
+    assert {"battery", "group", "tile", "wall", *defs.glyphs} <= set(types)
+    for kind in types:
+        text = add("title: P\nelements: []\n", kind, template(kind, defs, alerts))
+        page = load_page("p.yaml", defs, alerts, text)
+        assert [e.id for e in page.elements] == [f"{kind}_1"]
+
+
+async def test_add(client: TestClient[Any, Any]) -> None:
+    """At the end of the page, one key per line, with an unused id."""
+    text = PAGE + "  - {id: battery_1, type: node, at: [1, 2]}\n"
+    message = {"page": "p", "text": text, "type": "battery"}
+    added = (await (await client.post("/add", json=message)).json())["text"]
+    assert added == text + (
+        "  - id: battery_2\n    type: battery\n    at: [500, 300]\n    bind: {level: sensor.todo}\n"
+    )
+
+
+async def test_connect(client: TestClient[Any, Any]) -> None:
+    text = PAGE + "  - {id: main, type: breaker, at: [300, 100], bind: {state: switch.a}}\n"
+    answer = await (await client.post("/render", json={"page": "p", "text": text})).json()
+    ports = answer["ports"]
+    assert ports["bus"] == [100, 100] and ports["main.in"] == [280, 100]
+    assert "main.left" not in ports and "main.top" in ports  # 'in' is the left edge
+    message = {"page": "p", "text": text, "ends": ["bus", "main.in"]}
+    joined = (await (await client.post("/add", json=message)).json())["text"]
+    assert joined == text + "  - id: line_1\n    type: line\n    from: bus\n    to: main.in\n"
+
+
+async def test_words(client: TestClient[Any, Any]) -> None:
+    words = set((await (await client.get("/words")).json())["words"])
+    assert {"sensor.grid_power", "readouts", "cased", "level", "treads", "bottom-left"} <= words
+    assert "cabinet" not in words  # worked out by the symbol, not a param
