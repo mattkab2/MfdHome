@@ -58,7 +58,7 @@ src/mfdhome/
   mfd/         Alert board (latching, holds, acknowledgement), history
                events, page selection and keys; the caller supplies the clock
   server/      The live runtime, the aiohttp server, panel images, the
-               add-on wrapper and the relay
+               config builder, the add-on wrapper and the relay
   simulate.py, record.py, cli.py
   fonts/       The bundled font, the only one used for panel images
 tests/
@@ -183,6 +183,12 @@ The behavior itself is described in `docs/`.
 - **The add-on is built on the device** from the tag `v<version>`, so the version in `addon/config.yaml` and the tag must match. `docs/releasing.md` has the steps.
 - **The add-on's command runs under `with-contenv`,** because the base image otherwise hides the container's environment. Explicit `HA_URL` and `HA_TOKEN` take precedence over the Supervisor's.
 - **A scenario owns its clock,** which never runs backwards, even on RESET. `simulate` drives the same `Runtime` as the server.
+
+### Config builder
+
+- **It is a prototyping helper, so keep it small.** It has no forms, because they would repeat the schema.
+- **The YAML text is the only copy of a page.** The browser holds it, and the server checks and draws whatever it is sent.
+- **It listens on localhost only,** because it writes files. It also accepts only JSON, which another site's page can't send to it.
 
 ### Conventions for examples
 

@@ -1,4 +1,4 @@
-"""The ``mfdhome`` command line: check configs, list their alerts, dump HA states,
+"""The ``mfdhome`` command line: check and edit configs, list their alerts, dump HA states,
 simulate and record scenarios, render and serve displays, relay a server, and run
 as a Home Assistant add-on.
 
@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import aiohttp
+from aiohttp import web
 
 from mfdhome.config import Config, ConfigError, load_config
 from mfdhome.config.catalogue import catalogue
@@ -34,6 +35,7 @@ from mfdhome.render.panels import PANELS
 from mfdhome.render.raster import rasterize
 from mfdhome.server.addon import read_options, serve_args, sync_config
 from mfdhome.server.app import serve
+from mfdhome.server.editor import create_editor
 from mfdhome.server.images import stamp_text
 from mfdhome.server.relay import run_relay
 from mfdhome.server.runtime import HISTORY_DAYS, Runtime
@@ -403,6 +405,23 @@ def cmd_serve(
     return 0
 
 
+def cmd_edit(args: argparse.Namespace) -> int:
+    """``mfdhome edit``: the config builder, on this machine only. It draws with Home
+    Assistant's states as of its start, or without data if it can't read them."""
+    directory = Path(args.config)
+    if not directory.is_dir():
+        raise SystemExit(f"no such config directory: {directory}")
+    state: StateSnapshot = {}
+    try:
+        state = load_fixture(args.states) if args.states else frozen_states(args.config)
+    except SystemExit as exc:
+        logger.warning("drawing without data: %s", exc)
+    app = create_editor(directory, state, render_time(state, None))
+    print(f"editing {directory} on http://localhost:{args.port}/ (Ctrl+C to stop)")
+    web.run_app(app, host="127.0.0.1", port=args.port, print=None, access_log=None)
+    return 0
+
+
 def cmd_relay(args: argparse.Namespace) -> int:
     """``mfdhome relay``: forward this machine's port to another mfdhome server."""
     host, sep, port = args.target.rpartition(":")
@@ -529,6 +548,12 @@ def parser() -> argparse.ArgumentParser:
         help=f"days of alert history to keep (default {HISTORY_DAYS})",
     )
     serve.set_defaults(run=cmd_serve)
+
+    edit = sub.add_parser("edit", help="edit a config's pages in a browser, beside a drawing")
+    edit.add_argument("config", help="config directory")
+    edit.add_argument("--states", help="draw with this states dump instead of Home Assistant's")
+    edit.add_argument("--port", type=int, default=8098)
+    edit.set_defaults(run=cmd_edit)
 
     relay = sub.add_parser(
         "relay", help="forward this machine's port to another mfdhome server (over a VPN)"

@@ -1,0 +1,88 @@
+"""The config builder: drawing a page's text, its errors, and saving it."""
+
+import shutil
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestClient
+
+import mfdhome.cli as cli
+from mfdhome.server.editor import create_editor
+from mfdhome.sources.fixture import load_fixture
+from tests.support import CONFIG, FIXTURES
+
+T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+type ClientFactory = Callable[[web.Application], Awaitable[TestClient[Any, Any]]]
+
+
+@pytest.fixture
+async def client(tmp_path: Path, aiohttp_client: ClientFactory) -> TestClient[Any, Any]:
+    shutil.copytree(CONFIG, tmp_path / "config")
+    states = load_fixture(FIXTURES / "electrical_normal.json")
+    return await aiohttp_client(create_editor(tmp_path / "config", states, T0))
+
+
+async def test_every_page_draws(client: TestClient[Any, Any]) -> None:
+    assert "mfdhome edit" in await (await client.get("/")).text()
+    pages = await (await client.get("/pages")).json()
+    assert set(pages) == {path.stem for path in (CONFIG / "pages").glob("*.yaml")}
+    for page, text in pages.items():
+        answer = await (await client.post("/render", json={"page": page, "text": text})).json()
+        assert answer["issues"] == []
+        assert f'data-page="{page}"' in answer["svg"]
+
+
+async def test_errors_have_their_line(client: TestClient[Any, Any]) -> None:
+    text = "title: P\nelements:\n  - {id: b, type: battery, at: [100, 100]}\n"
+    answer = await (await client.post("/render", json={"page": "p", "text": text})).json()
+    [issue] = answer["issues"]
+    assert issue["line"] == 3 and "'level' is not bound" in issue["text"]
+    answer = await (await client.post("/render", json={"page": "p", "text": "title: ["})).json()
+    assert answer["issues"] and "svg" not in answer
+
+
+async def test_shared_files_are_read_again(client: TestClient[Any, Any], tmp_path: Path) -> None:
+    (tmp_path / "config" / "defs.yaml").write_text("nope: 1\n")
+    message = {"page": "p", "text": "title: P\n"}
+    [issue] = (await (await client.post("/render", json=message)).json())["issues"]
+    assert issue["line"] is None and "defs.yaml:1" in issue["text"]  # not a line of the page
+
+
+async def test_save(client: TestClient[Any, Any], tmp_path: Path) -> None:
+    path = tmp_path / "config" / "pages" / "new.yaml"
+    first, second = "title: A  # kept as typed\n", "title: B\n"
+
+    async def save(text: str, base: str | None, page: str = "new") -> int:
+        message = {"page": page, "text": text, "base": base}
+        return (await client.post("/save", json=message)).status
+
+    assert await save("title: [\n", None) == 409  # errors
+    assert not path.exists()
+    assert await save(first, None) == 204
+    assert path.read_text() == first
+    assert await save(second, None) == 409  # exists now
+    assert await save(second, first) == 204
+    assert await save(first, first) == 409  # changed on disk since
+    assert path.read_text() == second
+    assert await save(first, None, "../defs") == 400
+
+
+async def test_only_json_is_accepted(client: TestClient[Any, Any]) -> None:
+    """A form or script on another site can't write pages."""
+    message = '{"page": "p", "text": "title: P", "base": null}'
+    response = await client.post("/save", data=message, headers={"Content-Type": "text/plain"})
+    assert response.status == 415
+
+
+def test_edit_without_home_assistant(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    ran: list[dict[str, Any]] = []
+    monkeypatch.chdir(tmp_path)  # no .env
+    for name in ("HA_URL", "HA_TOKEN", "SUPERVISOR_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(cli.web, "run_app", lambda _app, **options: ran.append(options))
+    assert cli.main(["edit", str(CONFIG)]) == 0
+    assert ran[0]["host"] == "127.0.0.1"
