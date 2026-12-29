@@ -21,7 +21,7 @@ It is a helper for prototyping pages and adjusting existing ones, so its code st
 The YAML text is the only copy of the page, and the drawing comes from the same renderer as the displays.
 
 1. **Preview and save (done):** open or start a page, see the drawing and the errors while typing, and save.
-2. **Drag:** move symbols, groups, text, nodes, line bends and room corners, on a 10-unit grid that Shift turns off. Clicking an element finds its YAML. The bottom 40 units are marked as reserved.
+2. **Drag (done):** move symbols, groups, text, nodes, line bends and room corners, on a 10-unit grid that Shift turns off. Clicking an element finds its YAML. The bottom 40 units are marked as reserved.
 3. **Add:** insert an element from a list of types, with its required channels filled in, and draw a line by clicking two ports. Tab completes the word at the cursor from the entities read at launch, the page's element ids and ports, the symbol types and channels, and the config's keys and fixed values.
 
 A drag changes the page through the YAML parser and writes the whole text again.

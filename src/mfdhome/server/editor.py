@@ -8,6 +8,7 @@ Pages are written only by a save. Serve it on this machine only.
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import datetime
 from importlib.resources import files
 from pathlib import Path
@@ -16,23 +17,40 @@ from typing import Any
 from aiohttp import web
 
 from mfdhome.config import Config, ConfigError
+from mfdhome.config.edit import move, outline
 from mfdhome.config.load import PAGE_ID, PAGES_DIR, load_page, load_shared
 from mfdhome.mfd.display import Display
+from mfdhome.model.page import LineElement, Page
 from mfdhome.model.state import StateSnapshot
 from mfdhome.server.runtime import Runtime
 
 EDITOR_HTML = files("mfdhome.server").joinpath("static/editor.html").read_text(encoding="utf-8")
 
 
-def draw(directory: Path, path: Path, text: str, state: StateSnapshot, now: datetime) -> str:
-    """The SVG of page file ``path`` if it held ``text``, on a color display of the
+def draw(
+    directory: Path, path: Path, text: str, state: StateSnapshot, now: datetime
+) -> tuple[Page, str]:
+    """Page file ``path`` if it held ``text``, and its SVG on a color display of the
     page's own shape. Raises ``ConfigError`` when it doesn't load."""
     defs, alerts = load_shared(directory)
     page = load_page(path, defs, alerts, text)
     display = Display("editor", "lcd", round(page.width), round(page.height), page.id, (page.id,))
     runtime = Runtime(Config(defs, {page.id: page}, alerts, {display.id: display}))
     runtime.update(state, now)
-    return runtime.render(display.id)
+    return page, runtime.render(display.id)
+
+
+def drawing(page: Page, svg: str, text: str) -> dict[str, Any]:
+    """What the browser needs to show ``page`` and drag what is on it: its elements'
+    places in ``text`` (a line's with its route) and every coordinate."""
+    lines, handles = outline(text)
+    routes = {e.id: e.points for e in page.elements if isinstance(e, LineElement)}
+    return {
+        "svg": svg,
+        "elements": [{"id": e, "line": n, "route": routes.get(e)} for e, n in lines.items()],
+        "handles": [asdict(handle) for handle in handles],
+        "issues": [],
+    }
 
 
 def create_editor(directory: Path, state: StateSnapshot, now: datetime) -> web.Application:
@@ -55,7 +73,7 @@ def create_editor(directory: Path, state: StateSnapshot, now: datetime) -> web.A
 
     def drawn(path: Path, text: str) -> dict[str, Any]:
         try:
-            return {"svg": draw(directory, path, text, state, now), "issues": []}
+            return drawing(*draw(directory, path, text, state, now), text)
         except ConfigError as exc:
             return {
                 "issues": [
@@ -77,6 +95,12 @@ def create_editor(directory: Path, state: StateSnapshot, now: datetime) -> web.A
         path, message = await body(request)
         return web.json_response(drawn(path, message["text"]))
 
+    async def drag(request: web.Request) -> web.Response:
+        """The page's text with one coordinate changed."""
+        _path, message = await body(request)
+        x, y = message["to"]
+        return web.json_response({"text": move(message["text"], message["path"], (x, y))})
+
     async def save(request: web.Request) -> web.Response:
         """Write a page, unless it has errors or its file no longer holds ``base``,
         the text the browser started from (``null``: a new page)."""
@@ -94,5 +118,6 @@ def create_editor(directory: Path, state: StateSnapshot, now: datetime) -> web.A
     app.router.add_get("/", index)
     app.router.add_get("/pages", saved)
     app.router.add_post("/render", render)
+    app.router.add_post("/move", drag)
     app.router.add_post("/save", save)
     return app

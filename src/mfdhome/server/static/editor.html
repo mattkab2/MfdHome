@@ -12,6 +12,12 @@ textarea { font: 13px/18px monospace; padding: 8px; background: #282828; color: 
 #drawing { overflow: auto; }
 #drawing svg { width: 100%; height: auto; display: block; }
 #drawing.old { opacity: 0.4; }
+#overlay * { fill: transparent; cursor: pointer; touch-action: none; }
+#overlay .movable { cursor: move; }
+#overlay :hover { stroke: #ebdbb2; stroke-opacity: 0.6; }
+#overlay polyline { fill: none; stroke: transparent; stroke-width: 8; }
+#overlay circle { fill: #ebdbb2; fill-opacity: 0.35; }
+#overlay .reserved { fill: #ebdbb2; fill-opacity: 0.06; pointer-events: none; }
 #issues { grid-column: 1 / 3; margin: 0; padding: 0 8px; max-height: 25vh; overflow: auto;
   color: #fb4934; white-space: pre-wrap; list-style: none; }
 #issues li { padding: 4px 0; cursor: pointer; }
@@ -25,12 +31,15 @@ textarea { font: 13px/18px monospace; padding: 8px; background: #282828; color: 
 
 const $ = (id) => document.getElementById(id);
 const text = $("text");
+const GRID = 10; // what a drag snaps to; Shift: whole units
+const RESERVED = 40; // the bottom of a page, for the banner and keys
 const LINE_HEIGHT = 18; // the textarea's
 const NEW_PAGE = "title: NEW\n\nelements:\n  - {id: label, type: text, at: [500, 300], text: NEW PAGE}\n";
 let pages = {}; // each page's text as last read or saved; null for one not saved yet
 let page = null;
 let latest = 0; // the last drawing asked for: answers to earlier ones are dropped
 let timer = null;
+let drawn = null; // the text the drawing shows: only that can be dragged
 
 const changed = () => page !== null && text.value !== pages[page];
 const mark = () => { $("message").textContent = changed() ? "unsaved changes" : ""; };
@@ -51,17 +60,112 @@ function goTo(line) {
   text.scrollTop = (line - 8) * LINE_HEIGHT;
 }
 
+// Replace the lines that differ, as typing would, so that undo works, and show them.
+function rewrite(value) {
+  const old = text.value;
+  if (value === old) return;
+  let [start, tail] = [0, 0];
+  while (old[start] === value[start]) start++;
+  while (tail < Math.min(old.length, value.length) - start && old.at(-1 - tail) === value.at(-1 - tail)) tail++;
+  start = old.lastIndexOf("\n", start - 1) + 1;
+  while (tail > 0 && old.at(-tail) !== "\n") tail--;
+  text.focus();
+  text.setSelectionRange(start, old.length - tail);
+  document.execCommand("insertText", false, value.slice(start, value.length - tail));
+  goTo(value.slice(0, start).split("\n").length);
+}
+
+// Follow a press on something drawn: a click finds its YAML, and a drag moves its
+// coordinate (handle, if it has one), showing groups moved meanwhile.
+function press(event, element, handle, groups) {
+  if (event.button !== 0 || text.value !== drawn) return;
+  event.preventDefault();
+  const shape = event.currentTarget;
+  const toPage = shape.getScreenCTM().inverse();
+  const at = (e) => new DOMPoint(e.clientX, e.clientY).matrixTransform(toPage);
+  const from = at(event);
+  let to = null;
+  shape.setPointerCapture(event.pointerId);
+  shape.onpointermove = (e) => {
+    const far = Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) > 3;
+    if (!handle || (!to && !far)) return;
+    const [now, grid] = [at(e), e.shiftKey ? 1 : GRID];
+    // An axis hardly moved along keeps its value, so that what is aligned stays so.
+    const snap = (n, by) => (Math.abs(by) < grid / 2 ? n : Math.round((n + by) / grid) * grid);
+    to = [snap(handle.at[0], now.x - from.x), snap(handle.at[1], now.y - from.y)];
+    const shift = `translate(${to[0] - handle.at[0]} ${to[1] - handle.at[1]})`;
+    for (const group of groups) group.setAttribute("transform", shift);
+    $("message").textContent = `${element.id}: [${to}]`;
+  };
+  shape.onpointerup = async () => {
+    shape.onpointermove = shape.onpointerup = null;
+    if (!to) return goTo(element.line);
+    const sent = text.value;
+    const response = await post("/move", { page, text: sent, path: handle.path, to }).catch(() => null);
+    if (response?.ok && text.value === sent) rewrite((await response.json()).text);
+    mark();
+    clearTimeout(timer);
+    draw();
+  };
+}
+
+// Invisible shapes over the drawing to click and drag: the smallest on top, and lines
+// between what stays put (rooms, enclosures) and what moves.
+function overlay({ elements, handles }) {
+  const svg = $("drawing").querySelector("svg");
+  const { width, height } = svg.viewBox.baseVal;
+  const make = (name, attributes) => {
+    const shape = document.createElementNS(svg.namespaceURI, name);
+    for (const [key, value] of Object.entries(attributes)) shape.setAttribute(key, value);
+    return shape;
+  };
+  const layer = make("g", { id: "overlay" });
+  layer.append(make("rect", { class: "reserved", y: height - RESERVED, width, height: RESERVED }));
+  const groups = new Map([...svg.children].map((group) => [group.id, group]));
+  const [still, lines, movable, dots] = [[], [], [], []];
+  const free = new Set(handles); // those with no box to drag them by
+  for (const element of elements) {
+    const group = groups.get(element.id);
+    if (element.route) {
+      const shape = make("polyline", { points: element.route.join(" ") });
+      shape.onpointerdown = (event) => press(event, element, null, []);
+      lines.push(shape);
+    } else if (group?.childElementCount) {
+      const { x, y, width, height } = group.getBBox();
+      const handle = handles.find((h) => h.element === element.id && h.path.at(-1) === "at");
+      free.delete(handle);
+      const shape = make("rect", { x, y, width, height, class: handle ? "movable" : "" });
+      shape.onpointerdown = (event) => press(event, element, handle, [group, shape]);
+      (handle ? movable : still).push({ shape, area: width * height });
+    }
+  }
+  for (const handle of free) {
+    const element = elements.find((e) => e.id === handle.element);
+    const shape = make("circle", { cx: handle.at[0], cy: handle.at[1], r: 5, class: "movable" });
+    shape.onpointerdown = (event) => press(event, element, handle, [shape]);
+    dots.push(shape);
+  }
+  const bySize = (boxes) => boxes.sort((a, b) => b.area - a.area).map((box) => box.shape);
+  layer.append(...bySize(still), ...lines, ...bySize(movable), ...dots);
+  svg.append(layer);
+}
+
 async function draw() {
   const asked = ++latest;
+  const sent = text.value;
   let answer;
   try {
-    const response = await post("/render", { page, text: text.value });
+    const response = await post("/render", { page, text: sent });
     answer = response.ok ? await response.json() : { issues: [{ text: await response.text() }] };
   } catch {
     answer = { issues: [{ text: "mfdhome edit isn't running" }] };
   }
   if (asked !== latest) return;
-  if (answer.svg) $("drawing").innerHTML = answer.svg;
+  if (answer.svg) {
+    $("drawing").innerHTML = answer.svg;
+    drawn = sent;
+    overlay(answer);
+  }
   $("drawing").classList.toggle("old", !answer.svg);
   $("issues").replaceChildren(...answer.issues.map((issue) => {
     const item = document.createElement("li");
@@ -73,10 +177,13 @@ async function draw() {
 
 function open(id) {
   page = id;
+  drawn = null;
   $("page").replaceChildren(...Object.keys(pages).map((p) => new Option(p, p, false, p === id)));
   text.value = pages[id] ?? NEW_PAGE;
   text.scrollTop = 0;
   $("drawing").replaceChildren();
+  $("drawing").classList.remove("old");
+  $("issues").replaceChildren();
   mark();
   draw();
 }

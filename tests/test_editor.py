@@ -11,6 +11,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient
 
 import mfdhome.cli as cli
+from mfdhome.config.edit import move
 from mfdhome.server.editor import create_editor
 from mfdhome.sources.fixture import load_fixture
 from tests.support import CONFIG, FIXTURES
@@ -86,3 +87,43 @@ def test_edit_without_home_assistant(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     monkeypatch.setattr(cli.web, "run_app", lambda _app, **options: ran.append(options))
     assert cli.main(["edit", str(CONFIG)]) == 0
     assert ran[0]["host"] == "127.0.0.1"
+
+
+PAGE = """\
+title: P
+elements:
+  # a comment
+  - id: bus
+    type: node
+    at: [100, 100]       # beside it
+  - {id: feed, type: line, from: [40, 100], to: bus, via: [[60, 50.5]]}
+"""
+
+
+async def test_a_drawing_names_what_can_be_dragged(client: TestClient[Any, Any]) -> None:
+    answer = await (await client.post("/render", json={"page": "p", "text": PAGE})).json()
+    bus, feed = answer["elements"]
+    assert bus == {"id": "bus", "line": 4, "route": None}
+    assert feed["line"] == 7 and feed["route"] == [[40, 100], [60, 50.5], [100, 100]]
+    assert {(h["element"], *h["path"][2:]): h["at"] for h in answer["handles"]} == {
+        ("bus", "at"): [100, 100],
+        ("feed", "from"): [40, 100],
+        ("feed", "via", 0): [60, 50.5],
+    }
+
+
+async def test_move(client: TestClient[Any, Any]) -> None:
+    async def moved(path: list[str | int], to: list[float]) -> str:
+        message = {"page": "p", "text": PAGE, "path": path, "to": to}
+        text: str = (await (await client.post("/move", json=message)).json())["text"]
+        return text
+
+    assert await moved(["elements", 0, "at"], [90, 110]) == PAGE.replace(
+        "[100, 100]       #", "[90, 110]        #"
+    )
+    assert await moved(["elements", 1, "via", 0], [60, 40]) == PAGE.replace("50.5", "40")
+
+
+def test_move_keeps_the_indentation_of_lists() -> None:
+    flush = "title: P\nelements:\n- id: bus\n  type: node\n  at: [1, 2]\n"
+    assert move(flush, ["elements", 0, "at"], (3, 4)) == flush.replace("[1, 2]", "[3, 4]")
