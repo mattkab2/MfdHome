@@ -75,12 +75,17 @@ The shaded strip at the bottom is reserved for the banner and the soft keys.
 Its main channels are bound to `sensor.todo`, to be replaced by an entity of yours.
 An enclosure has to be written in the text, because it needs the elements it contains.
 To draw a line, press **Connect** and click the two ports or nodes it joins.
-To give a line bends, write its `via` in the text, and then drag them.
+
+To route a line around something, pull one of its straight stretches sideways, and the builder writes the bends in `via`.
+A stretch pulled level with the one beside it joins it, which removes the bends between them.
+Double-click a bend's dot to remove only that bend. Moving an element also moves the bends next to it, so that its lines stay straight.
+The builder doesn't route lines around symbols by itself.
 
 Tab completes the word before the cursor, and pressing it again tries the next match shown below the text.
 A match can also contain the word, so `grid` finds `sensor.house_grid_power`.
-The builder suggests entities, the page's elements and ports, types, channels, keys and your own definitions.
-It doesn't check that a word fits where you type it, but an error appears if it doesn't.
+The matches are what fits at the cursor: for example, entities in a `bind`, ports after `to`, and the symbol's own names in its `params`.
+An entity is shown with its state when the builder started.
+Where the builder can't tell what fits, it suggests every word it knows.
 
 A drag or an added element writes the page's YAML again.
 Comments and the order of keys stay, but an element in `{...}` that spans several lines is joined into one, so write a long element with one key per line.
