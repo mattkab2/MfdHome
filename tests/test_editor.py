@@ -1,5 +1,6 @@
 """The config builder: drawing a page's text, its errors, and saving it."""
 
+import re
 import shutil
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -11,7 +12,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient
 
 import mfdhome.cli as cli
-from mfdhome.config.edit import add, element_types, move, template
+from mfdhome.config.edit import add, change, element_types, template
 from mfdhome.config.load import load_page, load_shared
 from mfdhome.server.editor import create_editor
 from mfdhome.sources.fixture import load_fixture
@@ -104,8 +105,9 @@ elements:
 async def test_a_drawing_names_what_can_be_dragged(client: TestClient[Any, Any]) -> None:
     answer = await (await client.post("/render", json={"page": "p", "text": PAGE})).json()
     bus, feed = answer["elements"]
-    assert bus == {"id": "bus", "line": 4, "route": None}
-    assert feed["line"] == 7 and feed["route"] == [[40, 100], [60, 50.5], [100, 100]]
+    assert bus == {"id": "bus", "line": 4, "ends": [None, None], "route": None}
+    assert feed["line"] == 7 and feed["ends"] == [None, "bus"]
+    assert feed["route"] == [[40, 100], [60, 50.5], [100, 100]]
     assert {(h["element"], *h["path"][2:]): h["at"] for h in answer["handles"]} == {
         ("bus", "at"): [100, 100],
         ("feed", "from"): [40, 100],
@@ -115,8 +117,8 @@ async def test_a_drawing_names_what_can_be_dragged(client: TestClient[Any, Any])
 
 async def test_move(client: TestClient[Any, Any]) -> None:
     async def moved(path: list[str | int], to: list[float]) -> str:
-        message = {"page": "p", "text": PAGE, "path": path, "to": to}
-        text: str = (await (await client.post("/move", json=message)).json())["text"]
+        message = {"page": "p", "text": PAGE, "changes": [{"path": path, "value": to}]}
+        text: str = (await (await client.post("/change", json=message)).json())["text"]
         return text
 
     assert await moved(["elements", 0, "at"], [90, 110]) == PAGE.replace(
@@ -127,7 +129,32 @@ async def test_move(client: TestClient[Any, Any]) -> None:
 
 def test_move_keeps_the_indentation_of_lists() -> None:
     flush = "title: P\nelements:\n- id: bus\n  type: node\n  at: [1, 2]\n"
-    assert move(flush, ["elements", 0, "at"], (3, 4)) == flush.replace("[1, 2]", "[3, 4]")
+    assert change(flush, [(["elements", 0, "at"], [3, 4])]) == flush.replace("[1, 2]", "[3, 4]")
+
+
+def test_bends_come_and_go() -> None:
+    """Without touching the comments around them, which YAML ties to the key before."""
+    straight = """\
+title: P
+elements:
+  - id: a
+    from: x   # from x
+    to: y
+
+  # --- the next section
+  - {id: b, from: x, to: y}   # beside it
+"""
+    bends = [[1, 2.5], [3, 4]]
+    paths = [["elements", i, "via"] for i in (0, 1)]
+    bent = change(straight, [(path, bends) for path in paths])
+    assert "    via: [[1, 2.5], [3, 4]]\n    to: y\n\n  # --- the next" in bent
+    assert "{id: b, from: x, via: [[1, 2.5], [3, 4]], to: y}" in bent
+    back = change(bent, [(path, []) for path in paths])
+    assert re.sub(" +#", " #", back) == re.sub(" +#", " #", straight)
+    last = (
+        "elements:\n  - id: a\n    to: y\n    via: [[1, 2]]   # note\n\n  # --- next\n  - id: b\n"
+    )
+    assert change(last, [(paths[0], [])]) == last.replace("    via: [[1, 2]]   # note\n", "")
 
 
 def test_every_type_can_be_added() -> None:
@@ -163,6 +190,14 @@ async def test_connect(client: TestClient[Any, Any]) -> None:
 
 
 async def test_words(client: TestClient[Any, Any]) -> None:
-    words = set((await (await client.get("/words")).json())["words"])
-    assert {"sensor.grid_power", "readouts", "cased", "level", "treads", "bottom-left"} <= words
-    assert "cabinet" not in words  # worked out by the symbol, not a param
+    words = await (await client.get("/words")).json()
+    assert words["entities"]["sensor.grid_power"].endswith(" W")
+    assert set(words["add"]) | {"line", "enclosure"} == set(words["types"])
+    battery, line = words["types"]["battery"], words["types"]["line"]
+    assert battery["channels"] == ["level", "power"] and "orientation" in battery["keys"]
+    assert "via" in line["keys"] and line["channels"] == ["rate", "rate_back", "state"]
+    assert "swing" in words["types"]["opening"]["params"]
+    assert "cabinet" not in words["types"]["furnace"]["params"]  # worked out by the symbol
+    assert "threshold" in words["keys"]["flow"] and "scale" in words["keys"]["bind.*"]
+    assert words["values"]["draw"] == ["cased", "plain", "wavy"]
+    assert "caution" in words["values"]["map.*"] and "annunciator" in words["page"]
