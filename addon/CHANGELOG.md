@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0
+
+- **A config builder:** `mfdhome edit CONFIG` opens a page's YAML in a browser,
+  beside a drawing of it that follows as you type and lists errors by line.
+  Drag elements and pull lines into shape in the drawing, add elements and
+  connect them, and complete entities and keys with Tab. It runs on your
+  computer from an installed mfdhome, not in the add-on, and only edits
+  pages. See `docs/running.md`.
+- **Nothing changes on the displays,** and configs need no changes.
+
 ## 1.1.0
 
 - **Color LCDs without a browser:** `panel: rgb` in `displays.yaml` serves
