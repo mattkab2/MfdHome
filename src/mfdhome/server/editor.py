@@ -18,7 +18,16 @@ from typing import Any
 from aiohttp import web
 
 from mfdhome.config import Alerts, Config, ConfigError, Defs
-from mfdhome.config.edit import add, element_types, move, outline, template, words
+from mfdhome.config.edit import (
+    add,
+    change,
+    duplicate,
+    element_types,
+    outline,
+    remove,
+    template,
+    vocabulary,
+)
 from mfdhome.config.load import PAGE_ID, PAGES_DIR, load_page, load_shared
 from mfdhome.layout.path import Point
 from mfdhome.mfd.display import Display
@@ -66,15 +75,17 @@ def _ends(element: Element) -> Iterator[tuple[str, Point]]:
 
 def drawing(page: Page, svg: str, text: str) -> dict[str, Any]:
     """What the browser needs to show ``page`` and drag what is on it: its elements'
-    places in ``text`` (a line's with its route), every coordinate and every port."""
-    lines, handles = outline(text)
+    places in ``text`` (a line's with its route), every coordinate and port, and the
+    names it defines."""
+    elements, handles, names = outline(text)
     routes = {e.id: e.points for e in page.elements if isinstance(e, LineElement)}
     ports = {end: at for element in page.elements for end, at in _ends(element)}
     return {
         "svg": svg,
-        "elements": [{"id": e, "line": n, "route": routes.get(e)} for e, n in lines.items()],
+        "elements": [{**element, "route": routes.get(element["id"])} for element in elements],
         "handles": [asdict(handle) for handle in handles],
         "ports": ports,
+        "names": names,
         "issues": [],
     }
 
@@ -117,26 +128,37 @@ def create_editor(directory: Path, state: StateSnapshot, now: datetime) -> web.A
             {path.stem: path.read_text(encoding="utf-8") for path in sorted(pages.glob("*.yaml"))}
         )
 
-    async def vocabulary(_request: web.Request) -> web.Response:
-        """The types of element to add, and the words to complete."""
+    async def words(_request: web.Request) -> web.Response:
+        """The types of element to add, and what to complete: names, and the entities
+        with their states."""
         try:
             defs, alerts = load_shared(directory)
         except ConfigError:  # shown with the drawing
             defs, alerts = Defs(), Alerts()
-        entities = {entity for entity in state if "#" not in entity}  # no statistics
+        entities = dict.fromkeys(defs.placeholders, "") | {
+            entity: f"{now.state} {now.attributes.get('unit_of_measurement') or ''}".strip()
+            for entity, now in state.items()
+            if "#" not in entity  # no statistics
+        }
+        known = vocabulary(defs, alerts)
+        known["values"]["attribute"] = sorted({a for e in state.values() for a in e.attributes})
         return web.json_response(
-            {"types": element_types(defs), "words": sorted(words(defs, alerts) | entities)}
+            {
+                "add": element_types(defs),
+                "entities": dict(sorted(entities.items())),
+                **known,
+            }
         )
 
     async def render(request: web.Request) -> web.Response:
         path, message = await body(request)
         return web.json_response(drawn(path, message["text"]))
 
-    async def drag(request: web.Request) -> web.Response:
-        """The page's text with one coordinate changed."""
+    async def edit(request: web.Request) -> web.Response:
+        """The page's text with some coordinates changed."""
         _path, message = await body(request)
-        x, y = message["to"]
-        return web.json_response({"text": move(message["text"], message["path"], (x, y))})
+        changes = [(c["path"], c["value"]) for c in message["changes"]]
+        return web.json_response({"text": change(message["text"], changes)})
 
     async def insert(request: web.Request) -> web.Response:
         """The page's text with a new element: one of ``type``, or a line between the
@@ -148,6 +170,17 @@ def create_editor(directory: Path, state: StateSnapshot, now: datetime) -> web.A
             kind = message["type"]
             keys = template(kind, *load_shared(directory))
         return web.json_response({"text": add(message["text"], kind, keys)})
+
+    async def copy(request: web.Request) -> web.Response:
+        """The page's text with a copy of an element."""
+        _path, message = await body(request)
+        return web.json_response({"text": duplicate(message["text"], message["id"])})
+
+    async def delete(request: web.Request) -> web.Response:
+        """The page's text without an element and its lines, and the ids that went."""
+        _path, message = await body(request)
+        text, gone = remove(message["text"], message["id"])
+        return web.json_response({"text": text, "gone": gone})
 
     async def save(request: web.Request) -> web.Response:
         """Write a page, unless it has errors or its file no longer holds ``base``,
@@ -166,8 +199,10 @@ def create_editor(directory: Path, state: StateSnapshot, now: datetime) -> web.A
     app.router.add_get("/", index)
     app.router.add_get("/pages", saved)
     app.router.add_post("/render", render)
-    app.router.add_get("/words", vocabulary)
-    app.router.add_post("/move", drag)
+    app.router.add_get("/words", words)
+    app.router.add_post("/change", edit)
     app.router.add_post("/add", insert)
+    app.router.add_post("/duplicate", copy)
+    app.router.add_post("/delete", delete)
     app.router.add_post("/save", save)
     return app

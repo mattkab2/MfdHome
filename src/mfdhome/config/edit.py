@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import io
-from collections.abc import Iterator, Mapping, Sequence
-from contextlib import suppress
+import re
+from collections import defaultdict
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import count
 from typing import Any
 
+from pydantic import BaseModel
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
@@ -16,12 +18,15 @@ from mfdhome.config import schema
 from mfdhome.config.build import Alerts, Defs
 from mfdhome.layout.anchors import anchor_names
 from mfdhome.symbols.format import FORMATS
-from mfdhome.symbols.registry import REGISTRY, SymbolSpec, glyph_spec
+from mfdhome.symbols.registry import LINE_CHANNELS, REGISTRY, SymbolSpec, glyph_spec
 
 type YamlPath = tuple[str | int, ...]
 
 #: What a new symbol's channels are bound to, until someone picks an entity.
 TODO_ENTITY = "sensor.todo"
+
+#: How far down and to the right of an element its copy goes.
+COPY_OFFSET = 20
 
 #: New elements that aren't symbols, in the middle of a default page.
 _TEMPLATES: Mapping[str, dict[str, Any]] = {
@@ -39,21 +44,20 @@ _TEMPLATES: Mapping[str, dict[str, Any]] = {
     "wall": {"points": [[400, 300], [600, 300]]},
 }
 
-#: The schema of a page and of each type of element.
-_MODELS = (
-    schema.PageModel,
-    schema.SymbolModel,
-    schema.LineModel,
-    schema.TextModel,
-    schema.NodeModel,
-    schema.TileModel,
-    schema.RoomModel,
-    schema.WallModel,
-    schema.LogModel,
-    schema.AlertPanelModel,
-    schema.GroupModel,
-    schema.EnclosureModel,
-)
+#: The schema of each type of element that isn't a symbol.
+_MODEL_OF: Mapping[str, type[BaseModel]] = {
+    "line": schema.LineModel,
+    "text": schema.TextModel,
+    "node": schema.NodeModel,
+    "tile": schema.TileModel,
+    "room": schema.RoomModel,
+    "wall": schema.WallModel,
+    "alert_log": schema.LogModel,
+    "alert_panel": schema.AlertPanelModel,
+    "group": schema.GroupModel,
+    "enclosure": schema.EnclosureModel,
+}
+_MODELS: tuple[type[BaseModel], ...] = (schema.PageModel, schema.SymbolModel, *_MODEL_OF.values())
 
 
 @dataclass(frozen=True)
@@ -90,33 +94,46 @@ def _coordinates(element: dict[str, Any]) -> Iterator[YamlPath]:
             yield key, i
 
 
-def outline(text: str) -> tuple[dict[str, int], list[Handle]]:
-    """The line each top-level element of a valid page starts on (from 1), and every
-    coordinate they hold."""
-    elements: Any = _yaml().load(text).get("elements") or []
-    lines, handles = {}, []
-    for i, element in enumerate(elements):
-        lines[str(element["id"])] = elements.lc.item(i)[0] + 1
+def outline(text: str) -> tuple[list[dict[str, Any]], list[Handle], dict[str, list[str]]]:
+    """What a valid page's text holds: each top-level element's id, first line (from 1)
+    and, for a line, the elements or ports it joins (``None`` for a coordinate); every
+    coordinate; and the names in the page's own ``defs``, by kind."""
+    page = _yaml().load(text)
+    raw: Any = page.get("elements") or []
+    elements, handles = [], []
+    for i, element in enumerate(raw):
+        name = str(element["id"])
+        ends = [e if isinstance(e := element.get(k), str) else None for k in ("from", "to")]
+        elements.append({"id": name, "line": raw.lc.item(i)[0] + 1, "ends": ends})
         for path in _coordinates(element):
             value = element
             for part in path:
                 value = value[part]
             at = (float(value[0]), float(value[1]))
-            handles.append(Handle(str(element["id"]), ("elements", i, *path), at))
-    return lines, handles
+            handles.append(Handle(name, ("elements", i, *path), at))
+    names = {kind: list(defined) for kind, defined in (page.get("defs") or {}).items()}
+    return elements, handles, names
 
 
-def move(text: str, path: Sequence[str | int], to: tuple[float, float]) -> str:
-    """``text`` with the coordinate at ``path`` set to ``to``. The YAML is written
-    again in the file's own list indentation: comments stay, and an element in
-    ``{...}`` over several lines is joined into one."""
+#: An emptied ``via``, with what separates it from the keys around it.
+_NO_VIA = re.compile(r"^ *via: \[\].*\n|via: \[\], |, via: \[\]", re.MULTILINE)
+
+
+def change(text: str, changes: Iterable[tuple[Sequence[str | int], list[Any]]]) -> str:
+    """``text`` with the coordinate, or a line's ``via``, at each path set to a value.
+    The YAML is written again in the file's own list indentation: comments stay, and
+    an element in ``{...}`` over several lines is joined into one."""
     yaml = _yaml()
     page = yaml.load(text)
-    point = page
-    for part in path:
-        point = point[part]
-    point[:] = [int(n) if n == int(n) else n for n in to]
-    return _written(yaml, page)
+    for (*parents, key), value in changes:
+        node = page
+        for part in parents:
+            node = node[part]
+        if key == "via" and key not in node:
+            node.insert(list(node).index("to"), key, _flow([]))
+        node[key][:] = _flow(value)
+    # Deleting an empty 'via' as YAML would take the comments below it along.
+    return _NO_VIA.sub("", _written(yaml, page))
 
 
 def _written(yaml: YAML, page: Any) -> str:
@@ -130,6 +147,8 @@ def _written(yaml: YAML, page: Any) -> str:
 
 def _flow(value: Any) -> Any:
     """``value`` written as ``{...}`` and ``[...]``."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
     if not isinstance(value, dict | list):
         return value
     node: Any = CommentedMap() if isinstance(value, dict) else CommentedSeq()
@@ -162,32 +181,126 @@ def add(text: str, kind: str, keys: Mapping[str, Any]) -> str:
     page = yaml.load(text)
     if not page.get("elements"):
         page["elements"] = CommentedSeq()
-    taken = {element.get("id") for element in page["elements"]}
-    new = next(i for n in count(1) if (i := f"{kind}_{n}") not in taken)
-    element = CommentedMap({"id": new, "type": kind})
+    element = CommentedMap({"id": _unused(page, kind), "type": kind})
     element.update({k: _flow(v) for k, v in keys.items()})
     page["elements"].append(element)
     return _written(yaml, page)
 
 
-def _schema_words(node: Any) -> Iterator[str]:
-    """The keys and fixed values in a JSON schema."""
+def _unused(page: Any, name: str) -> str:
+    taken = {element.get("id") for element in page["elements"]}
+    return next(i for n in count(1) if (i := f"{name}_{n}") not in taken)
+
+
+def _copy(node: Any) -> Any:
+    """``node`` in the same style without its comments, which may belong to what
+    follows it."""
+    if not isinstance(node, dict | list):
+        return node
+    copy: Any = CommentedMap() if isinstance(node, dict) else CommentedSeq()
+    if node.fa.flow_style():  # type: ignore[union-attr]
+        copy.fa.set_flow_style()
     if isinstance(node, dict):
-        yield from node.get("properties", ())
-        yield from (v for v in (*node.get("enum", ()), node.get("const")) if isinstance(v, str))
-        for value in node.values():
-            yield from _schema_words(value)
-    elif isinstance(node, list):
-        for value in node:
-            yield from _schema_words(value)
+        copy.update({k: _copy(v) for k, v in node.items()})
+    else:
+        copy.extend(_copy(v) for v in node)
+    return copy
+
+
+def duplicate(text: str, element_id: str) -> str:
+    """``text`` with a copy of an element at the end, a little down and to the right."""
+    yaml = _yaml()
+    page = yaml.load(text)
+    copy = _copy(next(e for e in page["elements"] if e["id"] == element_id))
+    copy["id"] = _unused(page, re.sub(r"_\d+$", "", element_id))
+    for path in _coordinates(copy):
+        point = copy
+        for part in path:
+            point = point[part]
+        point[:] = [n + COPY_OFFSET for n in point]
+    page["elements"].append(copy)
+    return _written(yaml, page)
+
+
+def remove(text: str, element_id: str) -> tuple[str, list[str]]:
+    """``text`` without an element, the lines that end on it and its place in an
+    enclosure (with the enclosure, if nothing is left in it); and the ids removed.
+    Comments around them stay: they may be about something else."""
+    yaml = _yaml()
+    page = yaml.load(text)
+    gone = {element_id}
+    for element in page["elements"]:
+        members: Any = element.get("contains") or []
+        ends = [e for k in ("from", "to") if isinstance(e := element.get(k), str)]
+        if element["type"] == "line" and any(
+            element_id in (end, end.rpartition(".")[0]) for end in ends
+        ):
+            gone.add(element["id"])
+        elif element_id in members:
+            members.remove(element_id)
+            if not members:
+                gone.add(element["id"])
+            text = _written(yaml, page)
+    # As text, since deleting an element as YAML would take the comments below it along.
+    elements = _yaml().load(text)["elements"]
+    lines = text.splitlines(keepends=True)
+    dash = elements.lc.col
+    for i in reversed(range(len(elements))):
+        if elements[i]["id"] not in gone:
+            continue
+        start = end = elements.lc.item(i)[0]
+        for n in range(start + 1, len(lines)):
+            content = lines[n].lstrip()
+            if content and not content.startswith("#"):
+                if len(lines[n]) - len(content) <= dash:
+                    break
+                end = n
+        del lines[start : end + 1]
+    text = "".join(lines)
+    if len(gone) == len(elements):
+        text = re.sub(r"^elements:", "elements: []", text, flags=re.MULTILINE)
+    return text, sorted(gone)
+
+
+def _alternatives(node: Any) -> Iterator[dict[str, Any]]:
+    """The schemas a value can have, alone or as an item of a list."""
+    for option in (*node.get("anyOf", ()), *node.get("oneOf", ()), node.get("items")):
+        if option:
+            yield from _alternatives(option)
+    yield node
+
+
+def _schema_names() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+    """By key: the keys that can go under it, and its fixed values. ``key.*`` has those
+    of the names under a key that takes any name, such as ``bind``."""
+    keys: defaultdict[str, set[str]] = defaultdict(set)
+    values: defaultdict[str, set[str]] = defaultdict(set)
+    for model in _MODELS:
+        root = model.model_json_schema()
+        parts = root.get("$defs", {})
+        for part in (root, *parts.values()):
+            for key, node in part.get("properties", {}).items():
+                for option in _alternatives(node):
+                    named = option.get("additionalProperties")
+                    under = [(key, option)]
+                    if isinstance(named, dict):
+                        under += [(f"{key}.*", o) for o in _alternatives(named)]
+                    for name, schema_ in under:
+                        target = parts.get(schema_.get("$ref", "").rpartition("/")[2], schema_)
+                        keys[name] |= target.get("properties", {}).keys()
+                        values[name] |= {v for v in target.get("enum", ()) if isinstance(v, str)}
+    return keys, values
 
 
 def _params(spec: SymbolSpec) -> Iterator[str]:
     """The params a symbol type has a default for, without those it works out itself."""
     for key, value in spec.params({}).items():
-        with suppress(ValueError):
+        try:
             spec.params({key: value})
-            yield key
+        except ValueError as exc:
+            if "unknown parameter" in str(exc):
+                continue  # not its own; else its value is only written otherwise
+        yield key
 
 
 def element_types(defs: Defs) -> list[str]:
@@ -196,20 +309,36 @@ def element_types(defs: Defs) -> list[str]:
     return sorted({*_TEMPLATES, "tile", *REGISTRY, *defs.glyphs})
 
 
-def words(defs: Defs, alerts: Alerts) -> set[str]:
-    """What a page's YAML can name: types, channels, params, keys, fixed values and
-    the house's own definitions."""
-    specs = [*REGISTRY.values(), *map(glyph_spec, defs.glyphs.values())]
+def vocabulary(defs: Defs, alerts: Alerts) -> dict[str, Any]:
+    """What a page's YAML can say, for completion: the keys, channels and params of each
+    type of element, and by key, the ``keys`` under it and the ``values`` it takes."""
+    keys, values = _schema_names()
+    properties = {m: m.model_json_schema()["properties"].keys() for m in _MODELS}
+    types: dict[str, dict[str, Iterable[str]]] = {
+        kind: {
+            "keys": properties[_MODEL_OF.get(kind, schema.SymbolModel)],
+            "channels": LINE_CHANNELS if kind == "line" else (),
+            "params": (),
+        }
+        for kind in (*element_types(defs), "line", "enclosure")
+    }
+    for kind in (*REGISTRY, *defs.glyphs):
+        spec = glyph_spec(defs.glyphs[kind]) if kind in defs.glyphs else REGISTRY[kind]
+        types[kind] |= {"channels": spec.channels, "params": _params(spec)}
+    named: dict[str, Iterable[str]] = {
+        **values,
+        "type": types,
+        "anchor": anchor_names(),
+        "format": FORMATS,
+        "thresholds": defs.thresholds,
+        "map": defs.maps,
+        "alerts": alerts.by_id(),
+        **dict.fromkeys(("system", "systems", "annunciator"), tuple(alerts.systems)),
+        **dict.fromkeys(("caution", "warning", "any", "when", "while"), tuple(defs.conditions)),
+    }
     return {
-        *element_types(defs),
-        *(word for model in _MODELS for word in _schema_words(model.model_json_schema())),
-        *(word for spec in specs for word in (*spec.channels, *_params(spec))),
-        *anchor_names(),
-        *FORMATS,
-        *defs.thresholds,
-        *defs.maps,
-        *defs.conditions,
-        *defs.placeholders,
-        *alerts.systems,
-        *alerts.by_id(),
+        "types": {kind: {k: sorted(v) for k, v in names.items()} for kind, names in types.items()},
+        "page": sorted(properties[schema.PageModel]),
+        "keys": {key: sorted(names) for key, names in keys.items() if names},
+        "values": {key: found for key, names in named.items() if (found := sorted(names))},
     }

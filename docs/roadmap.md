@@ -24,6 +24,9 @@ The YAML text is the only copy of the page, and the drawing comes from the same 
 2. **Drag (done):** move symbols, groups, text, nodes, line bends and room corners, on a 10-unit grid that Shift turns off. Clicking an element finds its YAML. The bottom 40 units are marked as reserved.
 3. **Add (done):** insert an element from a list of types, with its required channels filled in, and draw a line by clicking two ports. Tab completes the word at the cursor from the entities read at launch, the page's element ids and ports, the symbol types and channels, and the config's keys and fixed values.
 
+4. **Route and complete (done):** pull a line sideways to give it bends, which follow the elements they lead to. Completion offers what fits at the cursor, and entities with their states. Lines aren't routed around symbols, because pages also run them under frames on purpose.
+5. **Keys (done):** delete, duplicate and nudge the selected element.
+
 A drag or an added element changes the page through the YAML parser and writes the whole text again.
 This keeps comments, but it joins an element in `{...}` that spans several lines into one line, so a long element should have one key per line instead.
 
