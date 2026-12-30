@@ -12,7 +12,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient
 
 import mfdhome.cli as cli
-from mfdhome.config.edit import add, change, element_types, template
+from mfdhome.config.edit import add, change, element_types, remove, template
 from mfdhome.config.load import load_page, load_shared
 from mfdhome.server.editor import create_editor
 from mfdhome.sources.fixture import load_fixture
@@ -201,3 +201,65 @@ async def test_words(client: TestClient[Any, Any]) -> None:
     assert "threshold" in words["keys"]["flow"] and "scale" in words["keys"]["bind.*"]
     assert words["values"]["draw"] == ["cased", "plain", "wavy"]
     assert "caution" in words["values"]["map.*"] and "annunciator" in words["page"]
+
+
+CABINET = """\
+title: P
+elements:
+  # the bus
+  - id: bus
+    type: node
+    at: [100, 100]   # beside it
+
+  # --- equipment
+  - {id: main_1, type: breaker, at: [300, 100], bind: {state: switch.a}}   # main
+  - id: box
+    type: enclosure
+    contains: [main_1]
+    # inside the box
+    name: BOX
+
+  # --- lines
+  - {id: feed, type: line, from: bus, to: main_1.in}
+
+  # --- the rest
+  - {id: hall, type: room, points: [[1, 2], [3, 4], [5, 6]], label_at: [3, 3]}
+"""
+
+
+async def test_delete(client: TestClient[Any, Any]) -> None:
+    """With the lines on it and an enclosure it leaves empty, but no comment around."""
+    message = {"page": "p", "text": CABINET, "id": "main_1"}
+    answer = await (await client.post("/delete", json=message)).json()
+    assert answer["gone"] == ["box", "feed", "main_1"]
+    assert answer["text"] == (
+        "title: P\nelements:\n  # the bus\n  - id: bus\n    type: node\n"
+        "    at: [100, 100]   # beside it\n\n  # --- equipment\n\n  # --- lines\n\n"
+        "  # --- the rest\n"
+        "  - {id: hall, type: room, points: [[1, 2], [3, 4], [5, 6]], label_at: [3, 3]}\n"
+    )
+    left = answer["text"]
+    for last in ("bus", "hall"):
+        left, _gone = remove(left, last)
+    assert load_page("p.yaml", text=left).elements == ()
+    assert "- id: node_1" in add(left, "node", {"at": [1, 2]})
+
+
+def test_delete_keeps_an_enclosure_with_others_in_it() -> None:
+    text = CABINET.replace("[main_1]", "[main_1, bus]")
+    left, gone = remove(text, "main_1")
+    assert gone == ["feed", "main_1"] and "contains: [bus]" in left
+
+
+async def test_duplicate(client: TestClient[Any, Any]) -> None:
+    async def duplicated(name: str) -> str:
+        message = {"page": "p", "text": CABINET, "id": name}
+        text: str = (await (await client.post("/duplicate", json=message)).json())["text"]
+        assert text.startswith(CABINET)
+        return text.removeprefix(CABINET)
+
+    assert await duplicated("bus") == "  - id: bus_1\n    type: node\n    at: [120, 120]\n"
+    assert await duplicated("main_1") == (
+        "  - {id: main_2, type: breaker, at: [320, 120], bind: {state: switch.a}}\n"
+    )
+    assert "[[21, 22], [23, 24], [25, 26]], label_at: [23, 23]" in await duplicated("hall")

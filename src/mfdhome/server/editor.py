@@ -18,7 +18,16 @@ from typing import Any
 from aiohttp import web
 
 from mfdhome.config import Alerts, Config, ConfigError, Defs
-from mfdhome.config.edit import add, change, element_types, outline, template, vocabulary
+from mfdhome.config.edit import (
+    add,
+    change,
+    duplicate,
+    element_types,
+    outline,
+    remove,
+    template,
+    vocabulary,
+)
 from mfdhome.config.load import PAGE_ID, PAGES_DIR, load_page, load_shared
 from mfdhome.layout.path import Point
 from mfdhome.mfd.display import Display
@@ -162,6 +171,17 @@ def create_editor(directory: Path, state: StateSnapshot, now: datetime) -> web.A
             keys = template(kind, *load_shared(directory))
         return web.json_response({"text": add(message["text"], kind, keys)})
 
+    async def copy(request: web.Request) -> web.Response:
+        """The page's text with a copy of an element."""
+        _path, message = await body(request)
+        return web.json_response({"text": duplicate(message["text"], message["id"])})
+
+    async def delete(request: web.Request) -> web.Response:
+        """The page's text without an element and its lines, and the ids that went."""
+        _path, message = await body(request)
+        text, gone = remove(message["text"], message["id"])
+        return web.json_response({"text": text, "gone": gone})
+
     async def save(request: web.Request) -> web.Response:
         """Write a page, unless it has errors or its file no longer holds ``base``,
         the text the browser started from (``null``: a new page)."""
@@ -182,5 +202,7 @@ def create_editor(directory: Path, state: StateSnapshot, now: datetime) -> web.A
     app.router.add_get("/words", words)
     app.router.add_post("/change", edit)
     app.router.add_post("/add", insert)
+    app.router.add_post("/duplicate", copy)
+    app.router.add_post("/delete", delete)
     app.router.add_post("/save", save)
     return app

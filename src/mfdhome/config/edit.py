@@ -25,6 +25,9 @@ type YamlPath = tuple[str | int, ...]
 #: What a new symbol's channels are bound to, until someone picks an entity.
 TODO_ENTITY = "sensor.todo"
 
+#: How far down and to the right of an element its copy goes.
+COPY_OFFSET = 20
+
 #: New elements that aren't symbols, in the middle of a default page.
 _TEMPLATES: Mapping[str, dict[str, Any]] = {
     "node": {"at": [500, 300]},
@@ -178,12 +181,85 @@ def add(text: str, kind: str, keys: Mapping[str, Any]) -> str:
     page = yaml.load(text)
     if not page.get("elements"):
         page["elements"] = CommentedSeq()
-    taken = {element.get("id") for element in page["elements"]}
-    new = next(i for n in count(1) if (i := f"{kind}_{n}") not in taken)
-    element = CommentedMap({"id": new, "type": kind})
+    element = CommentedMap({"id": _unused(page, kind), "type": kind})
     element.update({k: _flow(v) for k, v in keys.items()})
     page["elements"].append(element)
     return _written(yaml, page)
+
+
+def _unused(page: Any, name: str) -> str:
+    taken = {element.get("id") for element in page["elements"]}
+    return next(i for n in count(1) if (i := f"{name}_{n}") not in taken)
+
+
+def _copy(node: Any) -> Any:
+    """``node`` in the same style without its comments, which may belong to what
+    follows it."""
+    if not isinstance(node, dict | list):
+        return node
+    copy: Any = CommentedMap() if isinstance(node, dict) else CommentedSeq()
+    if node.fa.flow_style():  # type: ignore[union-attr]
+        copy.fa.set_flow_style()
+    if isinstance(node, dict):
+        copy.update({k: _copy(v) for k, v in node.items()})
+    else:
+        copy.extend(_copy(v) for v in node)
+    return copy
+
+
+def duplicate(text: str, element_id: str) -> str:
+    """``text`` with a copy of an element at the end, a little down and to the right."""
+    yaml = _yaml()
+    page = yaml.load(text)
+    copy = _copy(next(e for e in page["elements"] if e["id"] == element_id))
+    copy["id"] = _unused(page, re.sub(r"_\d+$", "", element_id))
+    for path in _coordinates(copy):
+        point = copy
+        for part in path:
+            point = point[part]
+        point[:] = [n + COPY_OFFSET for n in point]
+    page["elements"].append(copy)
+    return _written(yaml, page)
+
+
+def remove(text: str, element_id: str) -> tuple[str, list[str]]:
+    """``text`` without an element, the lines that end on it and its place in an
+    enclosure (with the enclosure, if nothing is left in it); and the ids removed.
+    Comments around them stay: they may be about something else."""
+    yaml = _yaml()
+    page = yaml.load(text)
+    gone = {element_id}
+    for element in page["elements"]:
+        members: Any = element.get("contains") or []
+        ends = [e for k in ("from", "to") if isinstance(e := element.get(k), str)]
+        if element["type"] == "line" and any(
+            element_id in (end, end.rpartition(".")[0]) for end in ends
+        ):
+            gone.add(element["id"])
+        elif element_id in members:
+            members.remove(element_id)
+            if not members:
+                gone.add(element["id"])
+            text = _written(yaml, page)
+    # As text, since deleting an element as YAML would take the comments below it along.
+    elements = _yaml().load(text)["elements"]
+    lines = text.splitlines(keepends=True)
+    dash = elements.lc.col
+    for i in reversed(range(len(elements))):
+        if elements[i]["id"] not in gone:
+            continue
+        start = end = elements.lc.item(i)[0]
+        for n in range(start + 1, len(lines)):
+            content = lines[n].lstrip()
+            if content and not content.startswith("#"):
+                if len(lines[n]) - len(content) <= dash:
+                    break
+                end = n
+        del lines[start : end + 1]
+    text = "".join(lines)
+    if len(gone) == len(elements):
+        text = re.sub(r"^elements:", "elements: []", text, flags=re.MULTILINE)
+    return text, sorted(gone)
 
 
 def _alternatives(node: Any) -> Iterator[dict[str, Any]]:

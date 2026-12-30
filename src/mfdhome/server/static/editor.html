@@ -11,11 +11,13 @@ textarea { font: 13px/18px monospace; padding: 8px; background: #282828; color: 
   border: 0; resize: none; white-space: pre; tab-size: 2; }
 #drawing { overflow: auto; }
 #drawing svg { width: 100%; height: auto; display: block; }
+#drawing:focus { outline: none; }
 #drawing.old { opacity: 0.4; }
 #overlay * { fill: transparent; cursor: pointer; touch-action: none; }
 #overlay .movable { cursor: move; }
 #overlay :hover { stroke: #ebdbb2; stroke-opacity: 0.6; }
 #overlay polyline { fill: none; stroke: transparent; stroke-width: 8; cursor: move; }
+#overlay .selected { stroke: #83a598; stroke-width: 2; }
 #overlay .pulled { stroke: #ebdbb2; stroke-width: 2; }
 #overlay circle { fill: #ebdbb2; fill-opacity: 0.35; }
 #overlay .reserved { fill: #ebdbb2; fill-opacity: 0.06; pointer-events: none; }
@@ -32,8 +34,9 @@ textarea { font: 13px/18px monospace; padding: 8px; background: #282828; color: 
 <body>
 <header><select id="page"></select><button id="new">New page</button>
 <button id="save">Save</button>
-<select id="add"><option value="">Add...</option></select><button id="connect">Connect</button><span id="message"></span></header>
-<textarea id="text" spellcheck="false"></textarea><div id="drawing"></div><div id="matches"></div><ul id="issues"></ul>
+<select id="add"><option value="">Add...</option></select><button id="connect">Connect</button>
+<button id="duplicate" title="Ctrl+D">Duplicate</button><button id="delete" title="Delete">Delete</button><span id="message"></span></header>
+<textarea id="text" spellcheck="false"></textarea><div id="drawing" tabindex="0"></div><div id="matches"></div><ul id="issues"></ul>
 <script>
 "use strict";
 
@@ -49,6 +52,8 @@ let page = null;
 let latest = 0; // the last drawing asked for: answers to earlier ones are dropped
 let timer = null;
 let shown = null; // the last drawing, with what is on it
+let selected = null; // the id of the element that keys act on
+let nudging = null; // how far arrow keys have still to move it, while they do
 let connecting = null; // while connecting ports: [], or [the first port]
 let vocabulary = null;
 let cycle = null; // the completion Tab last put in, and the others
@@ -65,10 +70,11 @@ function post(path, message) {
   });
 }
 
-function goTo(line) {
+// Select a line of the text, for typing over it unless the drawing has the keys.
+function goTo(line, focus = true) {
   const start = text.value.split("\n").slice(0, line - 1).join("\n").length + (line > 1 ? 1 : 0);
   const end = text.value.indexOf("\n", start);
-  text.focus();
+  if (focus) text.focus();
   text.setSelectionRange(start, end < 0 ? text.value.length : end);
   text.scrollTop = (line - 8) * LINE_HEIGHT;
 }
@@ -84,20 +90,92 @@ function rewrite(value) {
   while (tail > 0 && old.at(-tail) !== "\n") tail--;
   text.focus();
   text.setSelectionRange(start, old.length - tail);
-  document.execCommand("insertText", false, value.slice(start, value.length - tail));
+  const lines = value.slice(start, value.length - tail);
+  document.execCommand(lines ? "insertText" : "delete", false, lines);
   goTo(value.slice(0, start).split("\n").length);
+  $("drawing").focus({ preventScroll: true });
 }
 
-// Have the server change the page's YAML, then draw the result.
+// Have the server change the page's YAML, then draw the result. Returns its answer.
 async function change(path, message) {
   const sent = text.value;
   if (sent !== drawn) return void ($("message").textContent = "fix the page's errors first");
   const response = await post(path, { page, text: sent, ...message }).catch(() => null);
-  if (response?.ok && text.value === sent) rewrite((await response.json()).text);
+  const answer = response?.ok && text.value === sent ? await response.json() : null;
+  if (answer) rewrite(answer.text);
   mark();
   clearTimeout(timer);
-  draw();
+  await draw();
+  return answer;
 }
+
+// Make an element the one that keys act on, and show its YAML.
+function select(id) {
+  selected = id;
+  for (const shape of document.querySelectorAll("#overlay [data-element]")) {
+    shape.classList.toggle("selected", shape.dataset.element === id);
+  }
+  const element = shown?.elements.find((e) => e.id === id);
+  if (element) goTo(element.line, false);
+  $("drawing").focus({ preventScroll: true });
+}
+
+const current = () => (text.value === drawn && shown?.elements.find((e) => e.id === selected)) || null;
+
+// Add something at the end of the page, and select it.
+async function append(path, message) {
+  if (await change(path, message)) select(shown.elements.at(-1).id);
+}
+
+function duplicate() {
+  const element = current();
+  if (!element) return void ($("message").textContent = "click an element first");
+  const placed = !element.route && shown.handles.some((h) => h.element === element.id);
+  if (placed) append("/duplicate", { id: element.id });
+  else $("message").textContent = `${element.id} is placed by what it joins, so it can't be duplicated`;
+}
+
+async function remove() {
+  const element = current();
+  if (!element) return void ($("message").textContent = "click an element first");
+  const answer = await change("/delete", { id: element.id });
+  if (answer) $("message").textContent = `deleted ${answer.gone.join(", ")} (Ctrl+Z: undo)`;
+}
+
+// Move the selected element, all its points alike. Presses that come while the last
+// one is being drawn add up.
+async function nudge(by) {
+  if (nudging) return void (nudging = nudging.map((n, axis) => n + by[axis]));
+  nudging = by;
+  while (nudging.some(Boolean)) {
+    const [element, shift] = [current(), nudging];
+    nudging = [0, 0];
+    if (!element || element.route) break;
+    const changes = shown.handles.filter((h) => h.element === element.id)
+      .map((h) => ({ path: h.path, value: h.at.map((n, axis) => n + shift[axis]) }));
+    if (!changes.length) break;
+    await change("/change", { changes: [...changes, ...followed(element.id, shift)] });
+  }
+  nudging = null;
+}
+
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+$("drawing").onkeydown = (event) => {
+  const control = event.ctrlKey || event.metaKey;
+  const key = event.key.toLowerCase();
+  if (control && (key === "z" || key === "y")) {
+    text.focus();
+    document.execCommand(key === "y" || event.shiftKey ? "redo" : "undo");
+    $("drawing").focus({ preventScroll: true });
+  } else if (control && key === "d") duplicate();
+  else if (control || event.altKey) return;
+  else if (key === "delete" || key === "backspace") remove();
+  else if (key === "escape") select(null);
+  else if (ARROWS[event.key] && selected) nudge(ARROWS[event.key].map((n) => n * (event.shiftKey ? GRID : 1)));
+  else return;
+  event.preventDefault();
+};
 
 // Follow a press on something drawn: a click finds its YAML, and a drag makes the
 // changes that follow, given how far it is and the event, shows and returns.
@@ -117,7 +195,7 @@ function press(event, element, follow) {
   shape.onpointerup = () => {
     shape.onpointermove = shape.onpointerup = null;
     if (changes) change("/change", { changes });
-    else goTo(element.line);
+    else select(element.id);
   };
 }
 
@@ -224,6 +302,11 @@ function overlay() {
     for (const [key, value] of Object.entries(attributes)) shape.setAttribute(key, value);
     return shape;
   };
+  const of = (id, shape) => {
+    shape.dataset.element = id;
+    shape.classList.toggle("selected", id === selected);
+    return shape;
+  };
   const layer = make("g", { id: "overlay" });
   layer.append(make("rect", { class: "reserved", y: height - RESERVED, width, height: RESERVED }));
   svg.append(layer);
@@ -243,21 +326,21 @@ function overlay() {
   for (const element of elements) {
     const group = groups.get(element.id);
     if (element.route) {
-      const shape = make("polyline", { points: element.route.join(" ") });
+      const shape = of(element.id, make("polyline", { points: element.route.join(" ") }));
       shape.onpointerdown = (event) => press(event, element, pulling(element, shape));
       lines.push(shape);
     } else if (group?.childElementCount) {
       const { x, y, width, height } = group.getBBox();
       const handle = handles.find((h) => h.element === element.id && h.path.at(-1) === "at");
       free.delete(handle);
-      const shape = make("rect", { x, y, width, height, class: handle ? "movable" : "" });
+      const shape = of(element.id, make("rect", { x, y, width, height, class: handle ? "movable" : "" }));
       shape.onpointerdown = (event) => press(event, element, handle && moving(element, handle, [group, shape]));
       (handle ? movable : still).push({ shape, area: width * height });
     }
   }
   for (const handle of free) {
     const element = elements.find((e) => e.id === handle.element);
-    const shape = make("circle", { cx: handle.at[0], cy: handle.at[1], r: 5, class: "movable" });
+    const shape = of(element.id, make("circle", { cx: handle.at[0], cy: handle.at[1], r: 5, class: "movable" }));
     shape.onpointerdown = (event) => press(event, element, moving(element, handle, [shape]));
     if (handle.path.at(-2) === "via") {
       const value = element.route.slice(1, -1).filter((_, i) => i !== handle.path.at(-1));
@@ -281,7 +364,7 @@ function connect(end) {
   if (!connecting.length) return setConnecting([end]);
   const ends = [connecting[0], end];
   setConnecting(null);
-  if (ends[0] !== end) change("/add", { ends });
+  if (ends[0] !== end) append("/add", { ends });
 }
 
 const KEY = /^"?([\w.&-]+)"?:(?=\s|$)/;
@@ -453,7 +536,7 @@ async function draw() {
 
 function open(id) {
   page = id;
-  drawn = shown = null;
+  drawn = shown = selected = null;
   setConnecting(null);
   suggest(null);
   $("page").replaceChildren(...Object.keys(pages).map((p) => new Option(p, p, false, p === id)));
@@ -502,10 +585,12 @@ text.oninput = () => {
 };
 
 $("add").onchange = (event) => {
-  change("/add", { type: event.target.value });
+  append("/add", { type: event.target.value });
   event.target.value = "";
 };
 
+$("duplicate").onclick = duplicate;
+$("delete").onclick = remove;
 $("connect").onclick = () => setConnecting(connecting ? null : []);
 
 fetch("/words").then((response) => response.json()).then((words) => {

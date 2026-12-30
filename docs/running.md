@@ -64,12 +64,22 @@ It also prints warnings, such as a flow arrow hidden under a group's frame, whic
 The drawing follows the text as you type.
 When the page has errors, they are listed below, and the last good drawing stays up, dimmed. Click an error to go to its line.
 
-Drag an element in the drawing to move it, and click it to find its YAML.
+Drag an element in the drawing to move it, and click it to select it and find its YAML.
 Dots mark the points that can be dragged on their own: nodes, the bends and free ends of lines, and the corners of rooms and walls.
 Items in a group move with it, because its grid places them.
 A drag snaps to multiples of 10, or to whole units while Shift is held, and Ctrl+Z in the text undoes it.
 A direction you barely move in keeps its value, so that aligned elements stay aligned.
 The shaded strip at the bottom is reserved for the banner and the soft keys.
+
+These keys act on the selected element, after a click in the drawing:
+
+| Key | Does |
+|---|---|
+| Arrow keys | Move it by 1 unit, or by 10 with Shift. A room or wall moves whole. |
+| Delete | Deletes it with the lines that end on it. An enclosure left empty goes too. Comments around it stay, so check whether they still apply. |
+| Ctrl+D | Adds a copy at the end of the YAML, with an id of its own. Lines and enclosures can't be copied, because what they join or contain places them. |
+| Ctrl+Z | Undoes the last change, as in the text |
+| Escape | Selects nothing |
 
 **Add...** puts a new element of the chosen type in the middle of the page and at the end of the YAML.
 Its main channels are bound to `sensor.todo`, to be replaced by an entity of yours.
