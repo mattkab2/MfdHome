@@ -188,6 +188,8 @@ The behavior itself is described in `docs/`.
 
 - **It is a prototyping helper, so keep it small.** It has no forms, because they would repeat the schema.
 - **The YAML text is the only copy of a page.** The browser holds it, and the server checks and draws whatever it is sent.
+- **Drags and added elements go through the YAML parser,** which keeps comments but joins an element in `{...}` over several lines into one. Deleting works on the text instead, because the parser ties the comments below an element to it.
+- **It doesn't route lines around symbols,** since pages also run them under frames on purpose.
 - **It listens on localhost only,** because it writes files. It also accepts only JSON, which another site's page can't send to it.
 
 ### Conventions for examples
