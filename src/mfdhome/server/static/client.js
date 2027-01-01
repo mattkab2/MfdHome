@@ -1,6 +1,7 @@
 // mfdhome display client: shows the live SVG, patches changed groups, and
 // sends taps back over the WebSocket: key presses (by position) and
-// acknowledgements (the banner, or a tile's alerts, named in its data-ack).
+// acknowledgements (the banner, or a tile's alerts, named in its data-ack). A
+// tap on an alert's tile or log row can also open its strip chart; the server decides.
 "use strict";
 
 const body = document.body;
@@ -29,6 +30,7 @@ function patch(svgText) {
     previous.length === serialized.length &&
     current.children.length === incoming.children.length &&
     current.getAttribute("data-page") === incoming.getAttribute("data-page") &&
+    current.getAttribute("data-chart") === incoming.getAttribute("data-chart") &&
     current.getAttribute("data-theme") === incoming.getAttribute("data-theme") &&
     [...current.children].every((el, i) => el.id === incoming.children[i].id);
   if (same) {
@@ -45,7 +47,12 @@ screen.addEventListener("click", (event) => {
   for (let el = event.target; el && el !== screen; el = el.parentElement) {
     if (el.id.startsWith("key-")) return send({ type: "key", key: el.id.slice(4) });
     if (el.id === "banner") return send({ type: "ack", target: "banner" });
-    if (el.dataset && el.dataset.ack) return send({ type: "ack", alerts: el.dataset.ack.split(" ") });
+    if (el.dataset && el.dataset.log) {
+      const [alert, at] = el.dataset.log.split(" ");
+      return send({ type: "chart", alert, at });
+    }
+    if (el.dataset && el.dataset.ack)
+      return send({ type: "ack", alerts: el.dataset.ack.split(" "), chart: "chart" in el.dataset });
   }
 });
 

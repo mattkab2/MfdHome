@@ -13,7 +13,8 @@ TOKEN = "test-token"
 class FakeHA:
     """Speaks enough of HA's websocket API: auth, get_states, subscribe_events,
     recorder/statistic_during_period (from ``statistics``: statistic id -> result),
-    history/history_during_period (from ``history``: entity id -> rows)
+    history/history_during_period (from ``history``: entity id -> rows;
+    refused while ``refuse_history``, held while ``history_gate`` is clear)
     and fire_event (kept in ``fired``; refused while ``refuse_events``)."""
 
     def __init__(
@@ -22,6 +23,9 @@ class FakeHA:
         self.states = states
         self.statistics = statistics or {}
         self.history: dict[str, list[dict[str, Any]]] = {}
+        self.refuse_history = False
+        self.history_gate = asyncio.Event()
+        self.history_gate.set()
         self.history_requests: list[dict[str, Any]] = []
         self.stat_requests: list[dict[str, Any]] = []
         self.sockets: list[web.WebSocketResponse] = []
@@ -64,6 +68,12 @@ class FakeHA:
                 await ws.send_json({"id": rid, "type": "result", "success": True, "result": result})
             elif kind == "history/history_during_period":
                 self.history_requests.append(request_msg)
+                refuse = self.refuse_history
+                await self.history_gate.wait()
+                if refuse:
+                    answer = {"id": rid, "type": "result", "success": False, "error": "no"}
+                    await ws.send_json(answer)
+                    continue
                 wanted = request_msg["entity_ids"]
                 result = {e: self.history[e] for e in wanted if e in self.history}
                 await ws.send_json({"id": rid, "type": "result", "success": True, "result": result})

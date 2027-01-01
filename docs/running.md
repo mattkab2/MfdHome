@@ -131,7 +131,7 @@ A states file is rendered as of its newest report, so an old file doesn't look s
 ### Strip charts
 
 A strip chart shows the readings behind an alert, so that you can see how they reached its limits.
-Displays can't open one yet. These two commands draw one as an image:
+[A tap on a display](config/displays.md#strip-charts) opens one. These two commands draw one as an image:
 
 ```bash
 mfdhome dump-history CONFIG freezer_warm --span 24h -o history.json
@@ -148,7 +148,8 @@ A value that is only compared with, such as a setpoint, is drawn as the limit on
 A dotted line marks missing data.
 
 The bar at the top shows when the alert was raised and cleared, and the shading shows how long its condition had to hold first.
-mfdhome works these times out by running the alert over the history, so acknowledgements aren't shown.
+On a display these times come from the alert history. `render` works them out by running the alert over the history file, so it can't show acknowledgements.
+`--chart-page 2` draws the readings that didn't fit on the first page.
 An alert that was already active when the history starts has no known beginning, and its bar reads ACTIVE.
 
 The chart ends at the present if the alert is active or was never raised in the history.

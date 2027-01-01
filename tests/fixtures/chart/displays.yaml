@@ -1,3 +1,4 @@
 displays:
-  tablet: {theme: lcd, size: [1000, 600], pages: [home]}
-  paper: {theme: eink_gray, size: [1000, 750], pages: [home], panel: gray16}
+  tablet: {theme: lcd, size: [1000, 600], pages: [home, alerts, log]}
+  paper: {theme: eink_gray, size: [1000, 750], pages: [home, alerts, log], panel: gray16, refresh: 5m}
+  kiosk: {theme: lcd, size: [1000, 600], home: alerts}

@@ -34,7 +34,7 @@ from mfdhome.mfd.strips import strips
 from mfdhome.model.alert import AlertDef
 from mfdhome.model.state import StateSnapshot, snapshot_from_ha_states
 from mfdhome.record import frames, write
-from mfdhome.render.chart import Chart, chart_window, render_chart
+from mfdhome.render.chart import Chart, chart_document, chart_window, draw_chart
 from mfdhome.render.page import (
     MIN_BANNER,
     banner_room,
@@ -317,7 +317,9 @@ def _draw_chart(config: Config, display: Display, args: argparse.Namespace) -> s
     page = config.pages[display.home]
     target = Target(display.id, display.width, display.height)
     size = (page.width, canvas_height(page, target))
-    return render_chart(chart, config.theme(display.id), target, size, config.defs.style.key_height)
+    theme = config.theme(display.id)
+    drawing = draw_chart(chart, theme, size, config.defs.style.key_height, args.chart_page - 1)
+    return chart_document(drawing, alert, theme, target, size)
 
 
 def render_time(state: StateSnapshot, given: str | None) -> datetime:
@@ -592,6 +594,9 @@ def parser() -> argparse.ArgumentParser:
         "--now", help="render as of this ISO 8601 time (default: the dump's newest report)"
     )
     render.add_argument("--chart", metavar="ALERT", help="draw this alert's strip chart instead")
+    render.add_argument(
+        "--chart-page", type=int, default=1, help="which page of the chart's strips (default: 1)"
+    )
     render.add_argument("--history", help="the chart's data, from 'dump-history'")
     render.add_argument("--span", default="6h", help="how much time the chart shows (default: 6h)")
     render.add_argument("-o", "--output", help="file to write (default: <display>.png or .svg)")

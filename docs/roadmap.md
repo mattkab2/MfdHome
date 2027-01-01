@@ -19,26 +19,27 @@ Any break gets a note in the changelog and an entry in [upgrading.md](upgrading.
 **Strip charts for alerts.** A strip chart shows the Home Assistant data behind an alert, so that a viewer can see how a reading reached its limit.
 A viewer opens a chart by hand, and an alert never opens one by itself.
 The design below was settled on 2026-12-29.
-The first step is done: [`render --chart`](running.md#strip-charts) draws one alert's chart from a history file. Displays can't open a chart yet.
+The first two steps are done, so [a display can open a chart](config/displays.md#strip-charts) of one alert.
 
 *Opening a chart*
 
 - **Alert tiles:** the first tap acknowledges the alert, as it does now. A tap on a tile with nothing left to acknowledge opens the chart. Advisories follow the same rule, or open on the first tap if that is simpler. The server decides what a tap means, so an e-paper panel needs no new firmware.
-- **Shared tiles:** the dark tile of an alert with several instances opens the strips of all of them, stacked. Active alerts come first by urgency, then the others by how recently they were raised.
+- **Shared tiles:** the dark tile of an alert with several instances opens the chart of one, and page up and page down go on to the charts of the others. Active alerts come first by urgency, then the others by how recently they were raised.
 - **Log rows:** a tap on a row in the alert log opens the chart at the time of that event. This also reaches alerts that have cleared, and works without acknowledging. Whether a row is large enough for a finger has to be tried on a panel.
 - **What stays the same:** the banner only acknowledges, system tiles don't open charts, and a locked display ignores the tap. A display without touch can't open a chart.
 
 *Time*
 
-- **Position:** the chart of an active alert ends at the present. One opened from the log is centered on its event, and one for a cleared alert on when it was last raised. An alert that was never raised ends at the present, which shows how close the reading is to its limit. Stacked strips share one time axis, positioned for the first alert.
+- **Position:** the chart of an active alert ends at the present. One opened from the log is centered on its event, and one for a cleared alert on when it was last raised. An alert that was never raised ends at the present, which shows how close the reading is to its limit. Each chart of a shared tile is positioned for its own alert.
 - **Span:** 1, 6 or 24 hours to begin with. Longer spans can follow, up to what Home Assistant's recorder holds (10 days by default). Long-term statistics are left out, because they are hourly and would hide a short spike.
 - **Updates:** an open chart redraws at the display's `refresh`.
 
 *Keys*
 
-While a chart is open, the four keys are back, shorter span, longer span and next.
-Next shows the strips that didn't fit, because a shared tile can need more than 20 of them.
-The chart closes by itself after a timeout, whose length is still to be chosen.
+While a chart is open, the four keys are back, page up, page down and span (decided 2026-12-31).
+The pages hold the strips that didn't fit.
+On a shared tile, page down goes on from the last page of one alert's chart to the next alert's chart, and from the last alert back to the first. Page up does the reverse. The span stays the same from one chart to the next, and the title shows which of the alerts it is.
+A chart stays open until back is pressed, without a timeout.
 
 *Drawing*
 
@@ -52,15 +53,15 @@ The chart closes by itself after a timeout, whose length is still to be chosen.
 
 - **Source:** the server reads Home Assistant's recorder when a chart is opened, and mfdhome keeps no copy. It passes the data to render with the states, so that render stays pure and charts work on every display.
 - **Waiting:** a chart can't be rendered ahead like a page, so it needs a "loading" and a "no data" state.
-- **Failures:** a history request needs a timeout and its own error handling. Today an unexpected failed request closes the connection to Home Assistant.
-- **Attributes:** an alert that reads an attribute needs a larger history request. Its cost on a Raspberry Pi has to be measured.
-- **Other sources:** scenarios and fixtures hold only current states, so they need made-up history for tests and demos.
+- **Failures:** a history request has a timeout and its own error handling, and can't close the connection to Home Assistant.
+- **Cost:** how long a busy alert takes on a Raspberry Pi has to be measured. The server logs the time for every chart.
+- **Other sources:** with a scenario or a states file, a chart shows what the states were since the server started.
 
 *Order of work*
 
 1. **Render one alert** with an option of `mfdhome render`, to settle how a chart looks. Done 2026-12-31.
-2. **Open and close charts** on a display, with the keys and the timeout.
-3. **Stack the strips** of a shared tile.
+2. **Open and close charts** on a display, with the keys. Done 2026-12-31.
+3. **Page through the alerts** of a shared tile, one chart each.
 
 A chart of any reading on a page, not only those behind an alert, is a stretch goal.
 

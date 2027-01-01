@@ -8,6 +8,9 @@ NEXT, so every page can be left; the middle two depend on the page:
 - the display's alerts page: ACK (ALERTS would go nowhere), LOCK
 - any other page: ALERTS, LOCK
 
+A strip chart open over the page has keys of its own: BACK in PREV's place, PG UP
+and PG DN where the alert log has them, and SPAN.
+
 A locked display can't change pages, so it can never reach a page without
 LOCK while locked, and nobody can lock it there: the lock can't get stuck.
 """
@@ -32,11 +35,14 @@ class Action(StrEnum):
     ACK = "ack"
     PAGE_UP = "page_up"  # newer log entries
     PAGE_DOWN = "page_down"  # older log entries
+    BACK = "back"  # closes a chart
+    SPAN = "span"  # how much time a chart shows
 
 
 type KeyActions = tuple[Action, Action, Action, Action]
 
 DEFAULT_ACTIONS: KeyActions = (Action.PREV, Action.ALERTS, Action.LOCK, Action.NEXT)
+CHART_ACTIONS: KeyActions = (Action.BACK, Action.PAGE_UP, Action.PAGE_DOWN, Action.SPAN)
 
 
 def key_actions(display: Display, page_id: str, paged: bool = False) -> KeyActions:

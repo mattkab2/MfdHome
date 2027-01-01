@@ -83,7 +83,7 @@ def by_severity(tiles: list[TileView]) -> list[TileView]:
 
 def _tile(placed: Placed, style: TileStyle, theme: Theme) -> str:
     view = placed.view
-    return tile(placed.x, placed.y, view.label, view.look, theme, view.alerts, style)
+    return tile(placed.x, placed.y, view.label, view.look, theme, view.alerts, style, chart=True)
 
 
 def _system_label(view: AlertView, system: str) -> str:

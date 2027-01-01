@@ -208,7 +208,9 @@ class PanelImages:
         self._rendered[display_id] = basis
         self._state[display_id] = self.runtime.view(display_id, now)
         self.observe(display_id, now)
-        stamp = stamp_text(self._changed_at[display_id], display.average)
+        # A chart shows live readings, even on a display that averages.
+        average = None if display_id in self.runtime.charts else display.average
+        stamp = stamp_text(self._changed_at[display_id], average)
         svg = self.runtime.render(display_id, stamp, now=now)
         self._touch[display_id] = self.runtime.touch_map(display_id, stamp, now=now)
         if cached is not None and cached[0] == svg:

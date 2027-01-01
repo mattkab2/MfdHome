@@ -155,6 +155,10 @@ The behavior itself is described in `docs/`.
 - **Traces are in the text color,** because the status colors belong to the limits and the alert's bar. A reading past one limit isn't an alert when the condition has other parts.
 - **Limits are dashed on every theme,** since a trace and a limit are otherwise alike on monochrome e-paper.
 - **Traces are steps,** because Home Assistant only records changes and a reading holds until the next one.
+- **A tap acknowledges before it opens a chart,** and the server decides which, so that devices only report touches. `data-chart` and `TouchZone.chart` mark the tiles that may open one.
+- **History is loaded beside the display, never in its way.** `server/charts.py` fetches with a timeout and replays in a worker thread, while the chart reads LOADING. A failure there can't close the connection to HA. An image request waits for the data, because e-paper redraws slowly.
+- **A chart's drawing is kept until something on it changes,** because a busy house renders every second.
+- **Events come from the alert history, and hold times from the replay,** which the history doesn't record.
 - **A held condition is charted as the entities it waits on,** since Home Assistant has no history of its value.
 
 ### Displays

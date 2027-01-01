@@ -23,7 +23,7 @@ from mfdhome.mfd.strips import strips
 from mfdhome.model.alert import Severity
 from mfdhome.model.recording import Recording
 from mfdhome.model.state import EntityState
-from mfdhome.render.chart import Chart, chart_window, render_chart, thin
+from mfdhome.render.chart import Chart, chart_document, chart_window, draw_chart, thin
 from mfdhome.replay import Replay, replay
 from mfdhome.sources.ha import HomeAssistant
 from mfdhome.sources.recording import changes_from_ha, load_recording, to_json
@@ -76,6 +76,7 @@ def draw(
     window: tuple[float, float] | None = None,
     size: tuple[float, float] = (1000, 600),
     events: tuple[AlertEvent, ...] = (),
+    page: int = 0,
 ) -> str:
     definition = config().alerts.by_id()[alert]
     result = replay(config(), definition, recording)
@@ -91,7 +92,8 @@ def draw(
         result.before,
         tz=UTC,
     )
-    return render_chart(chart, theme, TABLET, size, 48)
+    drawing = draw_chart(chart, theme, size, 48, page)
+    return chart_document(drawing, definition, theme, TABLET, size)
 
 
 def texts(drawing: str) -> list[str]:
@@ -297,9 +299,14 @@ class TestDrawing:
             ys = [y for line in polylines(drawing) for _, y in line]
             assert ys and all(0 <= y <= 600 for y in ys)
 
-    def test_strips_that_dont_fit_are_counted(self) -> None:
-        drawing = draw("freezer", freezer(), size=(1000, 220))
-        assert any(t.startswith("+1 MORE") for t in texts(drawing))
+    def test_strips_that_dont_fit_go_on_another_page(self) -> None:
+        first, second, past = (
+            texts(draw("freezer", freezer(), size=(1000, 220), page=n)) for n in (0, 1, 5)
+        )
+        assert any(t.startswith("PAGE 1/2") for t in first)
+        assert "GARAGE FREEZER" in first and "SWITCH.FREEZER" not in first
+        assert "GARAGE FREEZER" not in second and "SWITCH.FREEZER" in second
+        assert past == second
 
     def test_limits_close_together_have_separate_texts(self) -> None:
         drawing = draw("rate", recorded(60, sensor__rate={0: "95", 30: "9000"}))
