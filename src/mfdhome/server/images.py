@@ -35,6 +35,7 @@ import asyncio
 import hashlib
 import logging
 import statistics
+import time
 from collections import deque
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -215,7 +216,11 @@ class PanelImages:
         self._touch[display_id] = self.runtime.touch_map(display_id, stamp, now=now)
         if cached is not None and cached[0] == svg:
             return cached[1]
+        began = time.perf_counter()
         image = await self._rasterize(svg, display)
+        if display_id in self.runtime.charts:
+            spent = time.perf_counter() - began
+            logger.info("chart image for %s made in %.2fs", display_id, spent)
         self._image[display_id] = (svg, image)
         return image
 

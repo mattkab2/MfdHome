@@ -8,6 +8,7 @@ server supplies ``datetime.now(UTC)``.
 from __future__ import annotations
 
 import logging
+import sys
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, tzinfo
@@ -94,6 +95,8 @@ def _samples(config: Config, previous: Samples | None = None) -> Samples | None:
     return samples
 
 
+#: The last page of a chart, however many it has.
+LAST_PAGE = sys.maxsize
 #: What the SPAN key steps through, and where it starts.
 SPANS = (timedelta(hours=1), timedelta(hours=6), timedelta(hours=24))
 
@@ -113,16 +116,23 @@ class ChartData:
 
 @dataclass(frozen=True)
 class OpenChart:
-    """The strip chart a display shows over its page: of ``alert_id``, around ``at``
-    (``None``: wherever the alert is best seen, see ``chart_window``). ``data`` is
-    ``None`` while it loads, or once that has ``failed``."""
+    """The strip chart a display shows over its page: of one of ``alerts`` (ids, in
+    the order PG DN goes through them), around ``at`` (``None``: wherever the alert
+    is best seen, see ``chart_window``). ``page`` may be past the last one, which
+    shows the last. ``data`` is ``None`` while it loads, or once that has ``failed``."""
 
-    alert_id: str
+    alerts: tuple[str, ...]
     at: datetime | None
+    index: int = 0
     span: timedelta = SPANS[1]
     page: int = 0
     data: ChartData | None = None
     failed: bool = False
+
+    @property
+    def alert_id(self) -> str:
+        """The alert whose chart shows."""
+        return self.alerts[self.index]
 
     @property
     def wants(self) -> tuple[str, datetime | None, timedelta]:
@@ -406,7 +416,8 @@ class Runtime:
 
     def _press_chart(self, display_id: str, action: Action) -> Action | None:
         """BACK closes the chart, SPAN shows the next longer time (then the shortest),
-        PG UP/PG DN turn to its other strips."""
+        PG UP/PG DN turn to its other strips, and past those to the previous or next
+        alert's chart, around from the last to the first."""
         chart = self.charts[display_id]
         match action:
             case Action.BACK:
@@ -416,28 +427,44 @@ class Runtime:
                 # The page stays: its strips may take a page less with other data.
                 self.charts[display_id] = replace(chart, span=span, data=None, failed=False)
             case Action.PAGE_UP | Action.PAGE_DOWN:
-                pages = self._draw_chart(display_id).pages
-                turned = chart.page + (1 if action is Action.PAGE_DOWN else -1)
-                page = min(max(turned, 0), pages - 1)
-                if page == chart.page:
+                pages = self.draw_chart(display_id).pages
+                step = 1 if action is Action.PAGE_DOWN else -1
+                page = min(chart.page, pages - 1) + step
+                if 0 <= page < pages:
+                    self.charts[display_id] = replace(chart, page=page)
+                elif len(chart.alerts) > 1:
+                    index = (chart.index + step) % len(chart.alerts)
+                    page = 0 if step > 0 else LAST_PAGE
+                    self.charts[display_id] = replace(
+                        chart, index=index, page=page, data=None, failed=False
+                    )
+                else:
                     return None
-                self.charts[display_id] = replace(chart, page=page)
         return action
 
     def open_chart(
         self, display_id: str, alert_ids: Iterable[str], at: datetime | None = None
     ) -> bool:
-        """Open a strip chart on a display: of the alert in ``alert_ids`` most urgent now,
-        else the one raised last. ``at`` centers it on a past event."""
+        """Open the strip charts of a tile's alerts on a display: first those lit now, most
+        urgent first, then the others, last raised first. The tile of one instance of
+        an alert opens its chart, followed by the other instances'. ``at`` centers the
+        chart of a single alert on a past event."""
         known = self.config.alerts.by_id()
         alerts = [known[i] for i in alert_ids if i in known]
         if not alerts or self.locked.get(display_id, True):
             return False
+        first: tuple[str, ...] = ()
+        if len(alerts) == 1 and at is None:
+            first = (alerts[0].id,)
+            shared = alerts[0].shared.id
+            alerts = [a for a in known.values() if a.shared.id == shared]
         lit = attention_order(self.board, alerts) + attention_order(self.board, alerts, True)
-        raised = [e.alert_id for e in self.history if e.kind is EventKind.RAISED]
-        last = [i for i in reversed(raised) if any(a.id == i for a in alerts)]
-        chosen = next((a.id for a in lit), None) or next(iter(last), None) or alerts[0].id
-        self.charts[display_id] = OpenChart(chosen, at)
+        raised = [e.alert_id for e in reversed(self.history) if e.kind is EventKind.RAISED]
+        ids = {a.id: None for a in alerts}
+        order = dict.fromkeys(
+            (*first, *(a.id for a in lit), *(i for i in raised if i in ids), *ids)
+        )
+        self.charts[display_id] = OpenChart(tuple(order), at)
         return True
 
     def chart_loaded(
@@ -482,21 +509,31 @@ class Runtime:
         target = Target(display.id, display.width, display.height)
         return page.width, canvas_height(page, target)
 
-    def _draw_chart(self, display_id: str) -> ChartDrawing:
+    def draw_chart(self, display_id: str) -> ChartDrawing:
         """The display's chart without its bottom strip, drawn again only when something
         on it has changed: a busy house updates every second."""
         chart = self.charts[display_id]
         data, size = chart.data, self._canvas(display_id)
         events = self.events_of(chart.alert_id)
-        key = (chart.wants, chart.page, data and data.taken, chart.failed, len(events), size)
+        key = (
+            chart.wants,
+            chart.alerts,
+            chart.page,
+            data and data.taken,
+            chart.failed,
+            len(events),
+            size,
+        )
         drawn = self._drawn.get(display_id)
         if drawn is not None and drawn[0] == (self.version, key):
             return drawn[1]
         alert = self.config.alerts.by_id()[chart.alert_id]
         theme, defs = self.config.theme(display_id), self.config.defs
+        count = len(chart.alerts)
+        which = f"ALERT {chart.index + 1}/{count}" if count > 1 else ""
         if data is None:
             note = "HISTORY NOT AVAILABLE" if chart.failed else "LOADING"
-            drawing = chart_note(alert, note, theme, size)
+            drawing = chart_note(alert, note, theme, size, which)
         else:
             full = Chart(
                 alert,
@@ -509,7 +546,7 @@ class Runtime:
                 self._severity_before(alert.id),
                 self.tz,
             )
-            drawing = draw_chart(full, theme, size, defs.style.key_height, chart.page)
+            drawing = draw_chart(full, theme, size, defs.style.key_height, chart.page, which)
         self._drawn[display_id] = ((self.version, key), drawing)
         return drawing
 
@@ -542,7 +579,7 @@ class Runtime:
             size = self._canvas(display_id)
             strip = bottom_strip(size, theme, view, (), controls, as_of, self.config.defs.style)
             alert = self.config.alerts.by_id()[chart.alert_id]
-            drawing = self._draw_chart(display_id)
+            drawing = self.draw_chart(display_id)
             return chart_document(drawing, alert, theme, target, size, strip)
         page_id, seen, theme, target, view, controls = self._inputs(display_id, now, page)
         if controls is not None and locked is not None:

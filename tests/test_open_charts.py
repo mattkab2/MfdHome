@@ -46,6 +46,7 @@ def states(**values: str) -> StateSnapshot:
         "sensor__rate": "50",
         "binary_sensor__door": "off",
         "sensor__radio": "ready",
+        **{f"binary_sensor__leak_{i}": "off" for i in "abc"},
     }
     return {k.replace("__", ".", 1): EntityState(v) for k, v in {**quiet, **values}.items()}
 
@@ -149,6 +150,44 @@ class TestRuntime:
         assert runtime.charts["tablet"].alert_id == "freezer"  # lit
         assert not runtime.open_chart("tablet", ["gone"])
 
+    def test_order_on_a_shared_tile(self) -> None:
+        leaks = ["leak.a", "leak.b", "leak.c"]
+        runtime = Runtime(config(), tz=UTC)
+        runtime.update(states(), T0)
+        runtime.record([AlertEvent(T0, EventKind.RAISED, i) for i in ("leak.b", "leak.c")])
+        runtime.open_chart("tablet", leaks)
+        assert runtime.charts["tablet"].alerts == ("leak.c", "leak.b", "leak.a")  # raised last
+        runtime.update(states(binary_sensor__leak_a="on"), T0 + HOUR)
+        runtime.open_chart("tablet", leaks)
+        assert runtime.charts["tablet"].alerts == ("leak.a", "leak.c", "leak.b")  # lit first
+        # The tile of one instance opens it, then the others.
+        runtime.open_chart("tablet", ["leak.b"])
+        assert runtime.charts["tablet"].alerts == ("leak.b", "leak.a", "leak.c")
+        runtime.open_chart("tablet", ["leak.b"], T0)  # a log row: only its alert
+        assert runtime.charts["tablet"].alerts == ("leak.b",)
+
+    def test_paging_through_alerts(self) -> None:
+        runtime = freezing(Clock())
+        runtime._canvas = lambda display_id: (1000.0, 230.0)  # type: ignore[method-assign]
+        runtime.open_chart("tablet", ["freezer", "door"])
+
+        def title() -> str:
+            found = re.search(r"ALERT \d/\d( · PAGE \d/\d)?", runtime.render("tablet"))
+            return found[0] if found else ""
+
+        assert title() == "ALERT 1/2"  # also while loading
+        loaded(runtime, "tablet", T0)
+        seen = [title()]
+        runtime.press("tablet", "4", T0)
+        for key in "3332222":
+            loaded(runtime, "tablet", T0)
+            assert runtime.press("tablet", key, T0) is not None
+            loaded(runtime, "tablet", T0)
+            seen.append(title())
+        first, last, door = "ALERT 1/2 · PAGE 1/2", "ALERT 1/2 · PAGE 2/2", "ALERT 2/2"
+        assert seen == [first, last, door, first, door, last, first, door]
+        assert runtime.charts["tablet"].span == SPANS[2]  # kept from chart to chart
+
     def test_windows(self) -> None:
         runtime = freezing(Clock())
         now = T0 + 12 * HOUR
@@ -191,6 +230,25 @@ async def frame_with(ws: Any, text: str) -> str:
 
 
 class TestBrowser:
+    async def test_paging_loads_the_next_alert(
+        self, aiohttp_client: ClientFactory, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level("INFO")
+        runtime = Runtime(config(), tz=UTC)
+        runtime.update(states(), T0)
+        client = await aiohttp_client(create_app(runtime, clock=Clock(), history=History()))
+        ws = await client.ws_connect("/display/kiosk/ws")
+        frame = (await ws.receive_json())["svg"]
+        tile = re.search(r'data-ack="(leak[^"]*)" data-chart=""', frame)
+        assert tile is not None
+        await ws.send_json({"type": "ack", "alerts": tile[1].split(), "chart": True})
+        assert "LEAK: ATTIC" in await frame_with(ws, "BINARY_SENSOR.LEAK_A")
+        await ws.send_json({"type": "key", "key": "3"})
+        frame = await frame_with(ws, "BINARY_SENSOR.LEAK_B")
+        assert "LEAK: BATH" in frame and "ALERT 2/3" in frame
+        assert re.search(r"leak\.b: 1 changes fetched in .*, read in .*, drawn in", caplog.text)
+        await ws.close()
+
     async def test_first_tap_acknowledges_second_opens(self, aiohttp_client: ClientFactory) -> None:
         clock, history = Clock(), History()
         runtime = freezing(clock)

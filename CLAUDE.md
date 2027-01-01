@@ -156,6 +156,7 @@ The behavior itself is described in `docs/`.
 - **Limits are dashed on every theme,** since a trace and a limit are otherwise alike on monochrome e-paper.
 - **Traces are steps,** because Home Assistant only records changes and a reading holds until the next one.
 - **A tap acknowledges before it opens a chart,** and the server decides which, so that devices only report touches. `data-chart` and `TouchZone.chart` mark the tiles that may open one.
+- **PG UP and PG DN go through a tile's alerts, one chart each,** instead of stacking them, so that each is positioned for its own alert. The order is fixed when the chart opens, so that it doesn't change under the viewer.
 - **History is loaded beside the display, never in its way.** `server/charts.py` fetches with a timeout and replays in a worker thread, while the chart reads LOADING. A failure there can't close the connection to HA. An image request waits for the data, because e-paper redraws slowly.
 - **A chart's drawing is kept until something on it changes,** because a busy house renders every second.
 - **Events come from the alert history, and hold times from the replay,** which the history doesn't record.

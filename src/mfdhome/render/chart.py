@@ -639,21 +639,29 @@ def _drawing(parts: Sequence[str], size: tuple[float, float], theme: Theme) -> s
     return backdrop + svg.element("g", {"id": "chart"}, parts)
 
 
-def chart_note(alert: AlertDef, note: str, theme: Theme, size: tuple[float, float]) -> ChartDrawing:
-    """A chart with nothing to draw yet: its title, and ``note`` in the middle."""
+def chart_note(
+    alert: AlertDef, note: str, theme: Theme, size: tuple[float, float], which: str = ""
+) -> ChartDrawing:
+    """A chart with nothing to draw yet: its title, and ``note`` in the middle.
+    ``which`` is as for :func:`draw_chart`."""
     width, height = size
     middle = text_at(width / 2, height / 2, note, theme, theme.label_font_size, theme.text_color)
     return ChartDrawing(
-        _drawing([*_title(alert.message, "", width, theme), middle], size, theme), 1
+        _drawing([*_title(alert.message, which, width, theme), middle], size, theme), 1
     )
 
 
 def draw_chart(
-    chart: Chart, theme: Theme, size: tuple[float, float], strip: float, page: int = 0
+    chart: Chart,
+    theme: Theme,
+    size: tuple[float, float],
+    strip: float,
+    page: int = 0,
+    which: str = "",
 ) -> ChartDrawing:
     """Page ``page`` (from 0) of ``chart`` on a canvas of ``size``, leaving the bottom
-    ``strip`` free for the banner and the keys. Output is deterministic, as for a
-    page."""
+    ``strip`` free for the banner and the keys. ``which`` says which of several alerts
+    this is, when the keys lead to others. Output is deterministic, as for a page."""
     width, height = size
     left, right = MARGIN + LEFT, width - MARGIN - RIGHT
     lane = Box(left, TITLE_HEIGHT, right, TITLE_HEIGHT + LANE_HEIGHT)
@@ -688,10 +696,9 @@ def draw_chart(
         ]
         body.append(svg.element("g", {}, parts))
         y += NAME_HEIGHT + tall + GAP
-    period = _period(chart)
-    if len(pages) > 1:
-        period = f"PAGE {page + 1}/{len(pages)} · {period}"
-    title = _title(chart.alert.message, period, width, theme)
+    paging = f"PAGE {page + 1}/{len(pages)}" if len(pages) > 1 else ""
+    note = " · ".join(filter(None, (which, paging, _period(chart))))
+    title = _title(chart.alert.message, note, width, theme)
     whole_chart = [*title, *_lane(_Plot(lane, chart, theme)), *body, *times]
     return ChartDrawing(_drawing(whole_chart, size, theme), len(pages))
 
