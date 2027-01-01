@@ -12,7 +12,8 @@ TOKEN = "test-token"
 
 class FakeHA:
     """Speaks enough of HA's websocket API: auth, get_states, subscribe_events,
-    recorder/statistic_during_period (from ``statistics``: statistic id -> result)
+    recorder/statistic_during_period (from ``statistics``: statistic id -> result),
+    history/history_during_period (from ``history``: entity id -> rows)
     and fire_event (kept in ``fired``; refused while ``refuse_events``)."""
 
     def __init__(
@@ -20,6 +21,8 @@ class FakeHA:
     ) -> None:
         self.states = states
         self.statistics = statistics or {}
+        self.history: dict[str, list[dict[str, Any]]] = {}
+        self.history_requests: list[dict[str, Any]] = []
         self.stat_requests: list[dict[str, Any]] = []
         self.sockets: list[web.WebSocketResponse] = []
         self.subscriptions: dict[web.WebSocketResponse, int] = {}
@@ -58,6 +61,11 @@ class FakeHA:
             elif kind == "recorder/statistic_during_period":
                 self.stat_requests.append(request_msg)
                 result = self.statistics.get(request_msg["statistic_id"], {})
+                await ws.send_json({"id": rid, "type": "result", "success": True, "result": result})
+            elif kind == "history/history_during_period":
+                self.history_requests.append(request_msg)
+                wanted = request_msg["entity_ids"]
+                result = {e: self.history[e] for e in wanted if e in self.history}
                 await ws.send_json({"id": rid, "type": "result", "success": True, "result": result})
             elif kind == "fire_event":
                 if self.refuse_events:

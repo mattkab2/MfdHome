@@ -7,6 +7,8 @@ from collections.abc import Iterable, Iterator
 
 from mfdhome.conditions.model import AnyOf, Rule
 from mfdhome.config.load import Config
+from mfdhome.mfd.strips import alert_refs
+from mfdhome.model.alert import AlertDef
 from mfdhome.model.binding import ConditionBinding, EntityRef, Statistic
 from mfdhome.model.page import Element, GroupElement, LineElement, SymbolElement
 
@@ -80,3 +82,20 @@ def entity_uses(config: Config) -> dict[str, list[str]]:
 def statistics(config: Config) -> frozenset[tuple[str, Statistic]]:
     """Every (entity, statistic) the config reads, for the source to fetch."""
     return frozenset((r.entity_id, r.stat) for r, _ in _refs(config) if r.stat is not None)
+
+
+def history_needs(config: Config, alert: AlertDef) -> dict[str, frozenset[str]]:
+    """The entities whose history shows why ``alert`` was raised, each with the
+    attributes it reads: those in its conditions and its links, and the others in
+    their stale groups, whose reports keep them from going stale."""
+    refs = list(alert_refs(alert, config.defs.held))
+    for name in alert.requires:
+        refs += _in_expr(config.alerts.links[name])
+    needs: defaultdict[str, set[str]] = defaultdict(set)
+    for ref in refs:
+        needs[ref.entity_id] |= {ref.attribute} if ref.attribute else set()
+    for group in config.defs.stale_after.groups:
+        if group & needs.keys():
+            for entity_id in group:
+                needs[entity_id] |= set()
+    return {k: frozenset(v) for k, v in sorted(needs.items())}

@@ -1,0 +1,3 @@
+displays:
+  tablet: {theme: lcd, size: [1000, 600], pages: [home]}
+  paper: {theme: eink_gray, size: [1000, 750], pages: [home], panel: gray16}

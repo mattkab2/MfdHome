@@ -59,7 +59,7 @@ src/mfdhome/
                events, page selection and keys; the caller supplies the clock
   server/      The live runtime, the aiohttp server, panel images, the
                config builder, the add-on wrapper and the relay
-  simulate.py, record.py, cli.py
+  simulate.py, record.py, replay.py, cli.py
   fonts/       The bundled font, the only one used for panel images
 tests/
   fixtures/    HA states as JSON, and a test config
@@ -148,6 +148,14 @@ The behavior itself is described in `docs/`.
 - **mfdhome sends no notifications.** It fires events that HA automations route. Only the add-on and the standalone image do so by default, because a second server would notify twice.
 - **There is no clock in conditions.** Time of day comes from a Schedule helper in HA.
 - **Controlling the house never depends on mfdhome.** It doesn't switch breakers, or arm, disarm or silence an alarm, and no control passes through its server. A device may show a page beside its own controls, which talk to Home Assistant directly and keep working when mfdhome is down.
+
+### Strip charts
+
+- **A chart shows what the alert read,** so `replay.py` runs the alert through the server's `Runtime` over the history. Stale readings are then gaps and bridged zeros are filled, and the hold times come from the same code as live ones.
+- **Traces are in the text color,** because the status colors belong to the limits and the alert's bar. A reading past one limit isn't an alert when the condition has other parts.
+- **Limits are dashed on every theme,** since a trace and a limit are otherwise alike on monochrome e-paper.
+- **Traces are steps,** because Home Assistant only records changes and a reading holds until the next one.
+- **A held condition is charted as the entities it waits on,** since Home Assistant has no history of its value.
 
 ### Displays
 

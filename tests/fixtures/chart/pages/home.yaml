@@ -1,0 +1,4 @@
+title: HOME
+canvas: {width: 1000, height: 600}
+elements:
+  - {id: freezer, type: gauge, at: [500, 300], bind: {value: sensor.freezer}}

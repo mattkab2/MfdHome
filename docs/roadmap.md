@@ -18,7 +18,8 @@ Any break gets a note in the changelog and an entry in [upgrading.md](upgrading.
 
 **Strip charts for alerts.** A strip chart shows the Home Assistant data behind an alert, so that a viewer can see how a reading reached its limit.
 A viewer opens a chart by hand, and an alert never opens one by itself.
-The design below was settled on 2026-12-29, and none of it is built.
+The design below was settled on 2026-12-29.
+The first step is done: [`render --chart`](running.md#strip-charts) draws one alert's chart from a history file. Displays can't open a chart yet.
 
 *Opening a chart*
 
@@ -41,7 +42,7 @@ The chart closes by itself after a timeout, whose length is still to be chosen.
 
 *Drawing*
 
-- **Strips:** each entity that the alert's conditions read gets a strip of its own, so traces never have to be told apart by color. Numbers are drawn as traces, and states such as `on` as bands.
+- **Strips:** each value that the alert's conditions test gets a strip of its own, so traces never have to be told apart by color. A value that is only compared with is drawn as the limit, without a strip. Numbers are drawn as traces, and states such as `on` as bands.
 - **Limits:** each limit is drawn on the strip of the value it tests, including those of the alert's levels and its `clear` condition. A limit that follows another value is drawn from that value's history, with its scale and offset.
 - **Events:** marks show when the alert was raised, escalated, cleared and acknowledged, from mfdhome's own history. The time between crossing the limit and raising the alert is shaded, because otherwise the hold time looks like a mistake.
 - **Missing data:** `unavailable` is a marked gap. A condition with `older_than` tests a timestamp, so its strip plots the age.
@@ -57,7 +58,7 @@ The chart closes by itself after a timeout, whose length is still to be chosen.
 
 *Order of work*
 
-1. **Render one alert** with an option of `mfdhome render`, to settle how a chart looks.
+1. **Render one alert** with an option of `mfdhome render`, to settle how a chart looks. Done 2026-12-31.
 2. **Open and close charts** on a display, with the keys and the timeout.
 3. **Stack the strips** of a shared tile.
 

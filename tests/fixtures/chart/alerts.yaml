@@ -1,0 +1,57 @@
+# One alert for each thing a strip chart draws.
+systems: [HOUSE]
+links:
+  radio: {when: [{entity: sensor.radio, eq: ready}]}
+alerts:
+  # Levels, a hold, a clear limit and a state beside the number.
+  - id: freezer
+    system: HOUSE
+    message: FREEZER WARM
+    for: 10m
+    levels:
+      - {severity: caution, when: [{entity: sensor.freezer, gt: 15}, {entity: switch.freezer, eq: "on"}]}
+      - {severity: warning, when: [{entity: sensor.freezer, gt: 25}]}
+    clear: [{entity: sensor.freezer, lt: 8}]
+  # A limit that follows another value.
+  - id: not_heating
+    severity: caution
+    system: HOUSE
+    message: NOT HEATING
+    for: 30m
+    when:
+      - entity: climate.main
+        attribute: current_temperature
+        lt: {entity: climate.main, attribute: temperature, offset: -3}
+      - {entity: climate.main, eq: heat}
+  - id: door
+    severity: advisory
+    system: HOUSE
+    message: DOOR OPEN
+    for: 5m
+    escalate: 55m
+    requires: [radio]
+    when: [{entity: binary_sensor.door, eq: "on"}]
+  - id: sensor_quiet
+    severity: caution
+    system: HOUSE
+    message: SENSOR QUIET
+    when: [{entity: sensor.last_seen, older_than: 2h}]
+  - id: blower
+    severity: caution
+    system: HOUSE
+    message: BLOWER WITHOUT AIRFLOW
+    short: BLOWER
+    when: [blower, {entity: sensor.airflow, lt: 100}]
+  - id: load
+    severity: advisory
+    system: HOUSE
+    message: METER LOST
+    when: [{entity: sensor.load, unavailable: true}]
+  - id: rate
+    severity: advisory
+    system: HOUSE
+    message: RATE OUT OF RANGE
+    short: RATE
+    any:
+      - {entity: sensor.rate, lt: 1}
+      - {entity: sensor.rate, between: [90, 100]}
