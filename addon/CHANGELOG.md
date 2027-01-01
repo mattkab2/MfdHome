@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0
+
+- **Strip charts for alerts:** a tap on an alert's tile with nothing left to
+  acknowledge, or on a row of the alert log, opens a chart of the readings
+  behind the alert, with its limits and the times it was raised, acknowledged
+  and cleared. The first tap on a tile still acknowledges. The keys are BACK,
+  PG UP, PG DN and SPAN (1, 6 or 24 hours), and a chart stays open until BACK.
+  See `docs/config/displays.md`.
+- **The readings come from Home Assistant's recorder,** so an entity that it
+  excludes has no data. A busy alert can take a while to load over 24 hours,
+  and the log shows how long each chart took to work out.
+- **Panels need no new firmware** if they send touches to the touch route. An
+  image can take up to 10 s while a chart loads, so give the request a longer
+  timeout, such as 15 s.
+- **Charts as image files:** `mfdhome dump-history` and `mfdhome render
+  --chart` draw one on your computer. See `docs/running.md`.
+- **Configs need no changes.**
+
 ## 1.2.0
 
 - **A config builder:** `mfdhome edit CONFIG` opens a page's YAML in a browser,
