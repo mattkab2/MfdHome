@@ -1,5 +1,5 @@
 # One alert for each thing a strip chart draws.
-systems: [HOUSE]
+systems: [HOUSE, WATER]
 links:
   radio: {when: [{entity: sensor.radio, eq: ready}]}
 alerts:
@@ -55,3 +55,13 @@ alerts:
     any:
       - {entity: sensor.rate, lt: 1}
       - {entity: sensor.rate, between: [90, 100]}
+  # One alert for each of several sensors, which share a tile while dark.
+  - id: leak
+    severity: caution
+    system: WATER
+    message: LEAK
+    each:
+      - {entity: binary_sensor.leak_a, short: A, name: ATTIC}
+      - {entity: binary_sensor.leak_b, short: B, name: BATH}
+      - {entity: binary_sensor.leak_c, short: C, name: CELLAR}
+    when: [{eq: "on"}]

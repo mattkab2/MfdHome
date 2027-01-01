@@ -16,6 +16,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from datetime import datetime, timedelta
+from itertools import pairwise
 
 from mfdhome.config.inventory import history_needs
 from mfdhome.config.load import Config
@@ -47,16 +48,11 @@ def _prepare(
     config: Config, alert: AlertDef, recording: Recording, start: datetime, end: datetime
 ) -> Replay:
     """The replay of ``alert``, with its readings thinned for a chart of that time."""
-    began = time.perf_counter()
     played = replay(config, alert, recording)
     refs = alert_refs(alert, config.defs.held)
     # An attribute's extremes can't be told from the state's, and its changes are few.
     plain = {r.key for r in refs} - {r.key for r in refs if r.attribute}
     slim = thinned(played.recording, plain, start, end, COLUMNS)
-    count = sum(map(len, recording.changes.values()))
-    logger.info(
-        "chart of %s: %d changes read in %.1fs", alert.id, count, time.perf_counter() - began
-    )
     return Replay(slim, played.events, played.waits, played.before)
 
 
@@ -111,18 +107,29 @@ class ChartLoader:
         runtime, config = self.runtime, self.runtime.config
         alert = config.alerts.by_id()[chart.alert_id]
         start, end = runtime.chart_window(chart, now)
-        data = None
+        data, count = None, 0
+        times = [time.perf_counter()]
         try:
             if self.fetch is not None:
                 needs = history_needs(config, alert)
                 async with asyncio.timeout(TIMEOUT):
                     recording = await self.fetch(needs, start - alert.hold - LEAD, end)
+                times.append(time.perf_counter())
+                count = sum(map(len, recording.changes.values()))
                 if recording.end > recording.start:
                     played = await asyncio.to_thread(_prepare, config, alert, recording, start, end)
                     data = ChartData(played.recording, played.waits, start, end, now, events)
         except Exception as exc:
             logger.warning("no history for the chart of %s: %s", alert.id, exc or repr(exc))
+        times.append(time.perf_counter())
         runtime.chart_loaded(display_id, chart.wants, data)
+        current = runtime.charts.get(display_id)
+        if data is not None and current is not None and current.wants == chart.wants:
+            runtime.draw_chart(display_id)  # kept until it is sent
+            times.append(time.perf_counter())
+            spent = [after - before for before, after in pairwise(times)]
+            line = "chart of %s: %d changes fetched in %.2fs, read in %.2fs, drawn in %.2fs"
+            logger.info(line, alert.id, count, *spent)
         with contextlib.suppress(ConnectionError):  # a browser that just left
             await self._ready(display_id)
 

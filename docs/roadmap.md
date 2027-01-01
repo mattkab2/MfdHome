@@ -19,13 +19,13 @@ Any break gets a note in the changelog and an entry in [upgrading.md](upgrading.
 **Strip charts for alerts.** A strip chart shows the Home Assistant data behind an alert, so that a viewer can see how a reading reached its limit.
 A viewer opens a chart by hand, and an alert never opens one by itself.
 The design below was settled on 2026-12-29.
-The first two steps are done, so [a display can open a chart](config/displays.md#strip-charts) of one alert.
+All three steps are done, and [a display can open a chart](config/displays.md#strip-charts).
 
 *Opening a chart*
 
 - **Alert tiles:** the first tap acknowledges the alert, as it does now. A tap on a tile with nothing left to acknowledge opens the chart. Advisories follow the same rule, or open on the first tap if that is simpler. The server decides what a tap means, so an e-paper panel needs no new firmware.
-- **Shared tiles:** the dark tile of an alert with several instances opens the chart of one, and page up and page down go on to the charts of the others. Active alerts come first by urgency, then the others by how recently they were raised.
-- **Log rows:** a tap on a row in the alert log opens the chart at the time of that event. This also reaches alerts that have cleared, and works without acknowledging. Whether a row is large enough for a finger has to be tried on a panel.
+- **Shared tiles:** the dark tile of an alert with several instances opens the chart of one, and page up and page down go on to the charts of the others. Active alerts come first by urgency, then the others by how recently they were raised. Once an instance is lit it has a tile of its own, which opens its chart first and leads to the others the same way.
+- **Log rows:** a tap on a row in the alert log opens the chart at the time of that event. This also reaches alerts that have cleared, and works without acknowledging. A row is large enough for a finger on a 10.3-inch panel (tried 2027-01-01).
 - **What stays the same:** the banner only acknowledges, system tiles don't open charts, and a locked display ignores the tap. A display without touch can't open a chart.
 
 *Time*
@@ -54,14 +54,14 @@ A chart stays open until back is pressed, without a timeout.
 - **Source:** the server reads Home Assistant's recorder when a chart is opened, and mfdhome keeps no copy. It passes the data to render with the states, so that render stays pure and charts work on every display.
 - **Waiting:** a chart can't be rendered ahead like a page, so it needs a "loading" and a "no data" state.
 - **Failures:** a history request has a timeout and its own error handling, and can't close the connection to Home Assistant.
-- **Cost:** how long a busy alert takes on a Raspberry Pi has to be measured. The server logs the time for every chart.
+- **Cost:** running an alert over 50,000 readings took 1.5 s on a Raspberry Pi 5 (2027-01-01). The server logs how long it takes to fetch, read and draw every chart.
 - **Other sources:** with a scenario or a states file, a chart shows what the states were since the server started.
 
 *Order of work*
 
 1. **Render one alert** with an option of `mfdhome render`, to settle how a chart looks. Done 2026-12-31.
 2. **Open and close charts** on a display, with the keys. Done 2026-12-31.
-3. **Page through the alerts** of a shared tile, one chart each.
+3. **Page through the alerts** of a shared tile, one chart each. Done 2027-01-01.
 
 A chart of any reading on a page, not only those behind an alert, is a stretch goal.
 
