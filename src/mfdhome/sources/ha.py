@@ -18,12 +18,15 @@ import logging
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable, Collection, Mapping
+from datetime import datetime
 from typing import Any
 
 import aiohttp
 
 from mfdhome.model.binding import Statistic
+from mfdhome.model.recording import Recording
 from mfdhome.model.state import EntityState, StateSnapshot, snapshot_from_ha_states
+from mfdhome.sources.recording import changes_from_ha
 
 logger = logging.getLogger(__name__)
 
@@ -167,6 +170,38 @@ class HomeAssistant:
                 result = await self._result(ws, request_id, strict=False)
                 states[stat.key(entity_id)] = statistic_state(entity_id, stat, result, states)
             return states
+
+    async def history_once(
+        self, entities: Mapping[str, Collection[str]], start: datetime, end: datetime
+    ) -> Recording:
+        """Connect, fetch ``entities``' history from ``start`` to ``end`` and disconnect.
+
+        Each entity comes with the attributes to keep from its history. Only an
+        entity with some is asked for with its attributes, which make the
+        answer many times larger. Entities are fetched one by one, and answers
+        may be of any size.
+        """
+        async with self._session.ws_connect(self.url, max_msg_size=0) as ws:
+            await self._authenticate(ws)
+            await ws.send_json({"id": 1, "type": "get_states"})
+            states = snapshot_from_ha_states(await self._result(ws, 1))
+            changes = {}
+            for request_id, (entity_id, attributes) in enumerate(sorted(entities.items()), 2):
+                await ws.send_json(
+                    {
+                        "id": request_id,
+                        "type": "history/history_during_period",
+                        "start_time": start.isoformat(),
+                        "end_time": end.isoformat(),
+                        "entity_ids": [entity_id],
+                        "significant_changes_only": False,
+                        "no_attributes": not attributes,
+                    }
+                )
+                rows = (await self._result(ws, request_id) or {}).get(entity_id, [])
+                now = states[entity_id].attributes if entity_id in states else {}
+                changes[entity_id] = changes_from_ha(rows, now, attributes, start)
+            return Recording(start, end, changes)
 
     async def _session_loop(self, on_change: OnChange) -> None:
         async with self._session.ws_connect(self.url, heartbeat=30) as ws:

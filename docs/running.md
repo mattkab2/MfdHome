@@ -38,6 +38,7 @@ The token is only sent to Home Assistant, and is never logged or passed to a dis
 | [`render CONFIG DISPLAY`](#render) | Draws one display to an image file |
 | [`serve CONFIG`](#serving-displays) | Runs the live display server |
 | [`dump-states`](#dump-states) | Saves Home Assistant's current states to a file |
+| [`dump-history CONFIG ALERT`](#strip-charts) | Saves the recent history of what an alert reads, for a strip chart |
 | `alerts CONFIG` | Prints every alert as a Markdown table, by system; `-o` names a file |
 | [`simulate CONFIG FILE`](scenarios.md#testing-alerts) | Runs a scenario through the alerts and prints what happens |
 | [`record CONFIG FILE`](scenarios.md#recording) | Plays a scenario to PNG frames and an animated GIF |
@@ -126,6 +127,33 @@ Entity ids and states are kept, so look through the file before you share it.
 Without `--states FILE`, every value is drawn as missing.
 A states file is rendered as of its newest report, so an old file doesn't look stale.
 `--now TIME`, in ISO 8601 form, renders as of another time.
+
+### Strip charts
+
+A strip chart shows the readings behind an alert, so that you can see how they reached its limits.
+Displays can't open one yet. These two commands draw one as an image:
+
+```bash
+mfdhome dump-history CONFIG freezer_warm --span 24h -o history.json
+mfdhome render CONFIG workshop --chart freezer_warm --history history.json --span 6h
+```
+
+`dump-history` reads Home Assistant's recorder, which keeps 10 days by default, and takes several alerts at once.
+An instance of an alert is named `ALERT.INSTANCE`, such as `door_open.front`.
+The file holds the names and the activity of your house, so keep it private.
+
+Each value that the alert's conditions test has a strip of its own.
+A number is a trace with its limits dashed across it, and a state is a band, filled while it meets the alert's condition.
+A value that is only compared with, such as a setpoint, is drawn as the limit on the other value's strip.
+A dotted line marks missing data.
+
+The bar at the top shows when the alert was raised and cleared, and the shading shows how long its condition had to hold first.
+mfdhome works these times out by running the alert over the history, so acknowledgements aren't shown.
+An alert that was already active when the history starts has no known beginning, and its bar reads ACTIVE.
+
+The chart ends at the present if the alert is active or was never raised in the history.
+Otherwise it is centered on the last time the alert was raised.
+`--now TIME` draws the chart as it would have looked at that time.
 
 ## Serving displays
 

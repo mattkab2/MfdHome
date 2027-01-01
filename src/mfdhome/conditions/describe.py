@@ -20,6 +20,11 @@ from mfdhome.model.binding import EntityRef
 _SYMBOLS = {Op.EQ: "=", Op.NE: "≠", Op.LT: "<", Op.LE: "≤", Op.GT: ">", Op.GE: "≥"}
 
 
+def predicate(op: Op) -> str:
+    """A comparison as its symbol; ``=`` and ``≠`` also stand for ``in`` and ``not in``."""
+    return {**_SYMBOLS, Op.IN: "=", Op.NOT_IN: "≠"}.get(op, "")
+
+
 def duration(value: timedelta) -> str:
     """``timedelta`` as the config writes it: ``90s``, ``5m``, ``2h``, ``7d``."""
     seconds = int(value.total_seconds())

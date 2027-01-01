@@ -1,0 +1,8 @@
+conditions:
+  blower:
+    when: [{entity: climate.main, attribute: hvac_action, eq: heating}]
+    for: {on: 30s, off: 2m}
+stale_after:
+  groups:
+    meter: {after: 5m, entities: [sensor.load, sensor.grid]}
+bridge_zero: {sensor.rate: 1m}

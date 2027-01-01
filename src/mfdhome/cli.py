@@ -14,9 +14,10 @@ import json
 import logging
 import os
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from difflib import get_close_matches
 from pathlib import Path
 from typing import Any
 
@@ -25,14 +26,25 @@ from aiohttp import web
 
 from mfdhome.config import Config, ConfigError, load_config
 from mfdhome.config.catalogue import catalogue
-from mfdhome.config.inventory import entity_uses, statistics
+from mfdhome.config.inventory import entity_uses, history_needs, statistics
 from mfdhome.config.load import load_scenario
 from mfdhome.config.schema import parse_duration
+from mfdhome.mfd.display import Display
+from mfdhome.mfd.strips import strips
+from mfdhome.model.alert import AlertDef
 from mfdhome.model.state import StateSnapshot, snapshot_from_ha_states
 from mfdhome.record import frames, write
-from mfdhome.render.page import MIN_BANNER, banner_room, hidden_arrows, strip_overlaps
+from mfdhome.render.chart import Chart, chart_window, render_chart
+from mfdhome.render.page import (
+    MIN_BANNER,
+    banner_room,
+    canvas_height,
+    hidden_arrows,
+    strip_overlaps,
+)
 from mfdhome.render.panels import PANELS
 from mfdhome.render.raster import rasterize
+from mfdhome.replay import replay
 from mfdhome.server.addon import read_options, serve_args, sync_config
 from mfdhome.server.app import serve
 from mfdhome.server.editor import create_editor
@@ -42,6 +54,7 @@ from mfdhome.server.runtime import HISTORY_DAYS, Runtime
 from mfdhome.simulate import simulate, unknown_ids
 from mfdhome.sources.fixture import load_fixture
 from mfdhome.sources.ha import AuthError, HomeAssistant, ProtocolError, Wanted
+from mfdhome.sources.recording import load_recording, to_json
 from mfdhome.sources.scenario import (
     Scenario,
     ScenarioSource,
@@ -50,6 +63,7 @@ from mfdhome.sources.scenario import (
     with_action,
 )
 from mfdhome.themes.builtin import THEMES
+from mfdhome.themes.target import Target
 
 logger = logging.getLogger(__name__)
 
@@ -102,17 +116,22 @@ def ha_credentials() -> tuple[str, str]:
     raise SystemExit("set HA_URL and HA_TOKEN (environment or .env), or run as an add-on")
 
 
-async def fetch_states(stats: Wanted = ()) -> list[dict[str, Any]]:
-    """Every current HA state, plus ``stats`` (statistics, keyed ``entity#kind/window``),
-    in the ``/api/states`` shape. Exits with a one-line reason if it can't."""
+async def ask_ha[T](ask: Callable[[HomeAssistant], Awaitable[T]]) -> T:
+    """What ``ask`` gets from Home Assistant. Exits with a one-line reason if it can't."""
     url, token = ha_credentials()
     try:
         async with aiohttp.ClientSession() as session:
-            snapshot = await HomeAssistant(url, token, session).states_once(stats)
+            return await ask(HomeAssistant(url, token, session))
     except AuthError as exc:
         raise SystemExit(f"Home Assistant at {url} refused HA_TOKEN: {exc}") from None
     except (aiohttp.ClientError, OSError, ProtocolError, ValueError) as exc:
         raise SystemExit(f"cannot read Home Assistant at {url}: {exc}") from None
+
+
+async def fetch_states(stats: Wanted = ()) -> list[dict[str, Any]]:
+    """Every current HA state, plus ``stats`` (statistics, keyed ``entity#kind/window``),
+    in the ``/api/states`` shape. Exits with a one-line reason if it can't."""
+    snapshot = await ask_ha(lambda ha: ha.states_once(stats))
     return [
         {
             "entity_id": entity_id,
@@ -227,6 +246,80 @@ def cmd_dump_states(args: argparse.Namespace) -> int:
     return 0
 
 
+def _alert(config: Config, alert_id: str) -> AlertDef:
+    """The alert ``alert_id``; exits with similar ids when there is none."""
+    known = config.alerts.by_id()
+    if alert_id in known:
+        return known[alert_id]
+    near = [i for i in known if i.startswith(f"{alert_id}.")]
+    near = near or get_close_matches(alert_id, known, n=3, cutoff=0.5)
+    raise SystemExit(f"no alert {alert_id!r}" + (f"; try: {', '.join(near)}" if near else ""))
+
+
+def _span(text: str, option: str) -> timedelta:
+    span = parse_duration(text)
+    if not span:
+        raise SystemExit(f"{option}: not a duration: {text!r}")
+    return span
+
+
+def cmd_dump_history(args: argparse.Namespace) -> int:
+    """``mfdhome dump-history``: write the recent history of what alerts read, as JSON."""
+    try:
+        config = load_config(args.config)
+    except ConfigError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    needs: dict[str, frozenset[str]] = {}
+    for alert_id in args.alert:
+        for entity_id, attributes in history_needs(config, _alert(config, alert_id)).items():
+            needs[entity_id] = needs.get(entity_id, frozenset()) | attributes
+    end = datetime.now(UTC)
+    start = end - _span(args.span, "--span")
+    recording = asyncio.run(ask_ha(lambda ha: ha.history_once(needs, start, end)))
+    for entity_id in (e for e, changes in recording.changes.items() if not changes):
+        print(f"no history for {entity_id}", file=sys.stderr)
+    Path(args.output).write_text(json.dumps(to_json(recording)) + "\n", encoding="utf-8")
+    count = sum(map(len, recording.changes.values()))
+    print(f"wrote {count} changes of {len(needs)} entities to {args.output}", file=sys.stderr)
+    return 0
+
+
+def _draw_chart(config: Config, display: Display, args: argparse.Namespace) -> str:
+    """The chart of ``--chart``'s alert on ``display``, from the ``--history`` file."""
+    alert = _alert(config, args.chart)
+    if args.history is None:
+        raise SystemExit("--chart needs --history (a file from mfdhome dump-history)")
+    try:
+        recording = load_recording(args.history)
+        if args.now is not None:
+            recording = recording.until(render_time({}, args.now))
+    except (OSError, ValueError) as exc:
+        raise SystemExit(str(exc)) from None
+    if recording.end <= recording.start:
+        raise SystemExit("--now: before the history starts")
+    if not args.verbose:
+        logging.getLogger("mfdhome.server.runtime").setLevel(logging.WARNING)
+    played = replay(config, alert, recording)
+    start, end = chart_window(
+        played.events, played.before, recording.end, _span(args.span, "--span")
+    )
+    chart = Chart(
+        alert,
+        strips(alert, config.defs.held),
+        played.recording,
+        start,
+        end,
+        played.events,
+        played.waits,
+        played.before,
+    )
+    page = config.pages[display.home]
+    target = Target(display.id, display.width, display.height)
+    size = (page.width, canvas_height(page, target))
+    return render_chart(chart, config.theme(display.id), target, size, config.defs.style.key_height)
+
+
 def render_time(state: StateSnapshot, given: str | None) -> datetime:
     """When to render a states dump at: ``given`` (ISO 8601; UTC if it has no zone),
     else the dump's newest report, so staleness, averaging and ages judge it as of
@@ -295,6 +388,19 @@ def cmd_record(args: argparse.Namespace) -> int:
     return 0
 
 
+def _write_image(config: Config, display: Display, svg: str, path: str | None) -> int:
+    """Write ``svg`` as the display gets it: PNG for one with a panel, else SVG."""
+    if display.panel is None:
+        output = Path(path or f"{display.id}.svg")
+        output.write_text(svg, encoding="utf-8")
+    else:
+        output = Path(path or f"{display.id}.png")
+        background = config.theme(display.id).background
+        output.write_bytes(rasterize(svg, PANELS[display.panel], background))
+    print(f"wrote {output}", file=sys.stderr)
+    return 0
+
+
 def cmd_render(args: argparse.Namespace) -> int:
     """``mfdhome render``: render one display once, as PNG (with a panel) or SVG."""
     try:
@@ -308,6 +414,8 @@ def cmd_render(args: argparse.Namespace) -> int:
             f"no display {args.display!r}; expected: {', '.join(config.displays)}", file=sys.stderr
         )
         return 1
+    if args.chart is not None:
+        return _write_image(config, display, _draw_chart(config, display, args), args.output)
     state = load_fixture(args.states) if args.states else {}
     try:
         now = render_time(state, args.now)
@@ -319,16 +427,8 @@ def cmd_render(args: argparse.Namespace) -> int:
     if args.page is not None and not runtime.select(display.id, args.page):
         print(f"display {display.id!r} cannot show page {args.page!r}", file=sys.stderr)
         return 1
-    if display.panel is None:
-        output = Path(args.output or f"{display.id}.svg")
-        output.write_text(runtime.render(display.id), encoding="utf-8")
-    else:
-        output = Path(args.output or f"{display.id}.png")
-        svg = runtime.render(display.id, stamp_text(now, display.average))
-        background = config.theme(display.id).background
-        output.write_bytes(rasterize(svg, PANELS[display.panel], background))
-    print(f"wrote {output}", file=sys.stderr)
-    return 0
+    stamp = None if display.panel is None else stamp_text(now, display.average)
+    return _write_image(config, display, runtime.render(display.id, stamp), args.output)
 
 
 #: The example house and demo, in a source checkout or the standalone image.
@@ -470,6 +570,17 @@ def parser() -> argparse.ArgumentParser:
     dump.add_argument("--config", help="also store the statistics this config reads")
     dump.set_defaults(run=cmd_dump_states)
 
+    history = sub.add_parser(
+        "dump-history", help="write the recent history of what alerts read as JSON"
+    )
+    history.add_argument("config", help="config directory")
+    history.add_argument("alert", nargs="+", help="alert id (NAME.INSTANCE for an instance)")
+    history.add_argument("--span", default="24h", help="how far back to go (default: 24h)")
+    history.add_argument(
+        "-o", "--output", default="history.json", help="file to write (default: history.json)"
+    )
+    history.set_defaults(run=cmd_dump_history)
+
     render = sub.add_parser(
         "render", help="render a display once: PNG for one with a panel, SVG otherwise"
     )
@@ -480,6 +591,9 @@ def parser() -> argparse.ArgumentParser:
     render.add_argument(
         "--now", help="render as of this ISO 8601 time (default: the dump's newest report)"
     )
+    render.add_argument("--chart", metavar="ALERT", help="draw this alert's strip chart instead")
+    render.add_argument("--history", help="the chart's data, from 'dump-history'")
+    render.add_argument("--span", default="6h", help="how much time the chart shows (default: 6h)")
     render.add_argument("-o", "--output", help="file to write (default: <display>.png or .svg)")
     render.set_defaults(run=cmd_render)
 
