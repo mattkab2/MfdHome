@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0
+
+- **Strip charts for alerts with instances:** the tile that the instances
+  share opens the chart of one, and PG DN goes on to the others, around from
+  the last to the first. Lit ones come first, then those raised last. The top
+  right shows which one this is, such as `ALERT 2/5`. The tile of a lit
+  instance opens its own chart first. A log row still opens only its alert.
+- **The log shows where a chart's time goes:** how long it took to fetch, read
+  and draw, and to make a panel's image of it.
+- **Configs need no changes.**
+
 ## 1.3.0
 
 - **Strip charts for alerts:** a tap on an alert's tile with nothing left to
