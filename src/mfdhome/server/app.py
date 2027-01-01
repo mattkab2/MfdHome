@@ -17,7 +17,7 @@ import hmac
 import logging
 import time
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from html import escape
 from importlib.resources import files
@@ -30,17 +30,23 @@ from aiohttp import WSMsgType, web
 from mfdhome.config import Config, ConfigError, Issue, load_config, stand_in_config
 from mfdhome.config.inventory import statistics
 from mfdhome.mfd.keys import KEY_SLOTS, Action
+from mfdhome.model.recording import Recording
 from mfdhome.model.state import StateSnapshot
+from mfdhome.server.charts import ChartLoader, FetchHistory
 from mfdhome.server.history import HistoryStore
 from mfdhome.server.images import Format, PanelImages
 from mfdhome.server.runtime import HISTORY_DAYS, Runtime
 from mfdhome.server.store import BoardStore
 from mfdhome.sources.ha import HomeAssistant
+from mfdhome.sources.recorder import StateRecorder
 from mfdhome.sources.scenario import ScenarioSource, StateSource, Step
 
 logger = logging.getLogger(__name__)
 
 type Clock = Callable[[], datetime]
+
+#: How long an image request waits for a chart to load: less than a device's own timeout.
+CHART_WAIT = 10.0
 
 CLIENT_JS = files("mfdhome.server").joinpath("static/client.js").read_text(encoding="utf-8")
 
@@ -92,17 +98,30 @@ def _now() -> datetime:
 class Hub:
     """Connected displays: re-renders and pushes frames when something changes."""
 
-    def __init__(self, runtime: Runtime, clock: Clock = _now) -> None:
+    def __init__(
+        self, runtime: Runtime, clock: Clock = _now, history: FetchHistory | None = None
+    ) -> None:
         self.runtime = runtime
         self.clock = clock
         self.sockets: defaultdict[str, set[web.WebSocketResponse]] = defaultdict(set)
         self.last: dict[str, str] = {}
         self.images = PanelImages(runtime)
+        self.charts = ChartLoader(runtime, history, self._chart_ready)
 
     def frame(self, display_id: str) -> dict[str, Any]:
         """The message a display should show now: its SVG (tiles name the alerts a tap
         acknowledges in ``data-ack``)."""
         return {"type": "frame", "svg": self.runtime.render(display_id)}
+
+    async def _chart_ready(self, display_id: str) -> None:
+        await self.push([display_id])
+
+    def update_charts(self) -> None:
+        """Load what the open charts need now, except on a browser display that nobody
+        has open: a chart stays open until BACK, and a busy one is slow to load."""
+        displays = self.runtime.config.displays.values()
+        unseen = {d.id for d in displays if d.panel is None and not self.sockets.get(d.id)}
+        self.charts.update(self.clock(), unseen)
 
     async def push(self, display_ids: list[str] | None = None, force: bool = False) -> None:
         """Send a fresh frame to each connected display whose SVG changed.
@@ -129,7 +148,9 @@ class Hub:
                 await ws.send_json({"type": "reload"})
 
     async def handle(self, display_id: str, message: dict[str, Any]) -> None:
-        """Apply a message from a display: a key or an acknowledgement.
+        """Apply a message from a display: a key, an acknowledgement, or a tap that opens
+        a strip chart: one on a log row, or on an alert's tile with nothing left to
+        acknowledge.
 
         A locked display ignores everything except its LOCK key.
         """
@@ -140,20 +161,46 @@ class Hub:
             if action is Action.ACK:
                 await self.push()  # acknowledgement is house-wide
             elif action is not None:
+                self.charts.update(now)
                 await self.push([display_id])
             return
-        if kind != "ack" or self.runtime.locked.get(display_id):
+        if self.runtime.locked.get(display_id):
+            return
+        if kind == "chart":
+            alert, at = message.get("alert"), _time(message.get("at"))
+            if isinstance(alert, str) and at is not None:
+                await self._open_chart(display_id, [alert], now, at)
+            return
+        if kind != "ack":
             return
         alerts = message.get("alerts")
         if message.get("target") == "banner":
             changed = self.runtime.acknowledge_banner(display_id, now)
         elif isinstance(alerts, list) and all(isinstance(a, str) for a in alerts):
             changed = self.runtime.acknowledge(display_id, now, ids=alerts)
+            if not changed and message.get("chart"):
+                await self._open_chart(display_id, alerts, now)
         else:
             return
         if changed:
             logger.info("display %s acknowledged %s", display_id, message)
             await self.push()  # acknowledgement is house-wide
+
+    async def _open_chart(
+        self, display_id: str, alerts: list[str], now: datetime, at: datetime | None = None
+    ) -> None:
+        if self.runtime.open_chart(display_id, alerts, at):
+            self.charts.update(now)
+            await self.push([display_id])
+
+
+def _time(value: object) -> datetime | None:
+    """An ISO 8601 time with its zone, or ``None`` if ``value`` isn't one."""
+    try:
+        at = datetime.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
+    return at if at is not None and at.tzinfo is not None else None
 
 
 async def _favicon(_request: web.Request) -> web.Response:
@@ -165,10 +212,12 @@ def create_app(
     display_token: str | None = None,
     clock: Clock = _now,
     scenario: ScenarioSource | None = None,
+    history: FetchHistory | None = None,
 ) -> web.Application:
     """The web app for ``runtime``. ``app["hub"]`` is the :class:`Hub`. With a
-    ``scenario``, ``/demo`` shows its actions as buttons beside every display."""
-    hub = Hub(runtime, clock)
+    ``scenario``, ``/demo`` shows its actions as buttons beside every display. Strip
+    charts get their data from ``history``."""
+    hub = Hub(runtime, clock, history)
 
     def authorized(request: web.Request) -> None:
         given = request.query.get("token", "")
@@ -230,6 +279,9 @@ def create_app(
         if runtime.config.displays[display_id].panel is None:
             raise web.HTTPNotFound(text=f"display {display_id!r} has no panel")
         format: Format = "qoi" if request.match_info["format"] == "qoi" else "png"
+        # A panel redraws slowly, so it gets a chart rather than LOADING if it can.
+        hub.update_charts()
+        await hub.charts.wait(display_id, CHART_WAIT)
         current = await hub.images.image(display_id, hub.clock(), format)
         headers = {"ETag": f'"{current.etag}"', "Cache-Control": "no-cache"}
         if request.headers.get("If-None-Match") == f'"{current.etag}"':
@@ -248,7 +300,8 @@ def create_app(
     async def touch(request: web.Request) -> web.Response:
         """A touch on a panel at display pixel (x, y): acknowledges what it lands on in
         the image last served (a tile's alerts, the banner's) or presses the soft key
-        there, like a tap in a browser. Anywhere else it does nothing."""
+        there, like a tap in a browser. Anywhere else it does nothing. It can open a
+        strip chart too (see :meth:`Hub.handle`)."""
         display_id = display_of(request)
         if runtime.config.displays[display_id].panel is None:
             raise web.HTTPNotFound(text=f"display {display_id!r} has no panel")
@@ -259,8 +312,12 @@ def create_app(
             await hub.handle(display_id, {"type": "key", "key": zone.key})
         elif zone is not None and zone.banner:
             await hub.handle(display_id, {"type": "ack", "target": "banner"})
+        elif zone is not None and zone.event is not None:
+            alert, at = zone.event
+            await hub.handle(display_id, {"type": "chart", "alert": alert, "at": at.isoformat()})
         elif zone is not None:
-            await hub.handle(display_id, {"type": "ack", "alerts": list(zone.alerts)})
+            message = {"type": "ack", "alerts": list(zone.alerts), "chart": zone.chart}
+            await hub.handle(display_id, message)
         return web.Response(status=204)
 
     def scenario_of(request: web.Request) -> ScenarioSource:
@@ -302,6 +359,7 @@ def create_app(
         return web.Response(text=CLIENT_JS, content_type="application/javascript")
 
     async def close(_app: web.Application) -> None:
+        await hub.charts.close()
         await hub.images.close()
 
     app = web.Application()
@@ -329,6 +387,7 @@ async def refresh_loop(
     settle: float = 0.2,
     connected: Callable[[], bool] = lambda: True,
     speed: float = 1.0,
+    recorder: StateRecorder | None = None,
 ) -> None:
     """Feed the runtime and push frames after HA changes, every ``tick`` seconds, and
     when a held condition is due to change.
@@ -337,6 +396,8 @@ async def refresh_loop(
     entities going stale, which produces no event. ``connected`` reports
     whether Home Assistant is reachable (alerts are frozen while it isn't).
     ``speed`` is the clock's pace (a scenario's), for the wait until a held change.
+    ``recorder`` keeps the states for strip charts, when they don't come from Home
+    Assistant.
     """
     while True:
         wait = tick
@@ -348,7 +409,11 @@ async def refresh_loop(
         except TimeoutError:
             pass
         changed.clear()
-        hub.runtime.update(snapshot(), hub.clock(), connected())
+        now = hub.clock()
+        if recorder is not None:
+            recorder.observe(snapshot(), now)
+        hub.runtime.update(snapshot(), now, connected())
+        hub.update_charts()
         await hub.push()
 
 
@@ -472,7 +537,16 @@ async def serve(
     scenario = source if isinstance(source, ScenarioSource) else None
     clock = scenario.clock if scenario else _now
     speed = scenario.speed if scenario else 1.0  # the tick and settling run at its pace
-    app = create_app(runtime, display_token, clock, scenario)
+    recorder = StateRecorder()
+
+    async def fetch(
+        needs: Mapping[str, frozenset[str]], start: datetime, end: datetime
+    ) -> Recording:
+        if isinstance(source, HomeAssistant):
+            return await source.history(needs, start, end)
+        return await recorder.history(needs, start, end)
+
+    app = create_app(runtime, display_token, clock, scenario, fetch)
     runner = web.AppRunner(app)
     await runner.setup()
     changed = asyncio.Event()
@@ -515,6 +589,7 @@ async def serve(
                     settle=0.2 / speed,
                     connected=lambda: states.connected,
                     speed=speed,
+                    recorder=None if isinstance(states, HomeAssistant) else recorder,
                 ),
                 watch_config(
                     app["hub"], Path(config_dir), changed, pull=pull, pull_every=pull_every

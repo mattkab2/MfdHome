@@ -55,6 +55,33 @@ other pages:    [◀ PREV][ALERTS]   banner   [ LOCK  ][NEXT ▶]
 | PG UP, PG DN | Show newer or older log entries (the newest are at the top) |
 
 An alert can also be acknowledged by tapping the banner or its tile.
+
+### Strip charts
+
+A strip chart shows the recent readings behind an alert, with its limits and the times it was raised, acknowledged and cleared.
+There are two ways to open one:
+
+- **Tap the alert's tile** in an alert panel or a band. The first tap acknowledges the alert, and a tap with nothing left to acknowledge opens the chart. The dark tile of an alert with several instances opens the one that was raised last.
+- **Tap a row of the alert log.** The chart is centered on the time of that row, and nothing is acknowledged.
+
+A system's tile and the banner don't open charts, and a locked display ignores the tap.
+While a chart is open, the keys are its own, also on a display that otherwise has none:
+
+```
+[◀ BACK][▲ PG UP]  banner   [▼ PG DN][SPAN 6H]
+```
+
+| Key | What it does |
+|---|---|
+| BACK | Close the chart |
+| PG UP, PG DN | Turn to the alert's other readings, when they don't all fit. The top right shows which page this is. |
+| SPAN | Show 1, 6 or 24 hours, in turn |
+
+A chart stays open until BACK is pressed.
+It is updated at the display's `refresh`, and at most every 30 seconds.
+
+The readings come from Home Assistant's recorder, so an entity that the recorder excludes has no data.
+[Running mfdhome](../running.md#strip-charts) explains what the drawing shows, and how to draw a chart as an image file.
 A display starts unlocked after the server restarts.
 
 ## Taller displays

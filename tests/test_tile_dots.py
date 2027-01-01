@@ -112,7 +112,7 @@ def test_a_shared_tile_has_every_instances_dots() -> None:
 
 def test_a_plus_n_tile_shows_the_worst_it_counts() -> None:
     svg = render()
-    more = re.search(r'<g class="attn" data-ack="(m\d )+m\d">(.*?)</g>', svg)
+    more = re.search(r'<g class="attn" data-ack="(m\d )+m\d" data-chart="">(.*?)</g>', svg)
     assert more is not None and ">+" in more.group(2)
     assert more.group(2).count("<circle") == 2  # the advisory and caution slots
     assert more.group(2).count('fill="none"') == 0  # the worst counted is a caution

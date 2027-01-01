@@ -70,16 +70,23 @@ def tile_box(x: float, y: float, style: TileStyle = PANEL_TILE) -> Box:
 
 
 def attention_group(
-    parts: list[str], attention: bool, theme: Theme, ack: Sequence[str] = ()
+    parts: list[str],
+    attention: bool,
+    theme: Theme,
+    ack: Sequence[str] = (),
+    chart: bool = False,
 ) -> str:
     """Group ``parts``, animated with the theme's attention cue when ``attention`` is set.
 
-    ``ack`` names the alerts a tap acknowledges (``data-ack``, space-separated).
+    ``ack`` names the alerts a tap acknowledges (``data-ack``, space-separated);
+    with ``chart``, a tap opens their strip chart once nothing is left to
+    acknowledge (``data-chart``).
     """
     animated = attention and theme.attention.animated
     attrs: svg.Attrs = {
         "class": ATTENTION_CLASS if animated else None,
         "data-ack": " ".join(ack) or None,
+        "data-chart": "" if chart else None,
     }
     return svg.element("g", attrs, parts)
 
@@ -205,13 +212,14 @@ def tile(
     theme: Theme,
     ack: Sequence[str] = (),
     style: TileStyle = PANEL_TILE,
+    chart: bool = False,
 ) -> str:
     """Render an annunciator tile in ``style`` centered at (x, y); its label is at
     the theme's text size, like the soft keys', centered on the tile, up to
     ``style.chars`` characters on each of its lines (see ``tile_lines``). Severity
     dots fill the left column (dark: in the dim color); a cleared tile's CLR mark
     goes where the style puts it. A tap on it acknowledges the ``ack`` alerts
-    (those it stands for)."""
+    (those it stands for), or opens their ``chart`` (see ``attention_group``)."""
     box = tile_box(x, y, style)
     parts, text_color = panel(box, look, theme, opaque=False, ring=True)
     cleared = look.status is not None and look.cleared
@@ -227,7 +235,7 @@ def tile(
         parts.extend(_dots(box, look, theme.dim if look.status is None else text_color, theme))
     if cleared:
         parts.append(_cleared_mark(box, style, text_color, theme))
-    return attention_group(parts, look.attention, theme, ack)
+    return attention_group(parts, look.attention, theme, ack, chart)
 
 
 def plate(

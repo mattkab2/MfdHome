@@ -1,0 +1,5 @@
+title: ALERTS
+canvas: {width: 1000, height: 600}
+elements:
+  - {id: system, type: tile, system: HOUSE, at: [100, 60]}
+  - {id: panel, type: alert_panel, at: [200, 30], size: [300, 510], systems: [HOUSE]}

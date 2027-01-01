@@ -9,20 +9,24 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, tzinfo
 
 from mfdhome.conditions.hold import HoldState, held_states, next_change, step_held
 from mfdhome.config.inventory import entity_uses
 from mfdhome.config.load import Config
 from mfdhome.mfd.alerts import (
+    INACTIVE,
     Board,
     Pending,
+    Phase,
     acknowledge,
     apply_holds,
+    attention_order,
     evaluate_alerts,
     frozen_alerts,
     most_urgent,
+    shown,
     step,
 )
 from mfdhome.mfd.display import Display
@@ -35,14 +39,31 @@ from mfdhome.mfd.history import (
     prune,
     state_events,
 )
-from mfdhome.mfd.keys import Action, KeyActions, key_actions, slot_index
+from mfdhome.mfd.keys import CHART_ACTIONS, Action, KeyActions, key_actions, slot_index
+from mfdhome.mfd.strips import strips
+from mfdhome.model.alert import Severity
 from mfdhome.model.page import LogElement
+from mfdhome.model.recording import Recording
 from mfdhome.model.state import StateSnapshot
 from mfdhome.render.alerts import SEVERITY_STATUS, AlertView
+from mfdhome.render.chart import (
+    Chart,
+    ChartDrawing,
+    chart_document,
+    chart_note,
+    chart_window,
+    draw_chart,
+)
 from mfdhome.render.controls import Controls
 from mfdhome.render.log import log_rows, page_count
-from mfdhome.render.page import PageStates, page_states, render_page
-from mfdhome.render.zones import TouchMap, touch_map
+from mfdhome.render.page import (
+    PageStates,
+    bottom_strip,
+    canvas_height,
+    page_states,
+    render_page,
+)
+from mfdhome.render.zones import TouchMap, strip_zones, touch_map
 from mfdhome.server.history import HistoryStore
 from mfdhome.server.store import BoardStore
 from mfdhome.sources.averaging import Samples, averaged
@@ -71,6 +92,42 @@ def _samples(config: Config, previous: Samples | None = None) -> Samples | None:
     if previous is not None:
         samples.take(previous)
     return samples
+
+
+#: What the SPAN key steps through, and where it starts.
+SPANS = (timedelta(hours=1), timedelta(hours=6), timedelta(hours=24))
+
+
+@dataclass(frozen=True)
+class ChartData:
+    """An open chart's readings from ``start`` to ``end``, loaded at ``taken``, when its
+    alert had ``events`` events."""
+
+    recording: Recording
+    waits: tuple[tuple[datetime, datetime], ...]
+    start: datetime
+    end: datetime
+    taken: datetime
+    events: int
+
+
+@dataclass(frozen=True)
+class OpenChart:
+    """The strip chart a display shows over its page: of ``alert_id``, around ``at``
+    (``None``: wherever the alert is best seen, see ``chart_window``). ``data`` is
+    ``None`` while it loads, or once that has ``failed``."""
+
+    alert_id: str
+    at: datetime | None
+    span: timedelta = SPANS[1]
+    page: int = 0
+    data: ChartData | None = None
+    failed: bool = False
+
+    @property
+    def wants(self) -> tuple[str, datetime | None, timedelta]:
+        """What its data depends on."""
+        return self.alert_id, self.at, self.span
 
 
 class Runtime:
@@ -112,6 +169,8 @@ class Runtime:
         self.selected = {d.id: d.home for d in config.displays.values()}
         self.locked = dict.fromkeys(config.displays, False)
         self.log_page = dict.fromkeys(config.displays, 0)  # 0: newest; reset on page change
+        self.charts: dict[str, OpenChart] = {}  # by display; loaded by server.charts
+        self._drawn: dict[str, tuple[object, ChartDrawing]] = {}  # each chart's last drawing
         self.version = 0  # counts config reloads
         self.publish: Publish | None = None
         self.caption: str | None = None  # a demo's narration, across the top
@@ -136,6 +195,7 @@ class Runtime:
         }
         self.locked = {d: self.locked.get(d, False) for d in config.displays}
         self.log_page = dict.fromkeys(config.displays, 0)
+        self.charts = {}
         self.version += 1
 
     @property
@@ -211,7 +271,7 @@ class Runtime:
         """Forget the board, history, holds, samples and connection: a demo starting
         over. Pages and locks stay; stores, if any, are emptied too."""
         self.board, self.history, self.pending, self.holds = {}, [], {}, {}
-        self._logged, self._bridges = {}, {}
+        self._logged, self._bridges, self.charts = {}, {}, {}
         self.samples = _samples(self.config)
         self.connected, self._was_connected = None, False
         self.caption = None
@@ -263,18 +323,24 @@ class Runtime:
         return self.log_page[display_id] if page_id == self.selected[display_id] else 0
 
     def actions(self, display_id: str, page: str | None = None) -> KeyActions:
-        """What each key does on the display's current page (or on ``page``)."""
+        """What each key does on the display's open chart or current page (or on
+        ``page``)."""
+        if page is None and display_id in self.charts:
+            return CHART_ACTIONS
         display = self.config.displays[display_id]
         page_id = page or self.selected[display_id]
         return key_actions(display, page_id, self._log(page_id) is not None)
 
     def destinations(self, display_id: str) -> list[str]:
         """The pages the display's keys would open now (PREV, NEXT, ALERTS),
-        without the current page or repeats; none while it's locked."""
+        without the current page or repeats; none while it's locked. With a chart
+        open, the page under it."""
         display = self.config.displays[display_id]
         current = self.selected[display_id]
         if self.locked[display_id]:
             return []
+        if display_id in self.charts:
+            return [current]  # BACK
         targets: list[str] = []
         for action in self.actions(display_id):
             match action:
@@ -306,7 +372,8 @@ class Runtime:
 
         PREV/NEXT step through pages, ALERTS jumps to the alerts page, ACK
         acknowledges the alert the banner names, PG UP/PG DN page the alert
-        log, LOCK toggles the lock; while locked, only LOCK does anything.
+        log, LOCK toggles the lock; while locked, only LOCK does anything. An open
+        chart has keys of its own (:meth:`_press_chart`).
         Returns the action if it changed something.
         """
         display = self.config.displays.get(display_id)
@@ -314,6 +381,8 @@ class Runtime:
         if display is None or slot is None:
             return None
         action = self.actions(display_id)[slot]
+        if display_id in self.charts:
+            return self._press_chart(display_id, action)
         if self.locked[display_id] and action is not Action.LOCK:
             return None
         current = self.selected[display_id]
@@ -334,6 +403,115 @@ class Runtime:
                 return None
         self._show(display_id, target)
         return action if target != current else None
+
+    def _press_chart(self, display_id: str, action: Action) -> Action | None:
+        """BACK closes the chart, SPAN shows the next longer time (then the shortest),
+        PG UP/PG DN turn to its other strips."""
+        chart = self.charts[display_id]
+        match action:
+            case Action.BACK:
+                del self.charts[display_id]
+            case Action.SPAN:
+                span = SPANS[(SPANS.index(chart.span) + 1) % len(SPANS)]
+                # The page stays: its strips may take a page less with other data.
+                self.charts[display_id] = replace(chart, span=span, data=None, failed=False)
+            case Action.PAGE_UP | Action.PAGE_DOWN:
+                pages = self._draw_chart(display_id).pages
+                turned = chart.page + (1 if action is Action.PAGE_DOWN else -1)
+                page = min(max(turned, 0), pages - 1)
+                if page == chart.page:
+                    return None
+                self.charts[display_id] = replace(chart, page=page)
+        return action
+
+    def open_chart(
+        self, display_id: str, alert_ids: Iterable[str], at: datetime | None = None
+    ) -> bool:
+        """Open a strip chart on a display: of the alert in ``alert_ids`` most urgent now,
+        else the one raised last. ``at`` centers it on a past event."""
+        known = self.config.alerts.by_id()
+        alerts = [known[i] for i in alert_ids if i in known]
+        if not alerts or self.locked.get(display_id, True):
+            return False
+        lit = attention_order(self.board, alerts) + attention_order(self.board, alerts, True)
+        raised = [e.alert_id for e in self.history if e.kind is EventKind.RAISED]
+        last = [i for i in reversed(raised) if any(a.id == i for a in alerts)]
+        chosen = next((a.id for a in lit), None) or next(iter(last), None) or alerts[0].id
+        self.charts[display_id] = OpenChart(chosen, at)
+        return True
+
+    def chart_loaded(
+        self, display_id: str, wants: tuple[str, datetime | None, timedelta], data: ChartData | None
+    ) -> None:
+        """Take what was loaded for a display's chart (``None``: that failed), unless the
+        chart has changed since. A failure doesn't replace older data."""
+        chart = self.charts.get(display_id)
+        if chart is not None and chart.wants == wants:
+            data = data or chart.data
+            self.charts[display_id] = replace(chart, data=data, failed=data is None)
+
+    def events_of(self, alert_id: str) -> tuple[AlertEvent, ...]:
+        """The alert's events in the history, oldest first."""
+        return tuple(e for e in self.history if e.alert_id == alert_id)
+
+    def _severity_before(self, alert_id: str) -> Severity | None:
+        """The severity the alert already had when its history begins, if it was active."""
+        alert = self.config.alerts.by_id()[alert_id]
+        state = self.board.get(alert_id, INACTIVE)
+        active = state.phase in (Phase.ACTIVE_UNACKED, Phase.ACTIVE_ACKED)
+        first = next(iter(self.events_of(alert_id)), None)
+        if first is None:
+            return shown(alert, state) if active else None
+        ends = first.kind in (EventKind.CLEARED, EventKind.ESCALATED)
+        if ends or (first.kind is EventKind.ACKED and active):
+            return first.severity or alert.severity
+        return None
+
+    def chart_window(self, chart: OpenChart, now: datetime) -> tuple[datetime, datetime]:
+        """The time ``chart`` shows at ``now``."""
+        if chart.at is not None:
+            end = min(now, chart.at + chart.span / 2)
+            return end - chart.span, end
+        before = self._severity_before(chart.alert_id)
+        return chart_window(self.events_of(chart.alert_id), before, now, chart.span)
+
+    def _canvas(self, display_id: str) -> tuple[float, float]:
+        """The canvas of the display's current page, which its chart is drawn on too."""
+        display = self.config.displays[display_id]
+        page = self.config.pages[self.selected[display_id]]
+        target = Target(display.id, display.width, display.height)
+        return page.width, canvas_height(page, target)
+
+    def _draw_chart(self, display_id: str) -> ChartDrawing:
+        """The display's chart without its bottom strip, drawn again only when something
+        on it has changed: a busy house updates every second."""
+        chart = self.charts[display_id]
+        data, size = chart.data, self._canvas(display_id)
+        events = self.events_of(chart.alert_id)
+        key = (chart.wants, chart.page, data and data.taken, chart.failed, len(events), size)
+        drawn = self._drawn.get(display_id)
+        if drawn is not None and drawn[0] == (self.version, key):
+            return drawn[1]
+        alert = self.config.alerts.by_id()[chart.alert_id]
+        theme, defs = self.config.theme(display_id), self.config.defs
+        if data is None:
+            note = "HISTORY NOT AVAILABLE" if chart.failed else "LOADING"
+            drawing = chart_note(alert, note, theme, size)
+        else:
+            full = Chart(
+                alert,
+                strips(alert, defs.held),
+                data.recording,
+                data.start,
+                data.end,
+                events,
+                data.waits,
+                self._severity_before(alert.id),
+                self.tz,
+            )
+            drawing = draw_chart(full, theme, size, defs.style.key_height, chart.page)
+        self._drawn[display_id] = ((self.version, key), drawing)
+        return drawing
 
     def view(self, display_id: str, now: datetime | None = None) -> StateSnapshot:
         """The state a display shows at ``now`` (default: the last update): live, or
@@ -357,7 +535,15 @@ class Runtime:
         """The SVG a display should show at ``now`` (default: the last update), with an
         optional "as of" stamp. ``page`` renders another of its pages as a key
         would open it, without switching to it; ``locked`` as the LOCK key would
-        leave it, and ``state`` from this view instead of the one at ``now``."""
+        leave it, and ``state`` from this view instead of the one at ``now``.
+        A chart open on the display is drawn in place of its current page."""
+        if page is None and (chart := self.charts.get(display_id)) is not None:
+            _, _, theme, target, view, controls = self._inputs(display_id, now, None)
+            size = self._canvas(display_id)
+            strip = bottom_strip(size, theme, view, (), controls, as_of, self.config.defs.style)
+            alert = self.config.alerts.by_id()[chart.alert_id]
+            drawing = self._draw_chart(display_id)
+            return chart_document(drawing, alert, theme, target, size, strip)
         page_id, seen, theme, target, view, controls = self._inputs(display_id, now, page)
         if controls is not None and locked is not None:
             controls = replace(controls, locked=locked)
@@ -385,12 +571,19 @@ class Runtime:
         """Where a touch acknowledges on what :meth:`render` draws with the same
         arguments (for a panel's touchscreen)."""
         page_id, state, _theme, target, view, controls = self._inputs(display_id, now, page)
+        if page is None and display_id in self.charts:
+            size, style = self._canvas(display_id), self.config.defs.style
+            zones = strip_zones(size, view, (), True, as_of is not None, style)
+            return TouchMap(tuple(zones), *size, target.width_px, target.height_px)
         page_def = self.config.pages[page_id]
         keys, stamped = controls is not None, as_of is not None
         return touch_map(page_def, state, view, target, keys, stamped, self.config.defs.style)
 
     def states(self, display_id: str, now: datetime, page: str | None = None) -> PageStates:
-        """The states on what :meth:`render` draws with the same arguments."""
+        """The states on what :meth:`render` draws with the same arguments (a chart's
+        are redrawn as it loads, so it has none)."""
+        if page is None and display_id in self.charts:
+            return PageStates((), ())
         page_id, state, _theme, _target, view, _keys = self._inputs(display_id, now, page)
         return page_states(self.config.pages[page_id], state, view)
 
@@ -413,11 +606,13 @@ class Runtime:
         )
         target = Target(display.id, display.width, display.height)
         controls = None
-        if display.controls:
+        chart = self.charts.get(display_id) if page is None else None
+        if display.controls or chart is not None:
             urgent = most_urgent(self.board, self.config.alerts.alerts)
             alert_status = None if urgent is None else SEVERITY_STATUS[view.severity(urgent)]
-            actions = self.actions(display_id, page_id)
-            controls = Controls(alert_status, self.locked[display_id], actions)
+            actions = self.actions(display_id, page)
+            span = f"{chart.span // timedelta(hours=1)}H" if chart is not None else ""
+            controls = Controls(alert_status, self.locked[display_id], actions, span)
         theme = self.config.theme(display_id)
         return page_id, self.view(display_id, now), theme, target, view, controls
 
@@ -431,9 +626,12 @@ class Runtime:
         ``page``: the signature it will have once a key opens that page;
         ``locked``: once the LOCK key leaves it so."""
         page_id = page or self.selected[display_id]
+        chart = self.charts.get(display_id) if page is None else None
+        shows = chart and (chart.wants, chart.page, chart.failed, chart.data and chart.data.taken)
         return (
             self.version,
             page_id,
+            shows,
             self.locked[display_id] if locked is None else locked,
             self._log_page(display_id, page_id),
             tuple(sorted(self.board.items(), key=lambda item: item[0])),

@@ -17,7 +17,7 @@ mfdhome render CONFIG main_floor --states house.json --page electrical
 | `GET /display/<id>.png` | The current page, at the panel's own size and in its own colors |
 | `GET /display/<id>.qoi` | The same image as QOI, which is about three times larger but much faster to decode. Prefer it on an ESP32. |
 | `POST /display/<id>/key/<1-4>` | Presses a [soft key](config/displays.md#soft-keys), numbered from left to right |
-| `POST /display/<id>/touch/<x>/<y>` | Touches the image at that pixel. A touch on an alert tile or the banner acknowledges it, one on a drawn soft key presses that key, and any other does nothing. |
+| `POST /display/<id>/touch/<x>/<y>` | Touches the image at that pixel. A touch on an alert tile or the banner acknowledges it, one on a drawn soft key presses that key, and one on an acknowledged tile or a log row opens a [strip chart](config/displays.md#strip-charts). Any other does nothing. |
 
 Each route takes `?token=...` when the server has a [display token](running.md#access).
 A locked display ignores keys and touches, except for the LOCK key.
@@ -34,6 +34,9 @@ The example below handles touches on the keys itself instead, so that the presse
 
 On a device without one, mount hardware buttons beneath the labels along the bottom of the image.
 The labels change with the page, so a button only has to send its position.
+
+The server holds back an image by up to 10 s while it loads a strip chart, so that the panel doesn't have to draw a page that says LOADING first.
+Give the request a longer timeout than that, such as 15 s.
 
 ## When the image changes
 

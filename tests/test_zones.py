@@ -18,7 +18,7 @@ E1003 = Target("e1003", 1872, 1404)
 WIDE = Target("wide", 1000, 600)
 #: A drawn tile: its group's alerts and its rectangle.
 TILE = re.compile(
-    r'<g (?:class="attn" )?data-ack="([^"]+)">'
+    r'<g (?:class="attn" )?data-ack="([^"]+)"(?: data-chart="")?>'
     r'<rect x="([\d.]+)" y="([\d.]+)" width="108" height="48"'
 )
 

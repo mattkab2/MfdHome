@@ -654,6 +654,59 @@ def _layer(element: Element) -> int:
             return 1
 
 
+def bottom_strip(
+    size: tuple[float, float],
+    theme: Theme,
+    alerts: AlertView,
+    shown: Collection[str],
+    controls: Controls | None,
+    as_of: str | None,
+    style: Style,
+) -> list[str]:
+    """The strip along the bottom of a canvas of ``size``: the stamp, the banner (given
+    the systems ``shown`` above it, see ``AlertView.banner``) and the soft keys."""
+    width, height = size
+    children = []
+    box = banner_area(width, height, controls is not None, as_of is not None, style)
+    if as_of is not None:
+        note = Box(box.right, box.top, box.right + STAMP_WIDTH, box.bottom)
+        children.append(svg.element("g", {"id": "as-of"}, [stamp(note, as_of, theme)]))
+    named = alerts.banner(shown)
+    if named is not None:
+        status = SEVERITY_STATUS[alerts.severity(named.alert)]
+        message = named.alert.message_at(alerts.severity(named.alert))
+        drawn = banner(box, message, named.others, status, theme, named.quiet)
+        children.append(svg.element("g", {"id": "banner"}, [drawn]))
+    if controls is not None:
+        strip = banner_strip(width, height, style.key_height)
+        keys = soft_keys(strip, controls, theme, style.key_width)
+        children.append(svg.element("g", {"id": "controls"}, [keys]))
+    return children
+
+
+def document(
+    children: Sequence[str],
+    size: tuple[float, float],
+    theme: Theme,
+    target: Target,
+    names: svg.Attrs,
+) -> str:
+    """A standalone SVG of ``children`` on a canvas of ``size``, with the attention cue's
+    CSS when something uses it. ``names`` are attributes that say what it shows."""
+    css = attention_css(theme)
+    if css and f'class="{ATTENTION_CLASS}"' in "".join(children):
+        children = [svg.element("style", {}, [css]), *children]
+    attrs: svg.Attrs = {
+        "xmlns": SVG_NS,
+        "viewBox": f"0 0 {svg.fmt(size[0])} {svg.fmt(size[1])}",
+        "width": target.width_px,
+        "height": target.height_px,
+        **names,
+        "data-theme": theme.name,
+    }
+    return svg.element("svg", attrs, children) + "\n"
+
+
 #: Where a page's title is drawn: the center of its text.
 TITLE_AT = (80.0, 40.0)
 
@@ -720,39 +773,10 @@ def render_page(
         drawn, in_band = band(box, page.annunciator, alerts, state, theme, style)
         children.append(svg.element("g", {"id": "annunciator"}, [drawn]))
         shown.extend(in_band)
-    strip = banner_strip(page.width, height, style.key_height)
-    box = banner_area(page.width, height, controls is not None, as_of is not None, style)
-    if as_of is not None:
-        note = Box(box.right, box.top, box.right + STAMP_WIDTH, box.bottom)
-        children.append(svg.element("g", {"id": "as-of"}, [stamp(note, as_of, theme)]))
-    named = alerts.banner(shown)
-    if named is not None:
-        status = SEVERITY_STATUS[alerts.severity(named.alert)]
-        message = named.alert.message_at(alerts.severity(named.alert))
-        drawn = banner(box, message, named.others, status, theme, named.quiet)
-        children.append(svg.element("g", {"id": "banner"}, [drawn]))
-    if controls is not None:
-        keys = soft_keys(strip, controls, theme, style.key_width)
-        children.append(svg.element("g", {"id": "controls"}, [keys]))
+    size = (page.width, height)
+    children += bottom_strip(size, theme, alerts, shown, controls, as_of, style)
     if caption:
         children.append(
             svg.element("g", {"id": "caption"}, [draw_caption(page.width, caption, theme)])
         )
-    css = attention_css(theme)
-    if css and f'class="{ATTENTION_CLASS}"' in "".join(children):
-        children.insert(0, svg.element("style", {}, [css]))
-    return (
-        svg.element(
-            "svg",
-            {
-                "xmlns": SVG_NS,
-                "viewBox": f"0 0 {svg.fmt(page.width)} {svg.fmt(height)}",
-                "width": target.width_px,
-                "height": target.height_px,
-                "data-page": page.id,
-                "data-theme": theme.name,
-            },
-            children,
-        )
-        + "\n"
-    )
+    return document(children, size, theme, target, {"data-page": page.id})

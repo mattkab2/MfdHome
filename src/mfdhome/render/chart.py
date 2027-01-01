@@ -28,6 +28,7 @@ from mfdhome.model.binding import EntityRef, Status
 from mfdhome.model.recording import Recording
 from mfdhome.model.state import EntityState
 from mfdhome.render.alerts import SEVERITY_STATUS
+from mfdhome.render.page import document
 from mfdhome.symbols import svg
 from mfdhome.symbols.format import auto_format, format_value
 from mfdhome.symbols.style import CHAR_WIDTH, dotted, fit, text_at
@@ -584,38 +585,91 @@ def _time_axis(plot: _Plot) -> tuple[list[str], list[str]]:
     return lines, labels
 
 
-def _heights(numbers: Sequence[bool], room: float) -> list[float]:
-    """Each strip's plot height, for as many as fit in ``room`` (at least one)."""
-    for count in range(len(numbers), 0, -1):
-        shown = numbers[:count]
-        bands = shown.count(False) * BAND_HEIGHT
-        left = room - bands - count * NAME_HEIGHT - (count - 1) * GAP
-        traces = shown.count(True)
-        if left >= traces * MIN_PLOT or count == 1:
-            each = max(left / traces, MIN_PLOT) if traces else 0.0
-            return [each if number else BAND_HEIGHT for number in shown]
-    return []
+@dataclass(frozen=True)
+class ChartDrawing:
+    """A drawn chart without the strip along the bottom, and how many pages its strips
+    take."""
+
+    svg: str
+    pages: int
 
 
-def render_chart(
-    chart: Chart, theme: Theme, target: Target, size: tuple[float, float], strip: float
-) -> str:
-    """``chart`` as a standalone SVG document on a canvas of ``size``, leaving the
-    bottom ``strip`` free for the banner and the keys. Strips that don't fit are
-    counted at the top. Output is deterministic, as for a page."""
+def _pages(numbers: Sequence[bool], room: float) -> list[list[float]]:
+    """The heights of the strips' plots, page by page: as many on each as fit in
+    ``room`` (at least one)."""
+    pages = []
+    first = 0
+    while first < len(numbers):
+        for count in range(len(numbers) - first, 0, -1):
+            shown = numbers[first : first + count]
+            traces = shown.count(True)
+            bands = (count - traces) * BAND_HEIGHT
+            left = room - bands - count * NAME_HEIGHT - (count - 1) * GAP
+            if left >= traces * MIN_PLOT or count == 1:
+                each = max(left / traces, MIN_PLOT) if traces else 0.0
+                pages.append([each if number else BAND_HEIGHT for number in shown])
+                first += count
+                break
+    return pages
+
+
+def _period(chart: Chart) -> str:
+    begin, end = (t.astimezone(chart.tz) for t in (chart.start, chart.end))
+    if begin.date() == end.date():
+        return f"{begin:%m-%d %H:%M} - {end:%H:%M}"
+    return f"{begin:%m-%d %H:%M} - {end:%m-%d %H:%M}"
+
+
+def _title(text: str, note: str, width: float, theme: Theme) -> list[str]:
+    big, size, color, y = (
+        theme.label_font_size,
+        theme.font_size,
+        theme.text_color,
+        TITLE_HEIGHT / 2,
+    )
+    fitted = fit(text, width - 3 * MARGIN - len(note) * size * CHAR_WIDTH, big)
+    return [
+        text_at(MARGIN, y, fitted, theme, big, color, anchor="start"),
+        text_at(width - MARGIN, y, note, theme, size, color, anchor="end"),
+    ]
+
+
+def _drawing(parts: Sequence[str], size: tuple[float, float], theme: Theme) -> str:
+    backdrop = svg.rect(0, 0, *size, {"fill": theme.background})
+    return backdrop + svg.element("g", {"id": "chart"}, parts)
+
+
+def chart_note(alert: AlertDef, note: str, theme: Theme, size: tuple[float, float]) -> ChartDrawing:
+    """A chart with nothing to draw yet: its title, and ``note`` in the middle."""
+    width, height = size
+    middle = text_at(width / 2, height / 2, note, theme, theme.label_font_size, theme.text_color)
+    return ChartDrawing(
+        _drawing([*_title(alert.message, "", width, theme), middle], size, theme), 1
+    )
+
+
+def draw_chart(
+    chart: Chart, theme: Theme, size: tuple[float, float], strip: float, page: int = 0
+) -> ChartDrawing:
+    """Page ``page`` (from 0) of ``chart`` on a canvas of ``size``, leaving the bottom
+    ``strip`` free for the banner and the keys. Output is deterministic, as for a
+    page."""
     width, height = size
     left, right = MARGIN + LEFT, width - MARGIN - RIGHT
-    numbers = [_is_number(s, chart) for s in chart.strips]
     lane = Box(left, TITLE_HEIGHT, right, TITLE_HEIGHT + LANE_HEIGHT)
     top = lane.bottom + GAP
-    heights = _heights(numbers, height - strip - AXIS_HEIGHT - top)
+    numbers = [_is_number(s, chart) for s in chart.strips]
+    pages = _pages(numbers, height - strip - AXIS_HEIGHT - top) or [[]]
+    page = min(max(page, 0), len(pages) - 1)
+    heights, first = pages[page], sum(map(len, pages[:page]))
     bottom = top + sum(heights) + len(heights) * NAME_HEIGHT + max(len(heights) - 1, 0) * GAP
     whole = _Plot(Box(left, top, right, bottom), chart, theme)
     shades, marks = _event_marks(chart, whole)
     grid, times = _time_axis(whole)
     body = [*shades, *grid, *marks]
     y = top
-    for item, number, tall in zip(chart.strips, numbers, heights, strict=False):
+    for i, tall in enumerate(heights, first):
+        item, number = chart.strips[i], numbers[i]
         plot = _Plot(Box(left, y + NAME_HEIGHT, right, y + NAME_HEIGHT + tall), chart, theme)
         stretches = _stretches(item.ref, chart)
         latest = _latest(item, stretches, number)
@@ -634,31 +688,21 @@ def render_chart(
         ]
         body.append(svg.element("g", {}, parts))
         y += NAME_HEIGHT + tall + GAP
-    missing = len(chart.strips) - len(heights)
-    begin, end = (t.astimezone(chart.tz) for t in (chart.start, chart.end))
-    period = f"{begin:%m-%d %H:%M} - {end:%H:%M}"
-    if begin.date() != end.date():
-        period = f"{begin:%m-%d %H:%M} - {end:%m-%d %H:%M}"
-    if missing:
-        period = f"+{missing} MORE · {period}"
-    big, size_ = theme.label_font_size, theme.font_size
-    room = width - 3 * MARGIN - len(period) * size_ * CHAR_WIDTH
-    title = fit(chart.alert.message, room, big)
-    color = theme.text_color
-    children = [
-        svg.rect(0, 0, width, height, {"fill": theme.background}),
-        text_at(MARGIN, TITLE_HEIGHT / 2, title, theme, big, color, anchor="start"),
-        text_at(width - MARGIN, TITLE_HEIGHT / 2, period, theme, size_, color, anchor="end"),
-        *_lane(_Plot(lane, chart, theme)),
-        *body,
-        *times,
-    ]
-    attrs: svg.Attrs = {
-        "xmlns": "http://www.w3.org/2000/svg",
-        "viewBox": f"0 0 {svg.fmt(width)} {svg.fmt(height)}",
-        "width": target.width_px,
-        "height": target.height_px,
-        "data-chart": chart.alert.id,
-        "data-theme": theme.name,
-    }
-    return svg.element("svg", attrs, children) + "\n"
+    period = _period(chart)
+    if len(pages) > 1:
+        period = f"PAGE {page + 1}/{len(pages)} · {period}"
+    title = _title(chart.alert.message, period, width, theme)
+    whole_chart = [*title, *_lane(_Plot(lane, chart, theme)), *body, *times]
+    return ChartDrawing(_drawing(whole_chart, size, theme), len(pages))
+
+
+def chart_document(
+    drawing: ChartDrawing,
+    alert: AlertDef,
+    theme: Theme,
+    target: Target,
+    size: tuple[float, float],
+    strip: Sequence[str] = (),
+) -> str:
+    """``drawing`` as a standalone SVG document, with what the bottom ``strip`` holds."""
+    return document([drawing.svg, *strip], size, theme, target, {"data-chart": alert.id})

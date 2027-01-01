@@ -26,6 +26,8 @@ LABELS = {
     Action.ACK: "ACK",
     Action.PAGE_UP: "▲ PG UP",
     Action.PAGE_DOWN: "▼ PG DN",
+    Action.BACK: "◀ BACK",
+    Action.SPAN: "SPAN",
 }
 
 
@@ -36,12 +38,14 @@ class Controls:
     ``actions`` is what each key does, left to right. ``alerts`` is the color
     role of the most urgent unacknowledged caution/warning (``None`` when
     there is none): ALERTS or ACK is then lit with the attention cue.
-    ``locked`` shows the LOCK key engaged.
+    ``locked`` shows the LOCK key engaged. ``span`` is the time an open chart
+    shows, named on its SPAN key.
     """
 
     alerts: Status | None = None
     locked: bool = False
     actions: KeyActions = DEFAULT_ACTIONS
+    span: str = ""
 
 
 def key_boxes(strip: Box, width: float = KEY_WIDTH) -> tuple[Box, Box, Box, Box]:
@@ -86,7 +90,11 @@ def soft_keys(strip: Box, controls: Controls, theme: Theme, width: float = KEY_W
     with the attention cue; an engaged LOCK lights in the active color and
     reads LOCKED.
     """
-    labels = {**LABELS, Action.LOCK: "LOCKED" if controls.locked else "LOCK"}
+    labels = {
+        **LABELS,
+        Action.LOCK: "LOCKED" if controls.locked else "LOCK",
+        Action.SPAN: f"SPAN {controls.span}".strip(),
+    }
     return "".join(
         _key(slot, box, _look(action, controls), labels[action], theme)
         for slot, (box, action) in enumerate(

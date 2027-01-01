@@ -24,7 +24,7 @@ from typing import Any
 import aiohttp
 
 from mfdhome.model.binding import Statistic
-from mfdhome.model.recording import Recording
+from mfdhome.model.recording import Change, Recording
 from mfdhome.model.state import EntityState, StateSnapshot, snapshot_from_ha_states
 from mfdhome.sources.recording import changes_from_ha
 
@@ -68,6 +68,39 @@ def statistic_state(
     unit = source.attributes.get("unit_of_measurement") if source else None
     attributes = {"unit_of_measurement": unit} if isinstance(unit, str) else {}
     return EntityState("unavailable" if value is None else str(value), attributes)
+
+
+def history_request(
+    request_id: int, entity_id: str, attributes: Collection[str], start: datetime, end: datetime
+) -> dict[str, Any]:
+    """A ``history/history_during_period`` request for one entity. Only an entity with
+    ``attributes`` to keep is asked for with them, because they make the answer many
+    times larger."""
+    return {
+        "id": request_id,
+        "type": "history/history_during_period",
+        "start_time": start.isoformat(),
+        "end_time": end.isoformat(),
+        "entity_ids": [entity_id],
+        "significant_changes_only": False,
+        "no_attributes": not attributes,
+    }
+
+
+def _history_changes(
+    result: object,
+    entity_id: str,
+    attributes: Collection[str],
+    states: StateSnapshot,
+    start: datetime,
+) -> tuple[Change, ...]:
+    rows = result.get(entity_id, []) if isinstance(result, Mapping) else []
+    now = states[entity_id].attributes if entity_id in states else {}
+    return changes_from_ha(rows, now, attributes, start)
+
+
+class HistoryError(Exception):
+    """Home Assistant can't be asked for history, or refused."""
 
 
 class AuthError(Exception):
@@ -120,6 +153,10 @@ class HomeAssistant:
         self._outbox_ready = asyncio.Event()
         self._fired: set[int] = set()  # fire_event requests awaiting their result
         self._ids = itertools.count(100)
+        self._ws: aiohttp.ClientWebSocketResponse | None = None
+        #: History requests awaiting their answer. One given up on stays until the
+        #: answer arrives, so that it isn't taken for another's.
+        self._history: dict[int, asyncio.Future[object]] = {}
         self.connected = False
 
     def __repr__(self) -> str:  # never show the token
@@ -176,10 +213,8 @@ class HomeAssistant:
     ) -> Recording:
         """Connect, fetch ``entities``' history from ``start`` to ``end`` and disconnect.
 
-        Each entity comes with the attributes to keep from its history. Only an
-        entity with some is asked for with its attributes, which make the
-        answer many times larger. Entities are fetched one by one, and answers
-        may be of any size.
+        Each entity comes with the attributes to keep from its history. Entities
+        are fetched one by one, and answers may be of any size.
         """
         async with self._session.ws_connect(self.url, max_msg_size=0) as ws:
             await self._authenticate(ws)
@@ -187,30 +222,42 @@ class HomeAssistant:
             states = snapshot_from_ha_states(await self._result(ws, 1))
             changes = {}
             for request_id, (entity_id, attributes) in enumerate(sorted(entities.items()), 2):
-                await ws.send_json(
-                    {
-                        "id": request_id,
-                        "type": "history/history_during_period",
-                        "start_time": start.isoformat(),
-                        "end_time": end.isoformat(),
-                        "entity_ids": [entity_id],
-                        "significant_changes_only": False,
-                        "no_attributes": not attributes,
-                    }
-                )
-                rows = (await self._result(ws, request_id) or {}).get(entity_id, [])
-                now = states[entity_id].attributes if entity_id in states else {}
-                changes[entity_id] = changes_from_ha(rows, now, attributes, start)
+                await ws.send_json(history_request(request_id, entity_id, attributes, start, end))
+                result = await self._result(ws, request_id)
+                changes[entity_id] = _history_changes(result, entity_id, attributes, states, start)
             return Recording(start, end, changes)
 
+    async def history(
+        self, entities: Mapping[str, Collection[str]], start: datetime, end: datetime
+    ) -> Recording:
+        """The same over the live connection, for the server. Raises ``HistoryError``
+        when there is none or Home Assistant refuses; the caller limits the time.
+        Neither a refusal nor giving up affects the connection."""
+        changes = {}
+        for entity_id, attributes in sorted(entities.items()):
+            ws = self._ws
+            if ws is None or not self.connected:
+                raise HistoryError("not connected to Home Assistant")
+            request_id = next(self._ids)
+            answer: asyncio.Future[object] = asyncio.get_running_loop().create_future()
+            self._history[request_id] = answer
+            await ws.send_json(history_request(request_id, entity_id, attributes, start, end))
+            result = await answer
+            changes[entity_id] = _history_changes(
+                result, entity_id, attributes, self._states, start
+            )
+        return Recording(start, end, changes)
+
     async def _session_loop(self, on_change: OnChange) -> None:
-        async with self._session.ws_connect(self.url, heartbeat=30) as ws:
+        # A day's history of a busy entity is larger than aiohttp's limit of 4 MB.
+        async with self._session.ws_connect(self.url, heartbeat=30, max_msg_size=0) as ws:
             await self._authenticate(ws)
             logger.info("connected to Home Assistant at %s", self.url)
             # Subscribe before fetching, so no change can slip between the two.
             await ws.send_json({"id": 1, "type": "subscribe_events", "event_type": "state_changed"})
             await ws.send_json({"id": 2, "type": "get_states"})
             self._ids = itertools.count(100)
+            self._ws = ws
             poll = asyncio.create_task(self._poll_statistics(ws))
             send = asyncio.create_task(self._send_events(ws))
             try:
@@ -223,6 +270,11 @@ class HomeAssistant:
                 send.cancel()
                 self._stat_requests.clear()
                 self._fired.clear()
+                self._ws = None
+                for answer in self._history.values():
+                    if not answer.done():
+                        answer.set_exception(HistoryError("connection to Home Assistant lost"))
+                self._history.clear()
 
     async def _send_events(self, ws: aiohttp.ClientWebSocketResponse) -> None:
         """Fire queued events in order; one that fails to send goes back to the front."""
@@ -258,7 +310,15 @@ class HomeAssistant:
     async def _handle(self, message: Mapping[str, Any], on_change: OnChange) -> None:
         kind = message.get("type")
         requested = self._stat_requests.pop(message.get("id", -1), None)
-        if kind == "result" and message.get("id") in self._fired:
+        answer = self._history.pop(message.get("id", -1), None) if kind == "result" else None
+        if answer is not None:
+            if answer.done():  # given up on
+                return
+            if message.get("success"):
+                answer.set_result(message.get("result"))
+            else:
+                answer.set_exception(HistoryError(f"refused: {message.get('error')}"))
+        elif kind == "result" and message.get("id") in self._fired:
             self._fired.discard(message["id"])
             if not message.get("success"):  # e.g. a token without admin rights
                 logger.warning("Home Assistant refused an event: %s", message.get("error"))

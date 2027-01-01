@@ -1,0 +1,4 @@
+title: ""
+canvas: {width: 1000, height: 600}
+elements:
+  - {id: log, type: alert_log, at: [40, 30], size: [920, 480]}

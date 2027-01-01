@@ -14,6 +14,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, tzinfo
 
+from mfdhome.layout.anchors import Box
 from mfdhome.mfd.history import AlertEvent, EventKind
 from mfdhome.model.alert import AlertDef, LoggedEntity, Severity, System
 from mfdhome.model.binding import Status
@@ -187,12 +188,31 @@ def _local(when: datetime, tz: tzinfo | None) -> datetime:
     return when.astimezone(tz)
 
 
-def alert_log(element: LogElement, view: AlertView, theme: Theme) -> str:
-    """Render one page (``view.log_page``, 0 = newest) of the log into the element's box."""
+def _page_rows(element: LogElement, view: AlertView) -> tuple[list[LogRow], int, int]:
+    """The rows on the log's page (``view.log_page``, 0 = newest), how many come before
+    them, and how many there are in all."""
     rows = log_rows(view.history, {a.id: a for a in view.alerts}, element.systems, view.logged)
     per_page = rows_per_page(element)
-    page = min(max(view.log_page, 0), page_count(element, len(rows)) - 1)
-    shown = rows[page * per_page : (page + 1) * per_page]
+    first = min(max(view.log_page, 0), page_count(element, len(rows)) - 1) * per_page
+    return rows[first : first + per_page], first, len(rows)
+
+
+def row_boxes(element: LogElement, view: AlertView) -> list[tuple[Box, LogRow]]:
+    """Where each row on the log's page is."""
+    (left, top), (width, _) = element.at, element.size
+    tops = (top + ROW_HEIGHT * (i + 1) for i in range(rows_per_page(element)))
+    shown, _, _ = _page_rows(element, view)
+    return [
+        (Box(left, y, left + width, y + ROW_HEIGHT), row)
+        for y, row in zip(tops, shown, strict=False)
+    ]
+
+
+def alert_log(element: LogElement, view: AlertView, theme: Theme) -> str:
+    """Render one page (``view.log_page``, 0 = newest) of the log into the element's box.
+    A tap on an alert's row opens its strip chart at that time: ``data-log`` holds
+    the alert and the time."""
+    shown, first, total = _page_rows(element, view)
     left, top = element.at
     right = left + element.size[0]
     char = theme.font_size * CHAR_WIDTH
@@ -208,11 +228,7 @@ def alert_log(element: LogElement, view: AlertView, theme: Theme) -> str:
 
     header_y = top + ROW_HEIGHT / 2
     scope = " · ".join(_system_label(view.systems, s) for s in element.systems) or "ALL SYSTEMS"
-    count = (
-        f"{page * per_page + 1}-{page * per_page + len(shown)} OF {len(rows)}"
-        if rows
-        else "NO EVENTS"
-    )
+    count = f"{first + 1}-{first + len(shown)} OF {total}" if total else "NO EVENTS"
     parts = [
         _text(left, header_y, scope, "start", theme.text_color, theme),
         _text(right, header_y, count, "end", theme.text_color, theme),
@@ -255,6 +271,14 @@ def alert_log(element: LogElement, view: AlertView, theme: Theme) -> str:
         if i + 1 < len(shown) and row.at - shown[i + 1].at > BATCH_GAP:
             rule_y = top + ROW_HEIGHT * (i + 2)
             parts.append(svg.line(left, rule_y, right, rule_y, {"stroke": rule, "stroke-width": 1}))
+    for box, row in row_boxes(element, view):
+        if row.alert is not None:
+            attrs: svg.Attrs = {
+                "fill": "none",
+                "pointer-events": "all",
+                "data-log": f"{row.alert.id} {row.at.isoformat()}",
+            }
+            parts.append(svg.rect(left, box.top, box.right - left, ROW_HEIGHT, attrs))
     return "".join(parts)
 
 
